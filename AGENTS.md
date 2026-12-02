@@ -412,7 +412,7 @@ install_patch(fast=True, retry=999999999)
 
 | 分流条件 | 路径 | 行为 | 触发时机 |
 |----------|------|------|---------|
-| 除权除息日 == 今天（东方财富 datacenter-web API 识别） | 全量 | `ak.stock_zh_a_hist(start_date='19900101')` 整体覆盖 | 日常运行 |
+| 除权除息日 == 今天（东方财富 datacenter-web API 识别） | 全量 | `ak.stock_zh_a_hist_em(start_date='19900101')` 整体覆盖 | 日常运行 |
 | 本地无 parquet（新股） | 全量 | 同上 | 日常运行 |
 | 以上都不满足 | **增量** | 读本地最后日期 → 只拉 `last_date+1 ~ today` → `concat + drop_duplicates(keep='last')` 写入 | 日常运行 |
 
@@ -1294,7 +1294,7 @@ profile 是**全时段覆盖**。`spot` profile 在盘中由 scheduler 设置，
 ```python
 default_proxy_manager.set_profile("hist")
 try:
-    ak.stock_zh_a_hist(...)
+    ak.stock_zh_a_hist_em(...)
 finally:
     default_proxy_manager.clear_profile()
 ```
@@ -1350,11 +1350,11 @@ finally:
 
 | akshare 接口函数 | 目录名 |
 |---|---|
-| `ak.stock_zh_a_hist()` | `stock_zh_a_hist_df` |
-| `ak.stock_individual_fund_flow()` | `stock_individual_fund_flow_df` |
+| `ak.stock_zh_a_hist_em()` | `stock_zh_a_hist_df` |
+| `ak.stock_fund_flow_individual_hist_em()` | `stock_individual_fund_flow_df` |
 | `ak.stock_cyq_em()` | `stock_cyq_em_df` |
 | `ak.fund_etf_hist_em()` | `fund_etf_hist_em_df` |
-| `ak.stock_zh_index_daily_em()` | `stock_zh_index_daily_em_df` |
+| `ak.index_zh_daily_em()` | `stock_zh_index_daily_em_df` |
 
 **要点**：
 1. 接口名里的 `_em`、`_csindex` 等后缀必须完整保留——它们标识了 akshare 接口的数据源（东方财富 / 中证指数），去掉会丢失语义
