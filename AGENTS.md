@@ -429,7 +429,7 @@ install_patch(fast=True, retry=999999999)
 | 问题 | 答案 |
 |------|------|
 | 有多少只股票？ | `market_data/raw/stock_daily_hist_df/` 下的 parquet 文件数（与 `STOCK_SPOT_PARQUET` 行数一致） |
-| `src.data.updater` 从哪拿股票列表？ | `read_parquet_safe(STOCK_SPOT_PARQUET)` → `market_data/raw/stock_meta_df/stock_zh_a_spot_em_df.parquet` |
+| `src.data.updater` 从哪拿股票列表？ | `read_parquet_safe(STOCK_SPOT_PARQUET)` → `market_data/raw/stock_meta_df/stock_spot.parquet` |
 | 代理池实际并行量？ | **pool_size=1（始终只维护一个 current_slot），失效后异步 fetch 新槽位替换** |
 | 盘后总请求量？ | 日线（动态分流：今日除权股 0~20 只全量 + 新股 + 其余 ~5900 只增量）+ 资金流（每只股票 1 次）+ 1 次 datacenter-web API 除权识别 |
 
@@ -1367,4 +1367,23 @@ finally:
 
 ### Parquet 元数据命名规则
 
-`market_data/raw/` 下的 Parquet 文件遵循 akshare 接口名 + `_df` 后缀规则（`.parquet` 扩展名）。常量定义在 `src/utils/paths.py`，如 `STOCK_SPOT_PARQUET = META_DIR / "stock_zh_a_spot_em_df.parquet"`。
+`stock_meta_df/`（元数据快照）和 `index_stock_cons_csindex/`（指数成分股）下的 Parquet 文件同样遵循**业务语义命名**规则——与子目录命名完全一致，**不镜像上游 API 名**。
+
+命名格式：`{业务语义名}.parquet`（不带 `_df` 后缀，因为 `.parquet` 已经明确了文件格式）。
+
+当前元数据文件与 API 的映射关系（仅用于理解数据来源，不影响命名）：
+
+| 业务文件名 | 含义 | 上游 API（仅参考） |
+|---|---|---|
+| `stock_spot.parquet` | 全市场 A 股实时行情快照 | `ak.stock_zh_a_spot_em()` |
+| `fund_flow_rank.parquet` | 个股资金流排名快照 | `ak.stock_fund_flow_individual_rank_em()` |
+| `etf_spot.parquet` | ETF 实时行情快照 | `ak.fund_etf_spot_em()` |
+| `lof_spot.parquet` | LOF 实时行情快照 | `ak.fund_lof_spot_em()` |
+| `board_industry_cons.parquet` | 行业板块成分股（全行业） | `ak.stock_board_industry_cons_em()` |
+| `board_industry_names.parquet` | 行业板块名称列表 | `ak.stock_board_industry_name_em()` |
+| `index_stock_info.parquet` | 指数成分股映射表 | （业务合成，非单一 API） |
+| `hs300_df.parquet` / `zz500_df.parquet` / `zz1000_df.parquet` / `zz2000_df.parquet` | 各指数成分股列表 | `ak.index_stock_cons_csindex()` |
+
+常量定义在 `src/utils/paths.py`，文件名与常量值必须严格一致。
+
+**核心原则**：整个持久化层（磁盘目录 + parquet 文件）使用**统一的业务语义命名体系**，彻底隔离上游 akshare API 名。API 名 → 业务名的映射关系，无论在子目录还是元数据文件中，都仅在 fetcher.py 和 AGENTS.md 的映射表区域维护。
