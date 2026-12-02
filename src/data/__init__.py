@@ -1,0 +1,61 @@
+"""数据源访问层：fetcher.py 从 akshare 抓取数据，loader.py 读本地 parquet 缓存，updater.py 更新缓存文件。"""
+
+from .fetcher import (
+    fetch_realtime_spot,
+    fetch_daily_hist,
+    fetch_minute_hist,
+    fetch_fund_flow,
+    fetch_hot_rank,
+    fetch_etf_spot,
+    fetch_etf_hist,
+    fetch_lof_spot,
+    fetch_lof_hist,
+    fetch_index_daily,
+    fetch_board_industry_name,
+    fetch_board_industry_cons,
+    fetch_stock_cyq_em_df,
+    get_stock_lhb_detail_em_df,
+)
+from .loader import (
+    load_stock_data,
+    load_etf_data,
+    load_lof_data,
+)
+from .updater import (
+    get_ex_dividend_stock_codes,
+    update_stock_zh_a_hist_df,
+    update_stock_individual_fund_flow_df,
+    update_fund_etf_hist_em_df,
+    update_fund_lof_hist_em_df,
+    update_stock_cyq_em_df,
+    update_stock_zh_index_daily_em_df,
+    fetch_and_save_industry_board_mapping,
+)
+
+__all__ = [
+    'fetch_realtime_spot',
+    'fetch_daily_hist',
+    'fetch_minute_hist',
+    'fetch_fund_flow',
+    'fetch_hot_rank',
+    'fetch_etf_spot',
+    'fetch_etf_hist',
+    'fetch_lof_spot',
+    'fetch_lof_hist',
+    'fetch_index_daily',
+    'fetch_board_industry_name',
+    'fetch_board_industry_cons',
+    'fetch_stock_cyq_em_df',
+    'get_stock_lhb_detail_em_df',
+    'load_stock_data',
+    'load_etf_data',
+    'load_lof_data',
+    'get_ex_dividend_stock_codes',
+    'update_stock_zh_a_hist_df',
+    'update_stock_individual_fund_flow_df',
+    'update_fund_etf_hist_em_df',
+    'update_fund_lof_hist_em_df',
+    'update_stock_cyq_em_df',
+    'update_stock_zh_index_daily_em_df',
+    'fetch_and_save_industry_board_mapping',
+]

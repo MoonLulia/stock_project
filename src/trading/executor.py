@@ -1,0 +1,1143 @@
+﻿"""实盘执行器：买卖指令执行 + 券商接口对接。"""
+
+# ---------- 标准库 ----------
+import time
+import logging
+from io import BytesIO
+from datetime import datetime
+
+# ---------- 第三方库 ----------
+import pandas as pd
+import pyautogui as pg
+import pyperclip
+import win32clipboard
+import win32con
+from PIL import Image
+from pywinauto import Application
+
+# ---------- 本地模块 ----------
+from src.indicators.indicator_core import get_indicator_namespace
+from src.utils.paths import (
+    RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_HOLD_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV, RUNTIME_CHOSEN_STOCK_CSV,
+    STOCK_SPOT_PARQUET, STOCK_FUND_RANK_PARQUET, THS_EXE_PATH,
+    ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, SCREENSHOT_DIR
+)
+from src.rules.fees import (
+    calc_max_buy_units,
+    calc_buy_total_cost,
+    calc_sell_proceeds_and_profit,
+    calc_buy_fees,
+    calc_sell_fees,
+)
+from src.utils.storage import atomic_write_csv, read_parquet_safe, read_csv_safe
+from src.indicators.indicator_loader import load_and_compute_indicators_realtime
+from src.core import get_trading_strategy_class
+
+logger = logging.getLogger(__name__)
+
+
+def _send_wechat_msg():
+    """发送微信消息（替代 pg.hotkey('alt', 's') 的手动按键序列）
+
+    pyautogui.hotkey('alt', 's') 在 Windows + Electron 微信上偶尔会出现
+    alt 提前释放、单独的 's' 键被注入到输入框的问题。
+    这里手动控制按下/释放顺序，确保组合键原子执行。
+    """
+    pg.keyDown('alt')
+    time.sleep(0.05)
+    pg.keyDown('s')
+    time.sleep(0.05)
+    pg.keyUp('s')
+    time.sleep(0.05)
+    pg.keyUp('alt')
+
+
+def _get_trading_strategy_max_positions(strategy_name: str) -> int:
+    """获取策略在单账户下的最大持仓数
+
+    所有实盘策略类必须自身定义「max_positions_per_account」类属性。
+    找不到（策略未注册或属性未定义）兜底返回 0，防止误开仓。
+    """
+    cls = get_trading_strategy_class(strategy_name)
+    if cls is not None:
+        val = getattr(cls, 'max_positions_per_account', None)
+        if isinstance(val, int) and val >= 0:
+            return val
+    return 0
+
+
+# ==================== 交易执行器类 ====================
+class TradeAction:
+    """交易软件自动化操作类"""
+
+    def start_trade_app(self):
+        """启动通达信交易程序"""
+        try:
+            # 定义交易程序路径(使用绝对路径)
+            trade_app_path = str(THS_EXE_PATH)
+
+            # 优先 connect 已运行的实例（99% 情况走这里，速度快）
+            # 通达信未启动时 connect 会抛异常，此时才真正 start
+            try:
+                self.app = Application(backend='win32').connect(path=trade_app_path)
+            except Exception:
+                self.app = Application(backend='win32').start(trade_app_path)
+
+            # 将交易界面设为 trade_window
+            self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
+            # 等待程序开启（正常启动 10-15s, connect 已运行实例 <0.1s）
+            self.trade_window.wait('visible', timeout=60)
+            # 设置焦点(跳转到当前页面)
+            self.trade_window.set_focus()
+            # 将"网上股票交易系统5.0"全屏化（已最大化时可能抛异常，忽略即可）
+            try:
+                self.trade_window.maximize()
+            except Exception:
+                pass
+        except Exception as e:
+            logger.warning(f"启动股票交易程序错误,正在重试... ({type(e).__name__}: {e})")
+            self.start_trade_app()
+
+
+    def buy_stock_action(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
+        """执行买入操作
+
+        【两种下单方式（代码都保留，未来切换方便）】
+        - use_ratio_button=True（默认）：点击通达信 UI 的仓位比例按钮（1/1、1/2 等）
+            由通达信根据**下单那一刻的实时价格和可用资金**自行计算可买数量。
+            这是更安全的默认方式：因为从程序获取行情tick到实际点下单有时间差，
+            期间价格可能变动，程序按历史价格算好的 buy_quantity 可能因资金不足
+            被拒单，而通达信UI比例按钮会实时重算可买数量，确保能顺利成交。
+        - use_ratio_button=False：直接输入具体买入数量 Edit3
+            适合严格控制买入股数的回测或人工复核场景。
+        价格无需手动设置：通达信输入股票代码后 Edit2 会自动刷新为当前实时价。
+        """
+
+        # 买入股票操作
+        self.app["网上股票交易系统5.0"].click_input()
+        self.app["网上股票交易系统5.0"].click_input()
+        self.app["网上股票交易系统5.0"].click_input()
+
+        time.sleep(1)
+
+        # 买入界面快捷切换
+        self.app["网上股票交易系统5.0"].type_keys('{F1}')
+        self.app["网上股票交易系统5.0"].type_keys('{F1}')
+        self.app["网上股票交易系统5.0"].type_keys('{F1}')
+
+        time.sleep(1)
+
+        # 检查是否出现Begin failed!窗口
+        if self.exit_begin_failed_window():
+            # 确认关闭Begin failed!窗口，重新执行当前操作
+            self.buy_stock_action(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
+            # 执行成功后直接返回，避免重复执行
+            return
+
+        # 检查是否出现一键打新窗口
+        if self.exit_ipo_subscription_window():
+            # 确认关闭一键打新窗口，重新执行当前操作
+            self.buy_stock_action(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
+            # 执行成功后直接返回，避免重复执行
+            return
+
+        # 输入目标操作股票代码
+        self.app["网上股票交易系统5.0"]["Edit"].click_input()
+        self.app["网上股票交易系统5.0"]["Edit"].click_input()
+        self.app["网上股票交易系统5.0"]["Edit"].click_input()
+        self.app["网上股票交易系统5.0"].type_keys(stock_code)
+
+        time.sleep(5)
+
+        if use_ratio_button:
+            # ===== 方式A：点击UI仓位比例按钮（默认方式，按实时价格计算可买数量）=====
+            self.app["网上股票交易系统5.0"][buy_ratio].click_input()
+            self.app["网上股票交易系统5.0"][buy_ratio].click_input()
+            self.app["网上股票交易系统5.0"][buy_ratio].click_input()
+        else:
+            # ===== 方式B：直接输入具体买入数量（代码保留，方便切换）=====
+            self.app["网上股票交易系统5.0"]["Edit3"].click_input()
+            # 连续发送退格键（例如10次，确保清空）
+            for _ in range(10):
+                self.app["网上股票交易系统5.0"]["Edit3"].type_keys('{BACKSPACE}')
+            # 输入新数量（int → str，pywinauto type_keys 要求字符串）
+            self.app["网上股票交易系统5.0"].type_keys(str(buy_quantity))
+
+        time.sleep(1)
+
+        self.app["网上股票交易系统5.0"]["买入"].click_input()
+        self.app["网上股票交易系统5.0"]["买入"].click_input()
+        self.app["网上股票交易系统5.0"]["买入"].click_input()
+
+
+    def sell_stock_action(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
+        """执行卖出操作
+
+        【两种下单方式（代码都保留，未来切换方便）】
+        - use_ratio_button=True（默认）：点击通达信 UI 的仓位比例按钮（1/1、1/2 等）
+            由通达信按自身实际持仓计算卖出数量。在封闭系统下这是更安全的默认，
+            因为程序不校验本地记录和通达信实际持仓是否一致。全仓卖出时，能
+            保证股票账户端实际不留尾巴（含碎股），不会出现「程序以为卖光了
+            但通达信端还残留」的危险情况。
+        - use_ratio_button=False：直接输入具体卖出数量 Edit3
+            适合严格已知准确持仓数量、或需要精确控制卖出股数的场景。
+        价格无需手动设置：通达信输入股票代码后 Edit2 会自动刷新为当前实时价。
+        """
+
+        # 卖出股票操作
+        self.app["网上股票交易系统5.0"].click_input()
+        self.app["网上股票交易系统5.0"].click_input()
+        self.app["网上股票交易系统5.0"].click_input()
+
+        time.sleep(1)
+
+        # 卖出界面快捷切换
+        self.app["网上股票交易系统5.0"].type_keys('{F2}')
+        self.app["网上股票交易系统5.0"].type_keys('{F2}')
+        self.app["网上股票交易系统5.0"].type_keys('{F2}')
+
+        time.sleep(1)
+
+        # 检查是否出现Begin failed!窗口
+        if self.exit_begin_failed_window():
+            # 确认关闭Begin failed!窗口，重新执行当前操作
+            self.sell_stock_action(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
+            # 执行成功后直接返回，避免重复执行
+            return
+
+        # 检查是否出现一键打新窗口
+        if self.exit_ipo_subscription_window():
+            # 确认关闭一键打新窗口，重新执行当前操作
+            self.sell_stock_action(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
+            # 执行成功后直接返回，避免重复执行
+            return
+
+        # 输入目标操作股票代码
+        self.app["网上股票交易系统5.0"]["Edit"].click_input()
+        self.app["网上股票交易系统5.0"]["Edit"].click_input()
+        self.app["网上股票交易系统5.0"]["Edit"].click_input()
+        self.app["网上股票交易系统5.0"].type_keys(stock_code)
+
+        time.sleep(5)
+
+        if use_ratio_button:
+            # ===== 方式A：点击UI仓位比例按钮（默认方式，保证全仓卖出不留尾巴）=====
+            self.app["网上股票交易系统5.0"][sell_ratio].click_input()
+            self.app["网上股票交易系统5.0"][sell_ratio].click_input()
+            self.app["网上股票交易系统5.0"][sell_ratio].click_input()
+        else:
+            # ===== 方式B：直接输入具体卖出数量（代码保留，方便切换）=====
+            self.app["网上股票交易系统5.0"]["Edit3"].click_input()
+            # 连续发送退格键（例如10次，确保清空）
+            for _ in range(10):
+                self.app["网上股票交易系统5.0"]["Edit3"].type_keys('{BACKSPACE}')
+            # 输入新数量（int → str，pywinauto type_keys 要求字符串）
+            self.app["网上股票交易系统5.0"].type_keys(str(sell_quantity))
+
+        time.sleep(1)
+
+        self.app["网上股票交易系统5.0"]["卖出"].click_input()
+        self.app["网上股票交易系统5.0"]["卖出"].click_input()
+        self.app["网上股票交易系统5.0"]["卖出"].click_input()
+
+
+    def select_account_action(self, account_type):
+        """切换股票账户"""
+
+        # 切换股票账户操作
+        while True:
+            try:
+                # 点击重新登录按钮
+                time.sleep(1)
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8))
+                break
+            except Exception as e:
+                logger.warning(f"点击重新登录按钮失败,重试中... ({type(e).__name__})")
+
+        while True:
+            try:
+                # 打开账户列表
+                time.sleep(1)
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
+                break
+            except Exception as e:
+                logger.warning(f"打开账户列表失败,重试中... ({type(e).__name__})")
+
+        while True:
+            try:
+                # 选择对应的股票账户
+                time.sleep(1)
+                if account_type == "信达证券账户A":
+                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_xdzq_a.png"), confidence=0.95))
+                elif account_type == "信达证券账户B":
+                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_xdzq_b.png"), confidence=0.95))
+                elif account_type == "南京证券账户A":
+                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_njzq_a.png"), confidence=0.95))
+                elif account_type == "模拟炒股账户A":
+                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_simulate_a.png"), confidence=0.95))
+                break
+            except Exception as e:
+                logger.warning(f"选择股票账户失败,重试中... ({type(e).__name__})")
+
+
+    def exit_wrong_window(self):
+        """关闭意外弹出的窗口"""
+
+        try:
+            # 每次循环重新开始时等待1秒
+            time.sleep(1)
+            # 登录界面
+            self.sign_in_window = self.app.window(title=u"", class_name="#32770", found_index=0)
+            # 设置焦点(跳转到当前页面)
+            self.sign_in_window.set_focus()
+            # 关闭界面
+            self.sign_in_window.close()
+
+            # 每次循环重新开始时等待1秒
+            time.sleep(1)
+            # 登录界面
+            self.sign_in_window = self.app.window(title=u"", class_name="#32770", found_index=0)
+            # 设置焦点(跳转到当前页面)
+            self.sign_in_window.set_focus()
+            # 关闭界面
+            self.sign_in_window.close()
+
+        except Exception as e:
+            logger.warning(f"跳出意外窗口失败(第一层),重试中... ({type(e).__name__})")
+            try:
+                # 初始化交易程序
+                self.start_trade_app()
+                # 每次循环重新开始时等待1秒
+                time.sleep(1)
+                # 关闭界面
+                self.trade_window.close()
+
+            except Exception as e2:
+                logger.warning(f"跳出意外窗口失败(第二层),重试中... ({type(e2).__name__})")
+                # 退出意外出现的弹窗
+                self.exit_wrong_window()
+
+
+    def exit_begin_failed_window(self):
+        """关闭意外跳出的Begin failed!窗口"""
+
+        try:
+            # 寻找Begin failed!窗口是否出现
+            begin_failed_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "begin_failed.png"), confidence=0.8)
+            # 当找到后进行下一步操作
+            if begin_failed_pos is not None:
+                # 点击登录账号按钮右边的空白区域，尝试将确认按钮变白
+                login_account_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8)
+                if login_account_pos is not None:
+                    pg.click(login_account_pos[0] + 100, login_account_pos[1])
+                    pg.click(login_account_pos[0] + 100, login_account_pos[1])
+                    pg.click(login_account_pos[0] + 100, login_account_pos[1])
+                # 点击确认按钮以关闭Begin failed!窗口
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "begin_failed_confirm.png"), confidence=0.8))
+                # 确认关闭Begin failed!窗口，重新执行当前操作，返回True
+                return True
+            # 没有找到Begin failed!窗口，返回False
+            return False
+
+        except Exception:
+            # 找不到或出错就认为没出现Begin failed!窗口，返回False
+            return False
+
+
+    def exit_ipo_subscription_window(self):
+        """关闭意外跳出的一键打新窗口"""
+
+        try:
+            # 寻找一键打新窗口是否出现
+            ipo_subscription_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "ipo_subscription.png"), confidence=0.8)
+            # 当找到后进行下一步操作
+            if ipo_subscription_pos is not None:
+                # 点击退出按钮以关闭一键打新窗口
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "ipo_subscription_exit.png"), confidence=0.8))
+                # 确认关闭一键打新窗口，重新执行当前操作，返回True
+                return True
+            # 没有找到一键打新窗口，返回False
+            return False
+
+        except Exception:
+            # 找不到或出错就认为没出现一键打新窗口，返回False
+            return False
+
+
+    def stock_buy_action(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
+        """带异常重试的买入（底层两种方式都保留，use_ratio_button 控制，默认UI比例按钮）"""
+        try:
+            # 初始化交易程序
+            self.start_trade_app()
+            # 执行选择股票账户
+            self.select_account_action(account_type)
+            # 购买股票动作（透传 use_ratio_button 选择下单方式）
+            self.buy_stock_action(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
+
+        except Exception as e:
+            logger.warning(f"执行买入操作失败,重试中... ({type(e).__name__}: {e})")
+            # 退出意外出现的弹窗
+            self.exit_wrong_window()
+            # 执行买入股票程序
+            self.stock_buy_action(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
+
+
+    def stock_sell_action(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
+        """带异常重试的卖出（底层两种方式都保留，use_ratio_button 控制）"""
+        try:
+            # 初始化交易程序
+            self.start_trade_app()
+            # 执行选择股票账户
+            self.select_account_action(account_type)
+            # 卖出股票动作（透传 use_ratio_button 选择下单方式）
+            self.sell_stock_action(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
+
+        except Exception as e:
+            logger.warning(f"执行卖出操作失败,重试中... ({type(e).__name__}: {e})")
+            # 退出意外出现的弹窗
+            self.exit_wrong_window()
+            # 执行卖出股票程序
+            self.stock_sell_action(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
+
+    # ===== 微信消息模块 =====
+    def start_message_app(self):
+        while True:
+            try:
+                # 尝试唤醒微信
+                pg.hotkey('ctrl', 'alt', 'w')
+                # 检查微信页面是否正确唤醒
+                time.sleep(1)
+                pg.locateCenterOnScreen(str(ASSETS_GUI_MESSAGE_DIR / "message_account_picture.png"), confidence=0.8)
+                break
+            except Exception as e:
+                logger.warning(f"唤醒微信失败,重试中... ({type(e).__name__})")
+
+
+    def find_message_target(self):
+        while True:
+            try:
+                # 搜索按钮
+                time.sleep(1)
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_MESSAGE_DIR / "search_bar.png"), confidence=0.8))
+
+                # 将中文文本复制到剪贴板
+                time.sleep(1)
+                pyperclip.copy("changming")
+                pg.hotkey('ctrl', 'v')
+                # 选择发消息的对象
+                time.sleep(1)
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_MESSAGE_DIR / "user_changming.png"), confidence=0.8))
+
+                # # 将中文文本复制到剪贴板
+                # time.sleep(1)
+                # pyperclip.copy("文件传输助手")
+                # pg.hotkey('ctrl', 'v')
+                # # 选择发消息的对象
+                # time.sleep(1)
+                # pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_MESSAGE_DIR / "user_file_transfer_helper.png"), confidence=0.8))
+
+                break
+            except Exception as e:
+                logger.warning(f"选择消息对象失败,重试中... ({type(e).__name__})")
+                # 启动微信页面
+                self.start_message_app()
+
+
+    def select_text_bars(self):
+        while True:
+            try:
+                # 选择对话框
+                time.sleep(1)
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_MESSAGE_DIR / "text_bar.png"), confidence=0.8))
+                break
+            except Exception as e:
+                logger.warning(f"选择对话框失败,重试中... ({type(e).__name__})")
+                # 启动微信页面
+                self.start_message_app()
+                # 找到目标对象
+                self.find_message_target()
+
+
+    def send_current_date(self):
+        # 启动微信页面
+        self.start_message_app()
+        # 找到目标对象
+        self.find_message_target()
+        # 选择对话框
+        self.select_text_bars()
+
+        # 将中文文本复制到剪贴板
+        time.sleep(1)
+        current_date = datetime.now().strftime('%Y-%m-%d')
+        pyperclip.copy(f"{current_date} 股票持仓截图")
+        pg.hotkey('ctrl', 'v')
+
+        # 发送消息
+        _send_wechat_msg()
+
+
+    def take_stock_screenshots(self):
+        # 股票截屏操作
+        time.sleep(1)
+        self.app["网上股票交易系统5.0"].click_input()
+
+        time.sleep(1)
+        # 切换到"资金股票"页面
+        self.app["网上股票交易系统5.0"].type_keys('{F4}')
+        time.sleep(3)
+
+        # 检查是否出现Begin failed!窗口
+        if self.exit_begin_failed_window():
+            # 确认关闭Begin failed!窗口，重新执行当前操作
+            self.take_stock_screenshots()
+            # 执行成功后直接返回，避免重复执行
+            return
+
+        # 检查是否出现一键打新窗口
+        if self.exit_ipo_subscription_window():
+            # 确认关闭一键打新窗口，重新执行当前操作
+            self.take_stock_screenshots()
+            # 执行成功后直接返回，避免重复执行
+            return
+
+        # 定义截图区域: (x, y, width, height)
+        # # 字体大小（小）
+        # screenshot = pg.screenshot(region=(300, 40, 1850, 1000))
+        # 字体大小（大）
+        screenshot = pg.screenshot(region=(300, 40, 2190, 1000))
+        screenshot.save(str(SCREENSHOT_DIR / "today_hold_position_data.png"))
+
+        time.sleep(1)
+        # 切换到"当日成交"页面
+        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "today_trade_log_button.png"), confidence=0.8))
+        time.sleep(3)
+
+        # 检查是否出现Begin failed!窗口
+        if self.exit_begin_failed_window():
+            # 确认关闭Begin failed!窗口，重新执行当前操作
+            self.take_stock_screenshots()
+            # 执行成功后直接返回，避免重复执行
+            return
+
+        # 检查是否出现一键打新窗口
+        if self.exit_ipo_subscription_window():
+            # 确认关闭一键打新窗口，重新执行当前操作
+            self.take_stock_screenshots()
+            # 执行成功后直接返回，避免重复执行
+            return
+
+        # 定义截图区域: (x, y, width, height)
+        # # 字体大小（小）
+        # screenshot = pg.screenshot(region=(300, 40, 850, 1000))
+        # 字体大小（大）
+        screenshot = pg.screenshot(region=(300, 40, 1130, 1000))
+        screenshot.save(str(SCREENSHOT_DIR / "today_trade_log.png"))
+
+
+    def send_stock_screenshots(self):
+        # 启动微信页面
+        self.start_message_app()
+        # 找到目标对象
+        self.find_message_target()
+        # 选择对话框
+        self.select_text_bars()
+
+        # 复制图片到剪贴板
+        self.copy_image_to_clipboard(SCREENSHOT_DIR / "today_hold_position_data.png")
+        time.sleep(1)
+        pg.hotkey('ctrl', 'v')
+        # 发送消息
+        _send_wechat_msg()
+
+        # 复制图片到剪贴板
+        self.copy_image_to_clipboard(SCREENSHOT_DIR / "today_trade_log.png")
+        time.sleep(1)
+        pg.hotkey('ctrl', 'v')
+        # 发送消息
+        _send_wechat_msg()
+
+
+    def send_trade_log(self):
+        # 执行股票实时行情数据获取操作（本地读取）
+        stock_zh_a_spot_em_df = read_parquet_safe(STOCK_SPOT_PARQUET)
+        # 数据清洗与处理
+        stock_zh_a_spot_em_df = stock_zh_a_spot_em_df.set_index('代码', drop=False)
+
+        # 资金流数据不获取
+        stock_individual_fund_flow_rank_df = None
+
+
+
+        # 启动微信页面
+        self.start_message_app()
+        # 找到目标对象
+        self.find_message_target()
+        # 选择对话框
+        self.select_text_bars()
+
+        # 初始化交易记录发送次数
+        trade_log_sent_times = 0
+
+        # 获取当前日期
+        current_date = datetime.now().strftime('%Y-%m-%d')
+        # 读取交易日志
+        trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV)
+
+        # 如果交易记录为空，直接返回，不发送空消息
+        if trade_log_df.empty:
+            logger.info("今日无交易记录，跳过发送")
+            return
+
+        # 解析股票数据（带类型转换）
+        for index, row in trade_log_df.iterrows():
+            stock_code = str(row['股票代码']).zfill(6)
+            stock_name = str(row['股票名称'])
+            account_type = str(row['账户类型'])
+            strategy_name = str(row['策略名称'])
+            trade_type = str(row['交易类型'])
+            trade_date = str(row['交易日期'])
+            trade_time = str(row['交易时间'])
+            trade_price = float(row['交易价格'])
+            trade_reason = str(row['交易理由'])
+            trade_quantity = int(row['交易数量'])
+
+            # 只输出当天的交易记录
+            if current_date == trade_date:
+
+                # 控制是否添加当日数据
+                update_with_today_data = True
+                # 读取对应的股票数据csv文件
+                stock_data = load_and_compute_indicators_realtime(
+                    stock_code, update_with_today_data,
+                    stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df
+                )
+                # 当数据加载失败时直接跳过
+                if stock_data is None:
+                    continue
+                # 提取所有指标到命名空间
+                ind = get_indicator_namespace(stock_data)
+                stock_value = ind.stock_value[1]
+                stock_name = ind.stock_name[1]
+                # 今天下标(i - 1)的获取
+                i = len(stock_data) - 1
+                # 浮盈比例计算：内部用小数(0~1)，仅展示层才格式化百分比
+                
+                float_profit_ratio_decimal = (ind.close_price[i] / trade_price - 1.0) if trade_price and trade_price > 0 else 0.0
+                # 卖出时浮盈比例设置为0
+                if trade_type == "卖出":
+                    float_profit_ratio_decimal = 0.0
+                float_profit_ratio_display = f"{float_profit_ratio_decimal * 100:.2f}%"
+
+
+
+                # 交易记录发送次数为1时，执行以下代码
+                trade_log_sent_times += 1
+                if trade_log_sent_times == 1:
+                    time.sleep(1)
+                    current_date = datetime.now().strftime('%Y-%m-%d')
+                    pyperclip.copy(f"{current_date} 交易记录:\n\n")
+                    pg.hotkey('ctrl', 'v')
+
+                # 将中文文本复制到剪贴板
+                time.sleep(1)
+                pyperclip.copy(f"股票代码:{stock_code}\n股票名称:{stock_name}\n账户类型:{account_type}\n"
+                               f"策略名称:{strategy_name}\n交易类型:{trade_type}\n交易理由:{trade_reason}\n"
+                               f"交易价格:{trade_price}\n交易数量:{trade_quantity}\n交易时间:{trade_time}\n"
+                               f"浮盈比例:{float_profit_ratio_display}\n\n")
+                pg.hotkey('ctrl', 'v')
+
+        # 发送消息
+        _send_wechat_msg()
+
+
+    def send_current_trade_message(self, stock_code, stock_name, account_type, strategy_name, trade_type, trade_reason, trade_price, trade_quantity, trade_time):
+        # 启动微信页面
+        self.start_message_app()
+        # 找到目标对象
+        self.find_message_target()
+        # 选择对话框
+        self.select_text_bars()
+
+        # 将中文文本复制到剪贴板
+        time.sleep(1)
+        pyperclip.copy(f"交易提示:程序进行以下操作\n"
+                       f"股票代码:{stock_code}\n股票名称:{stock_name}\n账户类型:{account_type}\n"
+                       f"策略名称:{strategy_name}\n交易类型:{trade_type}\n交易理由:{trade_reason}\n"
+                       f"交易价格:{trade_price}\n交易数量:{trade_quantity}\n交易时间:{trade_time}")
+        pg.hotkey('ctrl', 'v')
+
+        # 发送消息
+        _send_wechat_msg()
+
+
+    def copy_image_to_clipboard(self, image_path):
+        """
+        将图片复制到系统剪贴板 (Windows系统)
+        """
+        with Image.open(image_path) as image:
+            # 转换为RGB模式以确保兼容性
+            if image.mode != 'RGB':
+                image = image.convert('RGB')
+
+            # 将图像转换为BMP格式的二进制数据
+            with BytesIO() as output:
+                image.save(output, format='BMP')
+                bmp_data = output.getvalue()
+                # 移除BMP文件头(14字节)
+                if len(bmp_data) > 14:
+                    dib_data = bmp_data[14:]
+
+        while True:
+            try:
+                # 使用win32clipboard操作剪贴板
+                win32clipboard.OpenClipboard()
+                # 清空剪贴板
+                win32clipboard.EmptyClipboard()
+                # 将图像数据设置为剪贴板内容，格式为DIB（设备无关位图）
+                win32clipboard.SetClipboardData(win32con.CF_DIB, dib_data)
+                # 确保剪贴板被关闭
+                win32clipboard.CloseClipboard()
+                break
+            except Exception as e:
+                logger.warning(f"win32clipboard操作失败,重试中... ({type(e).__name__})")
+
+    def send_stock_message_all(self):
+        logger.info(f"📣 股票交易程序执行结果自动汇报程序，开始执行")
+
+        # 发送当前日期
+        self.send_current_date()
+        # 账户类型的初始化
+        account_types = ["信达证券账户A","信达证券账户B","南京证券账户A","模拟炒股账户A"]
+
+        # 挨个账户进行截图并发送
+        for account_type in account_types:
+            # 启动股票交易程序
+            self.start_trade_app()
+            # 执行选择股票账户
+            self.select_account_action(account_type)
+            # 启动股票交易程序
+            self.start_trade_app()
+            # 对股票数据进行截屏
+            self.take_stock_screenshots()
+            # 发送股票对应的截图
+            self.send_stock_screenshots()
+
+        # 发送交易日志
+        self.send_trade_log()
+
+        logger.info(f"🏁 股票交易程序执行结果自动汇报程序，执行完毕")
+
+
+# ==================== 交易记录更新辅助函数 ====================
+
+def execute_buy_action_and_update_records(
+        stock_code, stock_name, strategy_name, account_types,
+        buy_price, buy_reason, buy_ratio, holding_days,
+        today_buy_status, today_sell_status, today_add_position_status, expect_sell_price
+):
+    """执行买入并更新持仓/账户/日志
+
+    【实盘强制规则】
+    ``buy_price`` 必须是**下单时刻的实时市场价格**（``ind.close_price[i]``），
+    严禁传入策略计算的理论/历史参考价（如秦安P买、昨日收盘价等）。
+    通达信交易软件只会以实时价成交，记录价格必须与实际成交价保持一致，
+    否则后续卖出时的盈亏判断将全部失真，客户也会看到不符的交易记录。
+    """
+    trade_action = TradeAction()
+
+    actually_bought = False
+
+    # 遍历选择买入的账户类型
+    for account_type in account_types:
+
+        # # 模拟炒股账户A买入比例统一设置为1/2
+        # if (account_type == "模拟炒股账户A"):
+        #     buy_ratio = "1/2"
+
+        # 设置交易类型
+        trade_type = "买入"
+
+        # 解析买入比例
+        if '/' in buy_ratio:
+            numerator, denominator = map(int, buy_ratio.split('/'))
+            ratio = numerator / denominator
+        else:
+            ratio = 1.0  # 默认全仓
+
+
+
+        # 读取账户数据
+        account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV)
+        account_row = account_df[account_df['账户类型'] == account_type].iloc[0]
+        total_assets, available_funds = account_row['总资产'], account_row['可用余额']
+
+        # 读取持仓数据
+        hold_position_df = read_csv_safe(RUNTIME_HOLD_POSITION_DATA_CSV)
+        filtered_df = hold_position_df[hold_position_df['账户类型'] == account_type]
+        market_capitalization = (filtered_df['买入价格'] * filtered_df['买入数量']).sum()
+
+        # 根据比例计算买入可用资金
+        buy_available_funds = available_funds * ratio
+        # 使用统一精算函数计算最大可买数量（考虑手续费后迭代试算，与回测口径一致）
+        buy_quantity, actual_cost = calc_max_buy_units(buy_available_funds, buy_price, position_ratio=1.0)
+
+        # --- 计算买入成交金额与费用（日志/核对用） ---
+        trade_amount, _ = calc_buy_total_cost(buy_price, buy_quantity)
+        commission, transfer_fee, total_buy_fee = calc_buy_fees(trade_amount)
+
+
+
+        # 当预计买入数量为0时拒绝买入
+        if buy_quantity <= 0:
+            logger.warning(
+                f"跳过买入：[{stock_code} {stock_name}] 策略[{strategy_name}] 账户[{account_type}] "
+                f"可用资金不足（买入数量={buy_quantity}）"
+            )
+            continue
+        # 检查该股票账户是否已持有该股票,如有时拒绝买入
+        if not filtered_df[filtered_df['股票代码'] == stock_code].empty:
+            logger.warning(
+                f"跳过买入：[{stock_code} {stock_name}] 策略[{strategy_name}] 账户[{account_type}] "
+                f"已持有该股票"
+            )
+            continue
+        # 当模拟炒股账户A可用余额过低时拒绝买入
+        if (account_type == "模拟炒股账户A") and (available_funds < 10000):
+            logger.warning(
+                f"跳过买入：[{stock_code} {stock_name}] 策略[{strategy_name}] 账户[{account_type}] "
+                f"可用余额不足10000（当前={available_funds:.2f}）"
+            )
+            continue
+        # 当南京证券账户A尝试买入以"0"开头的股票代码时拒绝买入
+        if (account_type == "南京证券账户A") and (stock_code[0] == "0"):
+            logger.warning(
+                f"跳过买入：[{stock_code} {stock_name}] 策略[{strategy_name}] 账户[{account_type}] "
+                f"券商限制：南京证券不允许买入0开头股票"
+            )
+            continue
+        # 获取当前账户下该策略（按名称）已有的持仓数量
+        strategy_count = len(filtered_df[filtered_df['策略名称'] == strategy_name])
+        max_allowed = _get_trading_strategy_max_positions(strategy_name)
+        # 限定当前账户对同一策略的持仓数量
+        if max_allowed == 0:
+            # 策略配置本身完全禁止买入（可能是故意熔断或忘记配置），打告警日志便于排查
+            logger.warning(
+                f"跳过买入：策略[{strategy_name}]的 max_positions_per_account=0，"
+                f"该策略被全局禁止开新仓。若需启用，请在策略类中将此值改为≥1。"
+            )
+            continue
+        if strategy_count >= max_allowed:
+            logger.warning(
+                f"跳过买入：[{stock_code} {stock_name}] 策略[{strategy_name}] 账户[{account_type}] "
+                f"该策略已持仓 {strategy_count} 只，已达上限 {max_allowed}"
+            )
+            continue
+
+        logger.info(
+            f"💵 买入提示:程序进行以下操作\n"
+            f"股票代码:{stock_code}\n股票名称:{stock_name}\n账户类型:{account_type}\n"
+            f"策略名称:{strategy_name}\n交易类型:{trade_type}\n买入理由:{buy_reason}\n"
+            f"买入价格:{buy_price}\n买入数量:{buy_quantity}\n"
+        )
+
+        # # 改为发送交易预警消息而不是直接执行交易操作
+        # trade_action.send_current_trade_message(stock_code, stock_name, account_type, scheme_name, "买入", buy_reason, buy_price, buy_quantity, buy_time)
+
+        # 执行买入操作
+        trade_action.stock_buy_action(stock_code, account_type, buy_ratio, buy_quantity)
+
+
+
+        # 记录买入日期
+        buy_date = datetime.now().strftime('%Y-%m-%d')
+        # 记录买入时间
+        buy_time = datetime.now().strftime('%H:%M:%S')
+
+
+
+        # 读取交易日志
+        trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV)
+        # 更新交易记录数据
+        new_log = pd.DataFrame([{
+            '股票代码': stock_code, '股票名称': stock_name, '账户类型': account_type,
+            '策略名称': strategy_name, '交易类型': trade_type,
+            '交易日期': buy_date, '交易时间': buy_time,
+            '交易价格': buy_price, '交易理由': buy_reason, '交易数量': buy_quantity,
+        }])
+        # 删除所有全为 NA 的列,以避免FutureWarning
+        trade_log_df = trade_log_df.dropna(axis=1, how='all')
+        # 保存更新后的交易记录数据
+        updated_trade_log = pd.concat([trade_log_df, new_log], ignore_index=True)
+        atomic_write_csv(updated_trade_log, RUNTIME_TRADE_LOG_CSV)
+
+
+
+        # 更新持仓数据
+        new_position = pd.DataFrame([{
+            '股票代码': stock_code, '股票名称': stock_name, '账户类型': account_type,
+            '策略名称': strategy_name,
+            '买入日期': buy_date, '买入价格': buy_price, '买入理由': buy_reason,
+            '买入数量': buy_quantity, '持仓天数': holding_days,
+            '今日买入状态': today_buy_status, '今日卖出状态': today_sell_status,
+            '今日加仓状态': today_add_position_status, '预期卖出价格': expect_sell_price,
+        }])
+        # 删除所有全为 NA 的列,以避免FutureWarning
+        hold_position_df = hold_position_df.dropna(axis=1, how='all')
+        # 保存更新后的持仓数据
+        updated_hold_positions = pd.concat([hold_position_df, new_position], ignore_index=True)
+        atomic_write_csv(updated_hold_positions, RUNTIME_HOLD_POSITION_DATA_CSV)
+
+
+
+        # 更新账户数据
+        # 可用余额 -= 实际总支出（成交金额+买入手续费）
+        account_df.loc[account_df['账户类型'] == account_type, '可用余额'] = round(available_funds - actual_cost, 2)
+        # 总资产 -= 买入手续费（持仓成本只按裸价计入持仓表，手续费是实付成本，必须直接扣减总资产）
+        # 注：卖出时通过 actual_profit（卖出净收入 - 含手续费买入成本）已自动修正，
+        #     这里在买入时即时扣除，避免持仓期间总资产虚高、与实际账户不符。
+        account_df.loc[account_df['账户类型'] == account_type, '总资产'] = round(total_assets - total_buy_fee, 2)
+        atomic_write_csv(account_df, RUNTIME_ACCOUNT_DATA_CSV)
+
+        actually_bought = True
+
+    return actually_bought
+
+
+def execute_sell_action_and_update_records(
+        stock_code, stock_name, strategy_name, account_type,
+        buy_price, buy_quantity, sell_price, sell_reason, sell_ratio, expect_sell_price
+):
+    """执行卖出并更新持仓/账户/日志
+
+    【实盘强制规则】
+    ``sell_price`` 必须是**下单时刻的实时市场价格**（``ind.close_price[i]``），
+    严禁传入策略计算的理论参考价（如 ``buy_price * 1.15``、昨日最高价*0.98 等）。
+    通达信交易软件只会以实时价成交，记录价格必须与实际成交价保持一致，
+    否则账户盈亏计算将全部失真，客户也会看到不符的交易记录。
+    """
+    trade_action = TradeAction()
+
+    # 设置交易类型
+    trade_type = "卖出"
+
+    # 解析卖出比例
+    if '/' in sell_ratio:
+        numerator, denominator = map(int, sell_ratio.split('/'))
+        ratio = numerator / denominator
+    else:
+        # 尝试解析为浮点数
+        try:
+            ratio = float(sell_ratio)
+        except:
+            ratio = 1.0  # 默认全仓
+
+
+
+    # ===== 使用统一口径：先计算含买入手续费的总买入成本（与回测对齐） =====
+    _, buy_total_cost_all = calc_buy_total_cost(buy_price, buy_quantity)
+
+    # 根据比例计算卖出数量
+    sell_quantity = int(buy_quantity * ratio)
+    # 卖出数量处理：
+    # - 正常流程下本系统买入都是100股整数倍，100取整是合理的；
+    # - 但 ratio≥1.0（全仓卖出）时不做100取整，直接取原始数量，
+    #   因为若因外部原因（送股、手动操作等）账户存在碎股，
+    #   全仓卖出必须把碎股也带上，否则程序记录和通达信实际成交会出现数量偏差。
+    #   （默认 use_ratio_button=True 时，通达信UI「全仓」按钮也会这么做）
+    if ratio < 1.0:
+        sell_quantity = (sell_quantity // 100) * 100
+    else:
+        sell_quantity = buy_quantity
+
+    # --- 使用统一函数计算卖出净收入与盈亏（与回测PositionManager口径100%一致） ---
+    trade_amount, actual_proceeds, sell_part_cost, actual_profit = calc_sell_proceeds_and_profit(
+        sell_price, sell_quantity, buy_total_cost_all, buy_quantity
+    )
+
+    # 费用明细（日志/核对用，兼容旧逻辑引用）
+    commission, transfer_fee, stamp_tax, total_sell_fee = calc_sell_fees(trade_amount)
+
+
+
+    # # 当前卖出价格<预期卖出价格时跳过卖出
+    # if (sell_price < expect_sell_price):
+    #     return
+    # 如果卖出数量为0，则跳过卖出
+    if (sell_quantity <= 0):
+        return
+
+    logger.info(
+        f"💴 卖出提示:程序进行以下操作\n"
+        f"股票代码:{stock_code}\n股票名称:{stock_name}\n账户类型:{account_type}\n"
+        f"策略名称:{strategy_name}\n交易类型:{trade_type}\n卖出理由:{sell_reason}\n"
+        f"卖出价格:{sell_price}\n卖出数量:{sell_quantity}\n"
+    )
+
+    # # 改为发送交易预警消息而不是直接执行交易操作
+    # trade_action.send_current_trade_message(stock_code, stock_name, account_type, strategy_name, "卖出", sell_reason, sell_price, sell_quantity, sell_time)
+
+    # 执行卖出操作
+    trade_action.stock_sell_action(stock_code, account_type, sell_ratio, sell_quantity)
+
+
+
+    # 记录卖出日期
+    sell_date = datetime.now().strftime('%Y-%m-%d')
+    # 记录卖出时间
+    sell_time = datetime.now().strftime('%H:%M:%S')
+
+
+
+    # 读取交易日志
+    trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV)
+    # 更新交易记录数据
+    new_log = pd.DataFrame([{
+        '股票代码': stock_code, '股票名称': stock_name, '账户类型': account_type,
+        '策略名称': strategy_name, '交易类型': trade_type,
+        '交易日期': sell_date, '交易时间': sell_time,
+        '交易价格': sell_price, '交易理由': sell_reason, '交易数量': sell_quantity,
+    }])
+    # 删除所有全为 NA 的列,以避免FutureWarning
+    trade_log_df = trade_log_df.dropna(axis=1, how='all')
+    # 保存更新后的交易记录数据
+    updated_trade_log = pd.concat([trade_log_df, new_log], ignore_index=True)
+    atomic_write_csv(updated_trade_log, RUNTIME_TRADE_LOG_CSV)
+
+
+
+    # ---- 更新持仓数据 ----
+    hold_position_df = read_csv_safe(RUNTIME_HOLD_POSITION_DATA_CSV)
+
+    # ---- 更新账户数据 ----
+    account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV)
+    account_mask = (account_df['账户类型'] == account_type)
+
+    # 特定持仓股票掩码
+    stock_code_mask = ((hold_position_df['股票代码'] == stock_code) &
+                       (hold_position_df['账户类型'] == account_type))
+
+    if sell_quantity >= buy_quantity:
+        # 全仓卖出：移除该持仓记录
+        hold_position_df = hold_position_df[~stock_code_mask]  # 删除对应行的持仓记录
+    else:
+        # 部分卖出：更新持仓数量，保留该记录
+        remaining_quantity = buy_quantity - sell_quantity
+        hold_position_df.loc[stock_code_mask, '买入数量'] = remaining_quantity
+        hold_position_df.loc[stock_code_mask, '今日卖出状态'] = 1
+
+    # 更新账户：总资产加上本次盈亏，可用余额加上到手资金
+    account_df.loc[account_mask, '总资产'] = round(account_df.loc[account_mask, '总资产'] + actual_profit, 2)
+    account_df.loc[account_mask, '可用余额'] = round(account_df.loc[account_mask, '可用余额'] + actual_proceeds, 2)
+
+    # 写回文件
+    atomic_write_csv(hold_position_df, RUNTIME_HOLD_POSITION_DATA_CSV)
+    atomic_write_csv(account_df, RUNTIME_ACCOUNT_DATA_CSV)
+
+
+def execute_add_position_action_and_update_records(
+        stock_code, stock_name, account_type, strategy_name,
+        orig_buy_price, orig_buy_quantity, new_buy_price
+):
+    """执行加仓操作
+
+    【实盘强制规则】
+    ``new_buy_price`` 必须是**下单时刻的实时市场价格**（``ind.close_price[i]``），
+    严禁传入策略计算的理论/历史参考价。通达信交易软件只会以实时价成交，
+    记录价格必须与实际成交价保持一致，否则后续盈亏判断将全部失真。
+    """
+    trade_action = TradeAction()
+
+    # 设置交易类型
+    trade_type = "加仓"
+
+    # 设置加仓理由
+    add_position_reason = f"趋势向好，KDJ回钩+OBV拐点，亏损超过3%加仓"
+
+
+
+    # 获取当前股票的持仓数据（用于获取上次加仓时间、次数等）
+    hold_position_df = read_csv_safe(RUNTIME_HOLD_POSITION_DATA_CSV)
+    mask = (hold_position_df['股票代码'] == stock_code) & (hold_position_df['账户类型'] == account_type)
+    if mask.sum() == 0:
+        return
+
+    # 计算可用资金
+    account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV)
+    account_row = account_df[account_df['账户类型'] == account_type].iloc[0]
+    total_assets, available_funds = account_row['总资产'], account_row['可用余额']
+    if available_funds < 1000:
+        return
+
+    # 加仓数量：初始仓位的50%，且为100的整数倍
+    add_position_quantity = int(orig_buy_quantity * 0.5)
+    add_position_quantity = (add_position_quantity // 100) * 100
+    if add_position_quantity <= 0:
+        return
+
+    # 计算买入成本（使用统一口径，与回测对齐）
+    buy_price = new_buy_price
+    trade_amount, total_cost = calc_buy_total_cost(buy_price, add_position_quantity)
+    commission, transfer_fee, total_buy_fee = calc_buy_fees(trade_amount)
+    if total_cost > available_funds:
+        return
+
+    logger.info(
+        f"📥 加仓提示:程序进行以下操作\n"
+        f"股票代码:{stock_code}\n股票名称:{stock_name}\n账户类型:{account_type}\n"
+        f"策略名称:{strategy_name}\n交易类型:{trade_type}\n加仓理由:{add_position_reason}\n"
+        f"加仓价格:{new_buy_price}\n加仓数量:{add_position_quantity}\n"
+    )
+
+    # 执行买入操作（调用现有的买入动作）
+    buy_ratio = "1/1"   # 实际操作中按实际数量买入
+    trade_action.stock_buy_action(stock_code, account_type, buy_ratio, add_position_quantity)
+
+
+
+    # 记录加仓日期
+    add_position_date = datetime.now().strftime('%Y-%m-%d')
+    # 记录加仓时间
+    add_position_time = datetime.now().strftime('%H:%M:%S')
+
+
+
+    # 更新持仓数据：合并买入数量，重新计算平均成本
+    new_total_quantity = orig_buy_quantity + add_position_quantity
+    new_avg_price = (orig_buy_price * orig_buy_quantity + buy_price * add_position_quantity) / new_total_quantity
+    hold_position_df.loc[mask, '买入数量'] = new_total_quantity
+    hold_position_df.loc[mask, '买入价格'] = round(new_avg_price, 2)
+    hold_position_df.loc[mask, '今日加仓状态'] = 1   # 标记已加仓
+    atomic_write_csv(hold_position_df, RUNTIME_HOLD_POSITION_DATA_CSV)
+
+    # 更新账户资金（与买入口径一致）
+    # 可用余额 -= 实际总支出（成交金额+买入手续费）
+    account_df.loc[account_df['账户类型'] == account_type, '可用余额'] = round(available_funds - total_cost, 2)
+    # 总资产 -= 加仓手续费（与买入时同样处理，避免持仓期间总资产虚高）
+    account_df.loc[account_df['账户类型'] == account_type, '总资产'] = round(total_assets - total_buy_fee, 2)
+    atomic_write_csv(account_df, RUNTIME_ACCOUNT_DATA_CSV)
+
+    # 记录交易日志
+    trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV)
+    new_log = pd.DataFrame([{
+        '股票代码': stock_code, '股票名称': stock_name, '账户类型': account_type,
+        '策略名称': strategy_name, '交易类型': trade_type,
+        '交易日期': add_position_date, '交易时间': add_position_time,
+        '交易价格': buy_price, '交易理由': add_position_reason, '交易数量': add_position_quantity
+    }])
+    updated_log = pd.concat([trade_log_df, new_log], ignore_index=True)
+    atomic_write_csv(updated_log, RUNTIME_TRADE_LOG_CSV)
+
+
+def post_market_hold_position_data_update():
+    """收盘后更新持仓数据（持仓天数+1，重置今日状态）"""
+    # 读取持仓数据
+    hold_position_df = read_csv_safe(RUNTIME_HOLD_POSITION_DATA_CSV)
+    # 收盘后更新对应数据参数
+    hold_position_df['持仓天数'] = hold_position_df['持仓天数'] + 1
+    hold_position_df['今日买入状态'] = 0
+    hold_position_df['今日卖出状态'] = 0
+    hold_position_df['今日加仓状态'] = 0
+    # 写回文件
+    atomic_write_csv(hold_position_df, RUNTIME_HOLD_POSITION_DATA_CSV)
+
+    logger.info(f"💼 股票持仓数据的盘后处理程序，执行完毕")

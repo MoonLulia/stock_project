@@ -1,0 +1,228 @@
+"""akshare 接口契约：源头拉取 + 消费端 rename 双重列名校验，每个接口独立契约。"""
+
+# ---------- 标准库 ----------
+import logging
+
+logger = logging.getLogger(__name__)
+
+# ================================================================
+#  源头层契约：akshare 接口实际返回的列（中文/原始列名）
+# ================================================================
+
+STOCK_HIST_CN_COLS = {
+    '日期', '股票代码', '开盘', '收盘', '最高', '最低',
+    '成交量', '成交额', '振幅', '涨跌幅', '涨跌额', '换手率',
+}
+
+FUND_FLOW_CN_COLS = {
+    '日期', '收盘价', '涨跌幅',
+    '主力净流入-净额', '主力净流入-净占比',
+    '超大单净流入-净额', '超大单净流入-净占比',
+    '大单净流入-净额', '大单净流入-净占比',
+    '中单净流入-净额', '中单净流入-净占比',
+    '小单净流入-净额', '小单净流入-净占比',
+}
+
+ETF_HIST_CN_COLS = {
+    '日期', '开盘', '收盘', '最高', '最低',
+    '成交量', '成交额', '振幅', '涨跌幅', '涨跌额', '换手率',
+}
+
+LOF_HIST_CN_COLS = {
+    '日期', '开盘', '收盘', '最高', '最低',
+    '成交量', '成交额', '振幅', '涨跌幅', '涨跌额', '换手率',
+}
+
+INDEX_HIST_EN_COLS = {'date', 'open', 'close', 'high', 'low', 'volume', 'amount'}
+
+CYQ_CN_COLS = {
+    '日期', '获利比例', '平均成本',
+    '90成本-低', '90成本-高', '90集中度',
+    '70成本-低', '70成本-高', '70集中度',
+}
+
+MINUTE_CN_COLS = {
+    '时间', '开盘', '收盘', '最高', '最低',
+    '涨跌幅', '涨跌额', '成交量', '成交额', '振幅', '换手率',
+}
+
+LHB_CN_COLS = {
+    '序号', '代码', '名称', '上榜日', '解读', '收盘价', '涨跌幅',
+    '龙虎榜净买额', '龙虎榜买入额', '龙虎榜卖出额', '龙虎榜成交额',
+    '市场总成交额', '净买额占总成交比', '成交额占总成交比', '换手率',
+    '流通市值', '上榜原因', '上榜后1日', '上榜后2日', '上榜后5日', '上榜后10日',
+}
+
+BOARD_NAME_CN_COLS = {
+    '排名', '板块名称', '板块代码', '最新价', '涨跌额', '涨跌幅',
+    '总市值', '换手率', '上涨家数', '下跌家数',
+    '领涨股票', '领涨股票-涨跌幅', '领涨股票-代码',
+}
+
+BOARD_CONS_CN_COLS = {
+    '序号', '代码', '名称', '最新价', '涨跌幅', '涨跌额',
+    '成交量', '成交额', '振幅', '最高', '最低', '今开', '昨收',
+    '换手率', '市盈率-动态', '市净率',
+}
+
+# ================================================================
+#  消费端契约：rename 后预期英文列（按 Parquet 文件类型分）
+# ================================================================
+
+DAILY_STOCK_EN_COLS = {
+    'date', 'stock_code',
+    'open_price', 'close_price', 'high_price', 'low_price',
+    'trade_volume', 'trade_amount',
+    'amplitude', 'price_change_pct', 'price_change_amount', 'turnover_rate',
+}
+
+STOCK_MERGED_EN_COLS = {
+    'date', 'stock_code',
+    'open_price', 'close_price', 'high_price', 'low_price',
+    'trade_volume', 'trade_amount',
+    'amplitude', 'price_change_pct', 'price_change_amount', 'turnover_rate',
+    'main_net_inflow_amount', 'main_net_inflow_pct',
+    'huge_net_inflow_amount', 'huge_net_inflow_pct',
+    'large_net_inflow_amount', 'large_net_inflow_pct',
+    'medium_net_inflow_amount', 'medium_net_inflow_pct',
+    'small_net_inflow_amount', 'small_net_inflow_pct',
+}
+
+ETF_HIST_EN_COLS = {
+    'date',
+    'open_price', 'close_price', 'high_price', 'low_price',
+    'trade_volume', 'trade_amount',
+    'amplitude', 'price_change_pct', 'price_change_amount', 'turnover_rate',
+}
+
+LOF_HIST_EN_COLS = {
+    'date',
+    'open_price', 'close_price', 'high_price', 'low_price',
+    'trade_volume', 'trade_amount',
+    'amplitude', 'price_change_pct', 'price_change_amount', 'turnover_rate',
+}
+
+MINUTE_EN_COLS = {
+    'time',
+    'open_price', 'close_price', 'high_price', 'low_price',
+    'price_change_pct', 'price_change_amount',
+    'trade_volume', 'trade_amount', 'amplitude', 'turnover_rate',
+}
+
+# ================================================================
+#  消费端 rename 映射：从中文列名翻译为内部英文标准列名
+#  （纯日线 Parquet 用 STOCK_COLUMN_MAP 也没问题，pandas rename 只匹配存在的键）
+# ================================================================
+
+STOCK_COLUMN_MAP = {
+    '日期': 'date', '股票代码': 'stock_code',
+    '开盘': 'open_price', '收盘': 'close_price',
+    '最高': 'high_price', '最低': 'low_price',
+    '成交量': 'trade_volume', '成交额': 'trade_amount',
+    '振幅': 'amplitude', '涨跌幅': 'price_change_pct',
+    '涨跌额': 'price_change_amount', '换手率': 'turnover_rate',
+    '主力净流入-净额': 'main_net_inflow_amount',
+    '主力净流入-净占比': 'main_net_inflow_pct',
+    '超大单净流入-净额': 'huge_net_inflow_amount',
+    '超大单净流入-净占比': 'huge_net_inflow_pct',
+    '大单净流入-净额': 'large_net_inflow_amount',
+    '大单净流入-净占比': 'large_net_inflow_pct',
+    '中单净流入-净额': 'medium_net_inflow_amount',
+    '中单净流入-净占比': 'medium_net_inflow_pct',
+    '小单净流入-净额': 'small_net_inflow_amount',
+    '小单净流入-净占比': 'small_net_inflow_pct',
+}
+
+ETF_COLUMN_MAP = {
+    '日期': 'date',
+    '开盘': 'open_price', '收盘': 'close_price',
+    '最高': 'high_price', '最低': 'low_price',
+    '成交量': 'trade_volume', '成交额': 'trade_amount',
+    '振幅': 'amplitude', '涨跌幅': 'price_change_pct',
+    '涨跌额': 'price_change_amount', '换手率': 'turnover_rate',
+}
+
+LOF_COLUMN_MAP = {
+    '日期': 'date',
+    '开盘': 'open_price', '收盘': 'close_price',
+    '最高': 'high_price', '最低': 'low_price',
+    '成交量': 'trade_volume', '成交额': 'trade_amount',
+    '振幅': 'amplitude', '涨跌幅': 'price_change_pct',
+    '涨跌额': 'price_change_amount', '换手率': 'turnover_rate',
+}
+
+MINUTE_COLUMN_MAP = {
+    '时间': 'time',
+    '开盘': 'open_price', '收盘': 'close_price',
+    '最高': 'high_price', '最低': 'low_price',
+    '成交量': 'trade_volume', '成交额': 'trade_amount',
+    '振幅': 'amplitude', '涨跌幅': 'price_change_pct',
+    '涨跌额': 'price_change_amount', '换手率': 'turnover_rate',
+}
+
+# ================================================================
+#  校验函数（只写一份，全项目复用）
+# ================================================================
+
+def check_akshare_cols(df, expected_cols, interface_name):
+    """源头层校验：akshare 接口返回后立刻调用。缺失列抛 RuntimeError，多出列打 Warning。"""
+    missing = expected_cols - set(df.columns)
+    extra = set(df.columns) - expected_cols
+    if missing:
+        raise RuntimeError(
+            f"akshare 接口 [{interface_name}] 缺少预期列: {missing}\n"
+            f"  实际返回列: {list(df.columns)}\n"
+            f"  预期列: {expected_cols}\n"
+            f"  请更新 akshare_contracts.py 中对应的源头契约"
+        )
+    if extra:
+        logger.warning(
+            f"akshare 接口 [{interface_name}] 多出新列: {extra}\n"
+            f"  实际返回列: {list(df.columns)}\n"
+            f"  请确认是否需要更新源头契约"
+        )
+
+
+def check_en_cols(df, expected_cols, source_name):
+    """消费端校验：rename 为英文列名后调用。缺失列抛 RuntimeError。"""
+    missing = expected_cols - set(df.columns)
+    if missing:
+        raise RuntimeError(
+            f"[{source_name}] rename 后缺少预期英文列: {missing}\n"
+            f"  实际列: {list(df.columns)}\n"
+            f"  预期列: {expected_cols}\n"
+            f"  请检查 Parquet 源文件或 COLUMN_MAPPING / 消费端契约"
+        )
+
+
+def apply_contract(df, column_map, sort_by=None, expected_en_cols=None, sort_by_cn=False):
+    """对一个 DataFrame 应用列名映射 + 可选排序 + 可选英文列校验。
+
+    这是全项目唯一的 rename + sort + check_en_cols 入口。
+    loader.py 里三个 load_*_data 函数和策略侧的分钟线处理都调它。
+
+    Args:
+        df: 原始 DataFrame（中文列名）
+        column_map: 中文→英文列名映射字典，如 STOCK_COLUMN_MAP / MINUTE_COLUMN_MAP
+        sort_by: 可选，排序列名。默认传 rename 后的英文列名（如 'date'）；
+            sort_by_cn=True 时传原始中文列名（如 '日期' 或 '时间'）。
+        expected_en_cols: 可选，rename 后的英文列集合，传了才做 check_en_cols。
+        sort_by_cn: True 时 sort_by 是中文列名（在 rename 前做排序）。
+
+    Returns:
+        rename 后（+ sort 后）的 DataFrame（英文列名）
+    """
+    if sort_by_cn and sort_by is not None and sort_by in df.columns:
+        df = df.sort_values(sort_by).reset_index(drop=True)
+
+    df = df.rename(columns={
+        cn: en for cn, en in column_map.items() if cn in df.columns
+    })
+
+    if expected_en_cols is not None:
+        check_en_cols(df, expected_en_cols, "apply_contract")
+
+    if not sort_by_cn and sort_by is not None and sort_by in df.columns:
+        df = df.sort_values(sort_by).reset_index(drop=True)
+
+    return df
