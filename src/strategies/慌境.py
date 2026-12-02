@@ -19,14 +19,15 @@ CLIENT_RULES = """
 买入条件（全部满足）：
 1）30分钟K线 A5穿越A60比值（2选1）：最近一次A5下穿A60的穿越点A5值/当前A60值 < 1.028；或者最近一次A5上穿A60的穿越点A5值/当前A60值 < 1
 2）30分钟K线 KDJ J＞K
-3）30分钟K线 LWR L1＜L2
-4）30分钟K线 RSI R1＞R3
-5）时间窗口：AM10:00~10:10、AM10:30~10:40、AM11:00~11:10、PM14:30~14:40
-6）P买=30分钟K线收盘价
+3）30分钟K线 KDJ 25＜D＜55
+4）30分钟K线 LWR L1＜L2
+5）30分钟K线 RSI R1＞R3
+6）时间窗口：AM10:00~10:10、AM10:30~10:40、AM11:00~11:10、PM14:30~14:40
+7）P买=30分钟K线收盘价
 
 卖出条件（满足任一，P卖=P实（现价））：
-7）化境卖出（30分钟K线）：KDJ J<K 且 LWR L1>L2 → 立即卖出（盘中实时）
-8）一字板不卖（引擎层强制，最高优先级）：今日全天封死一字板（P低=P高）且触及涨停幅度 → 拒绝一切卖出
+8）化境卖出（30分钟K线）：KDJ J<K 且 LWR L1>L2 → 立即卖出（盘中实时）
+9）一字板不卖（引擎层强制，最高优先级）：今日全天封死一字板（P低=P高）且触及涨停幅度 → 拒绝一切卖出
 （已禁用：自动止盈，会造成意外主动卖出，代码保留但注释中）
 
 【回测】
@@ -49,6 +50,7 @@ class HuangJingStrategy(BaseStrategy):
         FieldDef('a60_golden_ratio', 'A60金叉比',  12, '0.0000'),
         FieldDef('kdj_j',            'KDJ_J',      10, '0.00'),
         FieldDef('kdj_k',            'KDJ_K',      10, '0.00'),
+        FieldDef('kdj_d',            'KDJ_D',      10, '0.00'),
         FieldDef('lwr1',             'LWR_L1',     10, '0.00'),
         FieldDef('lwr2',             'LWR_L2',     10, '0.00'),
         FieldDef('rsi1',             'RSI_R1',     10, '0.00'),
@@ -127,13 +129,14 @@ class HuangJingStrategy(BaseStrategy):
         }
 
     def _core_conditions(self, a60_dead_ratio, a60_golden_ratio,
-                         j_val, k_val, lwr1_val, lwr2_val, rsi1_val, rsi3_val):
+                         j_val, k_val, d_val, lwr1_val, lwr2_val, rsi1_val, rsi3_val):
         """慌境买入全部核心条件。
 
         条件A（2选1）: A60死叉比 < 1.028 或 A60金叉比 < 1
-        条件B（全部满足）: KDJ J＞K 且 LWR L1＜L2 且 RSI R1＞R3
+        条件B（全部满足）: KDJ J＞K 且 KDJ 25＜D＜55 且 LWR L1＜L2 且 RSI R1＞R3
 
-        返回: dict {ok, a60_or_ok, a60_dead_ok, a60_golden_ok, c1_j_gt_k, c2_l1_lt_l2, c3_r1_gt_r3}
+        返回: dict {ok, a60_or_ok, a60_dead_ok, a60_golden_ok,
+                    c1_j_gt_k, c4_d_in_range, c2_l1_lt_l2, c3_r1_gt_r3}
           每个 bool 独立，无论 ok 与否都保留真实值
         """
         a60_dead_ok = (a60_dead_ratio is not None) and (a60_dead_ratio < 1.028)
@@ -141,10 +144,11 @@ class HuangJingStrategy(BaseStrategy):
         a60_or_ok = a60_dead_ok or a60_golden_ok
 
         c1_j_gt_k = (j_val is not None) and (k_val is not None) and (j_val > k_val)
+        c4_d_in_range = (d_val is not None) and (25 < d_val < 55)
         c2_l1_lt_l2 = (lwr1_val is not None) and (lwr2_val is not None) and (lwr1_val < lwr2_val)
         c3_r1_gt_r3 = (rsi1_val is not None) and (rsi3_val is not None) and (rsi1_val > rsi3_val)
 
-        ok = a60_or_ok and c1_j_gt_k and c2_l1_lt_l2 and c3_r1_gt_r3
+        ok = a60_or_ok and c1_j_gt_k and c4_d_in_range and c2_l1_lt_l2 and c3_r1_gt_r3
 
         return {
             'ok': ok,
@@ -152,6 +156,7 @@ class HuangJingStrategy(BaseStrategy):
             'a60_dead_ok': a60_dead_ok,
             'a60_golden_ok': a60_golden_ok,
             'c1_j_gt_k': c1_j_gt_k,
+            'c4_d_in_range': c4_d_in_range,
             'c2_l1_lt_l2': c2_l1_lt_l2,
             'c3_r1_gt_r3': c3_r1_gt_r3,
         }
@@ -211,12 +216,13 @@ class HuangJingStrategy(BaseStrategy):
             ma60_cur = float(ma60_series.iloc[-1])
             j_val = round(float(min_df['kdj_j'].iloc[-1]), 2)
             k_val = round(float(min_df['kdj_k'].iloc[-1]), 2)
+            d_val = round(float(min_df['kdj_d'].iloc[-1]), 2)
             lwr1_val = round(float(min_df['lwr1'].iloc[-1]), 2)
             lwr2_val = round(float(min_df['lwr2'].iloc[-1]), 2)
             rsi1_val = round(float(min_df['rsi1'].iloc[-1]), 2)
             rsi3_val = round(float(min_df['rsi3'].iloc[-1]), 2)
 
-            if any(pd.isna(v) for v in [j_val, k_val, lwr1_val, lwr2_val, rsi1_val, rsi3_val]):
+            if any(pd.isna(v) for v in [j_val, k_val, d_val, lwr1_val, lwr2_val, rsi1_val, rsi3_val]):
                 return False, "数据缺失: 30分钟指标计算不足"
 
             a60_info = self._compute_a60_ratios(
@@ -229,7 +235,7 @@ class HuangJingStrategy(BaseStrategy):
 
             result = self._core_conditions(
                 a60_dead_ratio, a60_golden_ratio,
-                j_val, k_val, lwr1_val, lwr2_val, rsi1_val, rsi3_val
+                j_val, k_val, d_val, lwr1_val, lwr2_val, rsi1_val, rsi3_val
             )
 
             def _cross_line(label, idx_key, a5_key, ratio, threshold, ok):
@@ -250,6 +256,7 @@ class HuangJingStrategy(BaseStrategy):
                 reasons.append(_cross_line("A60金叉比", 'golden_cross_idx', 'golden_cross_a5',
                                             a60_golden_ratio, '1', result['a60_golden_ok']))
                 reasons.append(f"KDJ J＞K: J={j_val:.2f},K={k_val:.2f}→{'✓' if result['c1_j_gt_k'] else '✗'}")
+                reasons.append(f"KDJ 25＜D＜55: D={d_val:.2f}→{'✓' if result['c4_d_in_range'] else '✗'}")
                 reasons.append(f"LWR L1＜L2: L1={lwr1_val:.2f},L2={lwr2_val:.2f}→{'✓' if result['c2_l1_lt_l2'] else '✗'}")
                 reasons.append(f"RSI R1＞R3: R1={rsi1_val:.2f},R3={rsi3_val:.2f}→{'✓' if result['c3_r1_gt_r3'] else '✗'}")
                 return False, "30分钟指标: " + "；".join(reasons)
@@ -262,6 +269,7 @@ class HuangJingStrategy(BaseStrategy):
             reason_parts.append(_cross_line("A60金叉比", 'golden_cross_idx', 'golden_cross_a5',
                                             a60_golden_ratio, '1', result['a60_golden_ok']))
             reason_parts.append(f"KDJ J＞K: J={j_val:.2f}>K={k_val:.2f}✓")
+            reason_parts.append(f"KDJ 25＜D＜55: D={d_val:.2f}✓")
             reason_parts.append(f"LWR L1＜L2: L1={lwr1_val:.2f}<L2={lwr2_val:.2f}✓")
             reason_parts.append(f"RSI R1＞R3: R1={rsi1_val:.2f}>R3={rsi3_val:.2f}✓")
             reason_parts.append(f"买入时间={hour}:{minute:02d}")
