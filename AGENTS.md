@@ -377,18 +377,18 @@ install_patch(fast=True, retry=999999999)
 
 | 路径 | 文件数 | 写入方 | 读取方 | 更新频率 | 内容 |
 |------|------------------------|--------|--------|---------|------|
-| `market_data/raw/stock_daily_hist_df/` | `STOCK_SPOT_PARQUET` 行数 | `src.data.updater.update_stock_daily_hist_df()` | `src.data.loader.load_stock_data()`、回测引擎 | 收盘后智能分流（除权股全量重拉 + 普通股增量追加） | 日线行情：日期/开高低收/量/额（前复权） |
-| `market_data/raw/individual_fund_flow_df/` | 日线子集（部分股票无资金流） | `src.data.updater.update_individual_fund_flow_df()` | `src.data.loader.load_stock_data(load_fund_flow=True)` | 收盘后全量 | 资金流：主力/超大户/大户/中户/散户净流入 |
-| `market_data/raw/stock_indicators_df/` | 与日线同步 | `src/indicators/indicator_precompute.py`（`precompute_all()`） | **回测引擎优先读此缓存**，实盘不碰 | 收盘后全量重算 | 预计算指标（MA/MACD/BOLL/ATR 等技术指标 + **winner 筹码获利比例**） |
+| `market_data/raw/stock_daily_hist/` | `STOCK_SPOT_PARQUET` 行数 | `src.data.updater.update_stock_daily_hist_df()` | `src.data.loader.load_stock_data()`、回测引擎 | 收盘后智能分流（除权股全量重拉 + 普通股增量追加） | 日线行情：日期/开高低收/量/额（前复权） |
+| `market_data/raw/stock_fund_flow/` | 日线子集（部分股票无资金流） | `src.data.updater.update_individual_fund_flow_df()` | `src.data.loader.load_stock_data(load_fund_flow=True)` | 收盘后全量 | 资金流：主力/超大户/大户/中户/散户净流入 |
+| `market_data/raw/stock_indicators/` | 与日线同步 | `src/indicators/indicator_precompute.py`（`precompute_all()`） | **回测引擎优先读此缓存**，实盘不碰 | 收盘后全量重算 | 预计算指标（MA/MACD/BOLL/ATR 等技术指标 + **winner 筹码获利比例**） |
 
 #### 已关闭数据源（调度调用已注释，磁盘仍保留历史数据）
 
 | 路径 | 原用途 |
 |------|--------|
-| `market_data/raw/stock_cyq_df/` | 筹码分布（CYQ 成本分布） |
-| `market_data/raw/etf_daily_hist_df/` | ETF 日线行情（1448 文件） |
-| `market_data/raw/lof_daily_hist_df/` | LOF 日线行情（390 文件） |
-| `market_data/raw/index_daily_df/` | 指数日线行情（2 文件） |
+| `market_data/raw/stock_cyq/` | 筹码分布（CYQ 成本分布） |
+| `market_data/raw/etf_daily_hist/` | ETF 日线行情（1448 文件） |
+| `market_data/raw/lof_daily_hist/` | LOF 日线行情（390 文件） |
+| `market_data/raw/index_daily/` | 指数日线行情（2 文件） |
 
 #### 实盘运行时状态（CSV，进程间共享）
 
@@ -454,7 +454,12 @@ install_patch(fast=True, retry=999999999)
 
 - **`apply_contract(df, COLUMN_MAP)` 是全项目唯一翻译入口** — 读 Parquet 后必须调，禁止手动 `df.rename()` 或硬编码中文列消费
 - 磁盘 Parquet 严格保留 akshare 原始列名（保真快照），源头变更自动报错（下次运行 apply_contract 发现多余列会被 `df.rename` 静默忽略，需关注日志）
-- 当前维护 7 组 COLUMN_MAP：`STOCK_COLUMN_MAP`（日线行情）、`SPOT_COLUMN_MAP`（实时行情）、`FUND_FLOW_RANK_COLUMN_MAP`（资金流排名）、`ETF_SPOT_COLUMN_MAP`、`LOF_SPOT_COLUMN_MAP`、`BOARD_NAME_COLUMN_MAP`（板块名→代码）、`BOARD_CONS_COLUMN_MAP`（板块成分）、`CYQ_COLUMN_MAP`（筹码分布）
+- 当前维护 11 组 COLUMN_MAP：
+  - 日线行情：`STOCK_COLUMN_MAP`、`ETF_COLUMN_MAP`、`LOF_COLUMN_MAP`
+  - 分钟线：`MINUTE_COLUMN_MAP`
+  - 实时行情：`SPOT_COLUMN_MAP`、`ETF_SPOT_COLUMN_MAP`、`LOF_SPOT_COLUMN_MAP`、`FUND_FLOW_RANK_COLUMN_MAP`
+  - 板块：`BOARD_NAME_COLUMN_MAP`（板块名→代码）、`BOARD_CONS_COLUMN_MAP`（板块成分）
+  - 技术指标：`CYQ_COLUMN_MAP`（筹码分布）
 
 ##### internal_contracts.py 关键约束
 
@@ -1366,7 +1371,7 @@ finally:
 `market_data/raw/` 下每个业务数据对应一个 Parquet 目录，命名规则：
 
 ```
-{业务语义名}_df
+{业务语义名}
 ```
 
 **核心设计原则**：目录名反映业务含义，**不直接镜像上游依赖名**。akshare API 名是不稳定的上游依赖（随时可能改名），磁盘目录是稳定的历史资产。API 名 → 业务目录名的映射隔离在 `fetcher.py` 层完成——将来 akshare 再改名，只改 fetcher.py 一个文件，目录、paths、updater、文档全不动。
@@ -1375,38 +1380,44 @@ finally:
 
 | akshare 接口函数 | 业务目录名 | fetcher.py 函数 |
 |---|---|---|
-| `ak.stock_zh_a_hist_em()` | `stock_daily_hist_df` | `fetch_daily_hist()` |
-| `ak.stock_fund_flow_individual_hist_em()` | `individual_fund_flow_df` | `fetch_fund_flow()` |
-| `ak.stock_cyq_em()` | `stock_cyq_df` | `fetch_stock_cyq()` |
-| `ak.fund_etf_hist_em()` | `etf_daily_hist_df` | `fetch_etf_hist()` |
-| `ak.fund_lof_hist_em()` | `lof_daily_hist_df` | `fetch_lof_hist()` |
-| `ak.index_zh_daily_em()` | `index_daily_df` | `fetch_index_daily()` |
+| `ak.stock_zh_a_hist_em()` | `stock_daily_hist` | `fetch_daily_hist()` |
+| `ak.stock_fund_flow_individual_hist_em()` | `stock_fund_flow` | `fetch_fund_flow()` |
+| `ak.stock_cyq_em()` | `stock_cyq` | `fetch_stock_cyq()` |
+| `ak.fund_etf_hist_em()` | `etf_daily_hist` | `fetch_etf_hist()` |
+| `ak.fund_lof_hist_em()` | `lof_daily_hist` | `fetch_lof_hist()` |
+| `ak.index_zh_daily_em()` | `index_daily` | `fetch_index_daily()` |
 
 **要点**：
-1. 目录名小写 + 下划线分隔，统一后缀 `_df`，反映业务语义而非上游 API 名
+1. 目录名小写 + 下划线分隔，不带任何后缀（没有 `_df`），反映业务语义而非上游 API 名
 2. API → 业务映射关系在 `fetcher.py` 维护，**不要**在磁盘目录或 paths 常量里体现上游 API 名
-3. 对应常量定义在 `src/utils/paths.py`，目录名与常量值必须严格一致
+3. 对应常量定义在 `src/utils/paths.py`（如 `STOCK_DAILY_DIR`、`STOCK_FUND_FLOW_DIR`），目录名与常量值必须严格一致
 4. 上游 API 改名时，**搜索范围仅限 fetcher.py** 和 AGENTS.md 的映射表区域——其他文件零改动
 
 ### Parquet 元数据命名规则
 
-`stock_meta_df/`（元数据快照）和 `index_stock_cons_csindex/`（指数成分股）下的 Parquet 文件同样遵循**业务语义命名**规则——与子目录命名完全一致，**不镜像上游 API 名**。
+`stock_meta/`（元数据快照）和 `index_cons/`（指数成分股）下的 Parquet 文件同样遵循**业务语义命名**规则——与子目录命名完全一致，**不镜像上游 API 名**。
 
-命名格式：`{业务语义名}.parquet`（不带 `_df` 后缀，因为 `.parquet` 已经明确了文件格式）。
+命名格式：`{业务语义名}.parquet`（`.parquet` 后缀明确了文件格式）。
 
 当前元数据文件与 API 的映射关系（仅用于理解数据来源，不影响命名）：
 
 | 业务文件名 | 含义 | 上游 API（仅参考） |
 |---|---|---|
 | `stock_spot.parquet` | 全市场 A 股实时行情快照 | `ak.stock_zh_a_spot_em()` |
-| `fund_flow_rank.parquet` | 个股资金流排名快照 | `ak.stock_fund_flow_individual_rank_em()` |
+| `fund_flow_rank.parquet` | 个股资金流排名快照 | `ak.stock_fund_flow_rank_em()` |
 | `etf_spot.parquet` | ETF 实时行情快照 | `ak.fund_etf_spot_em()` |
 | `lof_spot.parquet` | LOF 实时行情快照 | `ak.fund_lof_spot_em()` |
 | `board_industry_cons.parquet` | 行业板块成分股（全行业） | `ak.stock_board_industry_cons_em()` |
 | `board_industry_names.parquet` | 行业板块名称列表 | `ak.stock_board_industry_name_em()` |
 | `index_stock_info.parquet` | 指数成分股映射表 | （业务合成，非单一 API） |
-| `hs300_df.parquet` / `zz500_df.parquet` / `zz1000_df.parquet` / `zz2000_df.parquet` | 各指数成分股列表 | `ak.index_stock_cons_csindex()` |
 
-常量定义在 `src/utils/paths.py`，文件名与常量值必须严格一致。
+指数成分股目录（`index_cons/`）下的文件：
 
-**核心原则**：整个持久化层（磁盘目录 + parquet 文件）使用**统一的业务语义命名体系**，彻底隔离上游 akshare API 名。API 名 → 业务名的映射关系，无论在子目录还是元数据文件中，都仅在 fetcher.py 和 AGENTS.md 的映射表区域维护。
+| 业务文件名 | 含义 | 上游 API（仅参考） |
+|---|---|---|
+| `hs300.parquet` | 沪深 300 成分股 | `ak.index_stock_cons_csindex(symbol='000300')` |
+| `zz500.parquet` | 中证 500 成分股 | `ak.index_stock_cons_csindex(symbol='000905')` |
+| `zz1000.parquet` | 中证 1000 成分股 | `ak.index_stock_cons_csindex(symbol='000852')` |
+| `zz2000.parquet` | 中证 2000 成分股 | `ak.index_stock_cons_csindex(symbol='932000')` |
+
+常量定义在 `src/utils/paths.py`（如 `STOCK_SPOT_PARQUET`、`HS300_PARQUET`），文件名与常量值必须严格一致。
