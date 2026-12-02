@@ -325,7 +325,7 @@ install_patch(fast=True, retry=999999999)
 |------|----------|----------|
 | 入口函数 | `load_and_compute_indicators_backtest()` | `load_and_compute_indicators_realtime()` |
 | 数据源 | 优先读 `stock_indicators/` Parquet 缓存 | `stock_daily_hist/` 原始日线 + 实时行情合成今日数据 |
-| 计算函数 | `compute_indicators_backtest()` — 全量（**88 列**，日线基础指标 35 + 周线镜像指标 35 + 涨跌停 3 + winner 1 + 原始行情 24） | `compute_indicators_realtime()` — 精简版（**45 列**，仅含实盘策略实际引用的日线指标 19 + weekly_ma5 1 + winner 1 + 原始行情 24，快 40-50%） |
+| 计算函数 | `compute_indicators_backtest()` — 全量（**88 列**，日线基础指标 35 + 周线镜像指标 35 + 涨跌停 3 + winner 1 + 原始行情 14；**预计算时 load_fund_flow=False，不含资金流列**） | `compute_indicators_realtime()` — 精简版（**45 列**，仅含实盘策略实际引用的日线指标 19 + weekly_ma5 1 + winner 1 + 原始行情+资金流 24，快 40-50%；**实盘时 load_fund_flow=True，含 10 列资金流**） |
 | 是否碰缓存 | ✅ 缓存存在就直接读，**不会主动检查是否过期** | ❌ 每次强制重新计算，完全不碰 `stock_indicators/` |
 | 缓存写入方 | `src/indicators/indicator_precompute.py` 收盘后全量重算 → 写入 `stock_indicators/` | 不写缓存 |
 
