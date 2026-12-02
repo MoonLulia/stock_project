@@ -12,7 +12,11 @@ from src.data.fetcher import fetch_hot_rank
 from src.utils.storage import read_parquet_safe
 from src.utils.paths import BOARD_INDUSTRY_PARQUET
 from src.utils.stock_code import coerce_code
-from src.data.akshare_contracts import apply_contract, BOARD_CONS_COLUMN_MAP, FUND_FLOW_RANK_COLUMN_MAP
+from src.data.akshare_contracts import (
+    apply_contract,
+    BOARD_CONS_COLUMN_MAP, BOARD_CONS_EN_COLS,
+    FUND_FLOW_RANK_COLUMN_MAP, FUND_FLOW_RANK_EN_COLS,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +96,7 @@ def _resolve_hot_rank() -> List[str]:
         logger.error(f"人气榜返回异常: {type(df)}, columns={df.columns.tolist() if df is not None else 'None'}")
         return []
 
-    df = apply_contract(df, FUND_FLOW_RANK_COLUMN_MAP)
+    df = apply_contract(df, FUND_FLOW_RANK_COLUMN_MAP, expected_en_cols=FUND_FLOW_RANK_EN_COLS)
     if 'stock_code' not in df.columns:
         logger.error(f"人气榜翻译后缺 stock_code 列，实际列: {df.columns.tolist()}")
         return []
@@ -105,7 +109,7 @@ def _resolve_board_stocks(board_name: str) -> List[str]:
     """从板块成分表 CSV 解析指定板块的成分股代码列表（静态，无需 akshare）。"""
     try:
         board_df = read_parquet_safe(BOARD_INDUSTRY_PARQUET)
-        board_df = apply_contract(board_df, BOARD_CONS_COLUMN_MAP)
+        board_df = apply_contract(board_df, BOARD_CONS_COLUMN_MAP, expected_en_cols=BOARD_CONS_EN_COLS)
         if board_df.empty or 'board_name' not in board_df.columns or 'stock_code' not in board_df.columns:
             logger.error(
                 f"板块成分表列缺失，期望 ['board_name', 'stock_code']，"

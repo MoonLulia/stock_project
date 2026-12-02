@@ -11,7 +11,10 @@ from src.utils.paths import (
 )
 from src.utils.storage import read_parquet_safe
 from src.rules.stock_filters import apply_standard_filters
-from src.data.akshare_contracts import apply_contract, SPOT_COLUMN_MAP, FUND_FLOW_RANK_COLUMN_MAP
+from src.data.akshare_contracts import (
+    apply_contract, SPOT_COLUMN_MAP, SPOT_EN_COLS,
+    FUND_FLOW_RANK_COLUMN_MAP, FUND_FLOW_RANK_EN_COLS,
+)
 from src.strategies import get_backtest_strategy_names, get_backtest_strategy_class
 from .pool_resolver import StockPoolResolver
 from .worker import StockBacktestWorker
@@ -82,8 +85,8 @@ class StockStrategyBacktester:
         spot_df = read_parquet_safe(STOCK_SPOT_PARQUET)
         flow_rank_df = read_parquet_safe(STOCK_FUND_RANK_PARQUET)
 
-        spot_df = apply_contract(spot_df, SPOT_COLUMN_MAP)
-        flow_rank_df = apply_contract(flow_rank_df, FUND_FLOW_RANK_COLUMN_MAP)
+        spot_df = apply_contract(spot_df, SPOT_COLUMN_MAP, expected_en_cols=SPOT_EN_COLS)
+        flow_rank_df = apply_contract(flow_rank_df, FUND_FLOW_RANK_COLUMN_MAP, expected_en_cols=FUND_FLOW_RANK_EN_COLS)
 
         # 2. 数据清洗
         spot_df = apply_standard_filters(spot_df)

@@ -184,6 +184,7 @@ SPOT_EN_COLS = {
     'amplitude', 'high_price', 'low_price', 'open_price', 'prev_close',
     'turnover_rate', 'circulating_market_cap', 'total_market_cap',
     'pe_dynamic', 'pb_ratio', 'volume_ratio',
+    'price_speed', 'change_5min', 'change_60d', 'change_ytd',
 }
 
 FUND_FLOW_RANK_COLUMN_MAP = {
@@ -220,9 +221,20 @@ ETF_SPOT_COLUMN_MAP = {
     '换手率': 'turnover_rate', '流通市值': 'circulating_market_cap',
     '总市值': 'total_market_cap',
     'IOPV实时估值': 'iopv', '基金折价率': 'discount_rate',
-    '量比': 'volume_ratio',
+    '量比': 'volume_ratio', '委比': 'order_ratio',
+    '外盘': 'outer_volume', '内盘': 'inner_volume',
+    '现手': 'current_lots', '买一': 'bid1', '卖一': 'ask1',
+    '最新份额': 'latest_shares', '数据日期': 'data_date', '更新时间': 'update_time',
     '主力净流入-净额': 'main_net_inflow_amount',
     '主力净流入-净占比': 'main_net_inflow_pct',
+    '超大单净流入-净额': 'huge_net_inflow_amount',
+    '超大单净流入-净占比': 'huge_net_inflow_pct',
+    '大单净流入-净额': 'large_net_inflow_amount',
+    '大单净流入-净占比': 'large_net_inflow_pct',
+    '中单净流入-净额': 'medium_net_inflow_amount',
+    '中单净流入-净占比': 'medium_net_inflow_pct',
+    '小单净流入-净额': 'small_net_inflow_amount',
+    '小单净流入-净占比': 'small_net_inflow_pct',
 }
 
 LOF_SPOT_COLUMN_MAP = {
@@ -234,6 +246,28 @@ LOF_SPOT_COLUMN_MAP = {
     '开盘价': 'open_price', '昨收': 'prev_close',
     '换手率': 'turnover_rate', '流通市值': 'circulating_market_cap',
     '总市值': 'total_market_cap',
+}
+
+ETF_SPOT_EN_COLS = {
+    'etf_code', 'etf_name', 'last_price', 'price_change_pct',
+    'price_change_amount', 'trade_volume', 'trade_amount',
+    'amplitude', 'high_price', 'low_price', 'open_price', 'prev_close',
+    'turnover_rate', 'circulating_market_cap', 'total_market_cap',
+    'iopv', 'discount_rate', 'volume_ratio', 'order_ratio',
+    'outer_volume', 'inner_volume', 'current_lots', 'bid1', 'ask1',
+    'latest_shares', 'data_date', 'update_time',
+    'main_net_inflow_amount', 'main_net_inflow_pct',
+    'huge_net_inflow_amount', 'huge_net_inflow_pct',
+    'large_net_inflow_amount', 'large_net_inflow_pct',
+    'medium_net_inflow_amount', 'medium_net_inflow_pct',
+    'small_net_inflow_amount', 'small_net_inflow_pct',
+}
+
+LOF_SPOT_EN_COLS = {
+    'lof_code', 'lof_name', 'last_price', 'price_change_pct',
+    'price_change_amount', 'trade_volume', 'trade_amount',
+    'high_price', 'low_price', 'open_price', 'prev_close',
+    'turnover_rate', 'circulating_market_cap', 'total_market_cap',
 }
 
 BOARD_NAME_COLUMN_MAP = {
@@ -248,6 +282,16 @@ BOARD_NAME_COLUMN_MAP = {
 BOARD_CONS_COLUMN_MAP = {
     '股票代码': 'stock_code', '股票名称': 'stock_name',
     '板块代码': 'board_code', '板块名称': 'board_name',
+}
+
+BOARD_NAME_EN_COLS = {
+    'rank', 'board_name', 'board_code', 'last_price', 'price_change_amount',
+    'price_change_pct', 'total_market_cap', 'turnover_rate', 'rise_count',
+    'fall_count', 'leading_stock', 'leading_stock_change_pct',
+}
+
+BOARD_CONS_EN_COLS = {
+    'stock_code', 'stock_name', 'board_code', 'board_name',
 }
 
 CYQ_COLUMN_MAP = {
