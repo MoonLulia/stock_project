@@ -23,12 +23,12 @@ from .loader import (
 )
 from .updater import (
     get_ex_dividend_stock_codes,
-    update_stock_zh_a_hist_em_df,
-    update_stock_fund_flow_individual_hist_em_df,
-    update_fund_etf_hist_em_df,
-    update_fund_lof_hist_em_df,
-    update_stock_cyq_em_df,
-    update_index_zh_daily_em_df,
+    update_stock_daily_hist_df,
+    update_individual_fund_flow_df,
+    update_etf_daily_hist_df,
+    update_lof_daily_hist_df,
+    update_stock_cyq_df,
+    update_index_daily_df,
     fetch_and_save_industry_board_mapping,
 )
 
@@ -51,11 +51,11 @@ __all__ = [
     'load_etf_data',
     'load_lof_data',
     'get_ex_dividend_stock_codes',
-    'update_stock_zh_a_hist_em_df',
-    'update_stock_fund_flow_individual_hist_em_df',
-    'update_fund_etf_hist_em_df',
-    'update_fund_lof_hist_em_df',
-    'update_stock_cyq_em_df',
-    'update_index_zh_daily_em_df',
+    'update_stock_daily_hist_df',
+    'update_individual_fund_flow_df',
+    'update_etf_daily_hist_df',
+    'update_lof_daily_hist_df',
+    'update_stock_cyq_df',
+    'update_index_daily_df',
     'fetch_and_save_industry_board_mapping',
 ]

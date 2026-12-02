@@ -324,7 +324,7 @@ install_patch(fast=True, retry=999999999)
 | 维度 | 回测引擎 | 实盘引擎 |
 |------|----------|----------|
 | 入口函数 | `load_and_compute_indicators_backtest()` | `load_and_compute_indicators_realtime()` |
-| 数据源 | 优先读 `stock_indicators_df/` Parquet 缓存 | `stock_zh_a_hist_em_df/` 原始日线 + 实时行情合成今日数据 |
+| 数据源 | 优先读 `stock_indicators_df/` Parquet 缓存 | `stock_daily_hist_df/` 原始日线 + 实时行情合成今日数据 |
 | 计算函数 | `compute_indicators_backtest()` — 全量（**88 列**，日线基础指标 35 + 周线镜像指标 35 + 涨跌停 3 + winner 1 + 原始行情 24） | `compute_indicators_realtime()` — 精简版（**45 列**，仅含实盘策略实际引用的日线指标 19 + weekly_ma5 1 + winner 1 + 原始行情 24，快 40-50%） |
 | 是否碰缓存 | ✅ 缓存存在就直接读，**不会主动检查是否过期** | ❌ 每次强制重新计算，完全不碰 `stock_indicators_df/` |
 | 缓存写入方 | `src/indicators/indicator_precompute.py` 收盘后全量重算 → 写入 `stock_indicators_df/` | 不写缓存 |
@@ -377,18 +377,18 @@ install_patch(fast=True, retry=999999999)
 
 | 路径 | 文件数 | 写入方 | 读取方 | 更新频率 | 内容 |
 |------|------------------------|--------|--------|---------|------|
-| `market_data/raw/stock_zh_a_hist_em_df/` | `STOCK_SPOT_PARQUET` 行数 | `src.data.updater.update_stock_zh_a_hist_em_df()` | `src.data.loader.load_stock_data()`、回测引擎 | 收盘后智能分流（除权股全量重拉 + 普通股增量追加） | 日线行情：日期/开高低收/量/额（前复权） |
-| `market_data/raw/stock_fund_flow_individual_hist_em_df/` | 日线子集（部分股票无资金流） | `src.data.updater.update_stock_fund_flow_individual_hist_em_df()` | `src.data.loader.load_stock_data(load_fund_flow=True)` | 收盘后全量 | 资金流：主力/超大户/大户/中户/散户净流入 |
+| `market_data/raw/stock_daily_hist_df/` | `STOCK_SPOT_PARQUET` 行数 | `src.data.updater.update_stock_daily_hist_df()` | `src.data.loader.load_stock_data()`、回测引擎 | 收盘后智能分流（除权股全量重拉 + 普通股增量追加） | 日线行情：日期/开高低收/量/额（前复权） |
+| `market_data/raw/individual_fund_flow_df/` | 日线子集（部分股票无资金流） | `src.data.updater.update_individual_fund_flow_df()` | `src.data.loader.load_stock_data(load_fund_flow=True)` | 收盘后全量 | 资金流：主力/超大户/大户/中户/散户净流入 |
 | `market_data/raw/stock_indicators_df/` | 与日线同步 | `src/indicators/indicator_precompute.py`（`precompute_all()`） | **回测引擎优先读此缓存**，实盘不碰 | 收盘后全量重算 | 预计算指标（MA/MACD/BOLL/ATR 等技术指标 + **winner 筹码获利比例**） |
 
 #### 已关闭数据源（调度调用已注释，磁盘仍保留历史数据）
 
 | 路径 | 原用途 |
 |------|--------|
-| `market_data/raw/stock_cyq_em_df/` | 筹码分布（CYQ 成本分布） |
-| `market_data/raw/fund_etf_hist_em_df/` | ETF 日线行情（1448 文件） |
-| `market_data/raw/fund_lof_hist_em_df/` | LOF 日线行情（390 文件） |
-| `market_data/raw/index_zh_daily_em_df/` | 指数日线行情（2 文件） |
+| `market_data/raw/stock_cyq_df/` | 筹码分布（CYQ 成本分布） |
+| `market_data/raw/etf_daily_hist_df/` | ETF 日线行情（1448 文件） |
+| `market_data/raw/lof_daily_hist_df/` | LOF 日线行情（390 文件） |
+| `market_data/raw/index_daily_df/` | 指数日线行情（2 文件） |
 
 #### 实盘运行时状态（CSV，进程间共享）
 
@@ -403,8 +403,8 @@ install_patch(fast=True, retry=999999999)
 
 | 函数 | max_workers | 请求数 | 备注 |
 |------|------------|--------|------|
-| `update_stock_zh_a_hist_em_df` | **8** | **动态分流**：今日除权股全量（1990~今日，通常 0~20 只） + 新股全量 + 其余普通股增量（仅 last_date+1~今日，~5900 只） | 日线行情（**当前盘后实际执行**） |
-| `update_stock_fund_flow_individual_hist_em_df` | **100** | 每只股票 1 次 | 资金流（**当前盘后实际执行**） |
+| `update_stock_daily_hist_df` | **8** | **动态分流**：今日除权股全量（1990~今日，通常 0~20 只） + 新股全量 + 其余普通股增量（仅 last_date+1~今日，~5900 只） | 日线行情（**当前盘后实际执行**） |
+| `update_individual_fund_flow_df` | **100** | 每只股票 1 次 | 资金流（**当前盘后实际执行**） |
 
 #### 日线智能分流机制详解
 
@@ -428,7 +428,7 @@ install_patch(fast=True, retry=999999999)
 
 | 问题 | 答案 |
 |------|------|
-| 有多少只股票？ | `market_data/raw/stock_zh_a_hist_em_df/` 下的 parquet 文件数（与 `STOCK_SPOT_PARQUET` 行数一致） |
+| 有多少只股票？ | `market_data/raw/stock_daily_hist_df/` 下的 parquet 文件数（与 `STOCK_SPOT_PARQUET` 行数一致） |
 | `src.data.updater` 从哪拿股票列表？ | `read_parquet_safe(STOCK_SPOT_PARQUET)` → `market_data/raw/stock_meta_df/stock_zh_a_spot_em_df.parquet` |
 | 代理池实际并行量？ | **pool_size=1（始终只维护一个 current_slot），失效后异步 fetch 新槽位替换** |
 | 盘后总请求量？ | 日线（动态分流：今日除权股 0~20 只全量 + 新股 + 其余 ~5900 只增量）+ 资金流（每只股票 1 次）+ 1 次 datacenter-web API 除权识别 |
@@ -999,8 +999,8 @@ stock_trade.py
   │           ├── destroy_resident_pool()         ← 释放 4-5GB 内存
   │           ├── send_stock_message_all()        ← 微信推送
   │           ├── post_market_hold_position_data_update()
-  │           ├── update_stock_zh_a_hist_em_df()           ← 智能分流日线更新（除权股全量重拉 + 普通股增量追加）
-  │           ├── update_stock_fund_flow_individual_hist_em_df() ← 全量资金流更新
+  │           ├── update_stock_daily_hist_df()           ← 智能分流日线更新（除权股全量重拉 + 普通股增量追加）
+  │           ├── update_individual_fund_flow_df() ← 全量资金流更新
   │           └── precompute_all()                ← 重算全量指标 Parquet
   │
   └── Dash Dashboard
@@ -1284,8 +1284,8 @@ IEEE754 双精度浮点中，0.1、0.005、0.195 等十进制数是无限循环�
 | Profile 标签 | 调用方 | threshold | 含义 |
 |-------------|--------|-----------|------|
 | `spot` | `src.trading.scheduler` 盘中轮询拉 `ak.stock_zh_a_spot_em()` | 100 | 实时行情 push2 接口，每轮拉一次，反爬中等 |
-| `hist` | `src.data.updater._update_single_stock_zh_a_hist_em_df` | 50 | 日线行情（push2his.eastmoney.com 反爬严） |
-| `fund` | `src.data.updater._update_single_stock_fund_flow_individual_hist_em_df` | 500 | 资金流接口重，一个代理撑久点好 |
+| `hist` | `src.data.updater._update_single_stock_daily_hist_df` | 50 | 日线行情（push2his.eastmoney.com 反爬严） |
+| `fund` | `src.data.updater._update_single_individual_fund_flow_df` | 500 | 资金流接口重，一个代理撑久点好 |
 
 profile 是**全时段覆盖**。`spot` profile 在盘中由 scheduler 设置，覆盖默认阈值 50→100（盘中实时行情拉取，每轮一次，反爬压力小于日线历史 pull，所以 100 次换代理）。`hist` / `fund` profile 只在盘后 updater 里设置，不会盘中触发。
 
@@ -1340,26 +1340,30 @@ finally:
 
 ### Parquet 目录命名规则（强制）
 
-`market_data/raw/` 下每个 akshare 接口对应一个 Parquet 目录，命名规则：
+`market_data/raw/` 下每个业务数据对应一个 Parquet 目录，命名规则：
 
 ```
-{akshare 接口函数名去掉 ak. 前缀，保留原始接口标识}_df
+{业务语义名}_df
 ```
 
-具体示例：
+**核心设计原则**：目录名反映业务含义，**不直接镜像上游依赖名**。akshare API 名是不稳定的上游依赖（随时可能改名），磁盘目录是稳定的历史资产。API 名 → 业务目录名的映射隔离在 `fetcher.py` 层完成——将来 akshare 再改名，只改 fetcher.py 一个文件，目录、paths、updater、文档全不动。
 
-| akshare 接口函数 | 目录名 |
-|---|---|
-| `ak.stock_zh_a_hist_em()` | `stock_zh_a_hist_em_df` |
-| `ak.stock_fund_flow_individual_hist_em()` | `stock_fund_flow_individual_hist_em_df` |
-| `ak.stock_cyq_em()` | `stock_cyq_em_df` |
-| `ak.fund_etf_hist_em()` | `fund_etf_hist_em_df` |
-| `ak.index_zh_daily_em()` | `index_zh_daily_em_df` |
+映射关系（API 名 → 业务目录名）：
+
+| akshare 接口函数 | 业务目录名 | fetcher.py 函数 |
+|---|---|---|
+| `ak.stock_zh_a_hist_em()` | `stock_daily_hist_df` | `fetch_daily_hist()` |
+| `ak.stock_fund_flow_individual_hist_em()` | `individual_fund_flow_df` | `fetch_fund_flow()` |
+| `ak.stock_cyq_em()` | `stock_cyq_df` | `fetch_stock_cyq_em_df()` |
+| `ak.fund_etf_hist_em()` | `etf_daily_hist_df` | `fetch_etf_hist()` |
+| `ak.fund_lof_hist_em()` | `lof_daily_hist_df` | `fetch_lof_hist()` |
+| `ak.index_zh_daily_em()` | `index_daily_df` | `fetch_index_daily()` |
 
 **要点**：
-1. 接口名里的 `_em`、`_csindex` 等后缀必须完整保留——它们标识了 akshare 接口的数据源（东方财富 / 中证指数），去掉会丢失语义
-2. 所有目录名小写 + 下划线分隔，统一后缀 `_df`
+1. 目录名小写 + 下划线分隔，统一后缀 `_df`，反映业务语义而非上游 API 名
+2. API → 业务映射关系在 `fetcher.py` 维护，**不要**在磁盘目录或 paths 常量里体现上游 API 名
 3. 对应常量定义在 `src/utils/paths.py`，目录名与常量值必须严格一致
+4. 上游 API 改名时，**搜索范围仅限 fetcher.py** 和 AGENTS.md 的映射表区域——其他文件零改动
 
 ### Parquet 元数据命名规则
 
