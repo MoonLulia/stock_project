@@ -21,7 +21,7 @@ from src.data.akshare_contracts import (
     check_akshare_cols,
     MINUTE_CN_COLS, SPOT_CN_COLS,
     CYQ_CN_COLS, STOCK_HIST_CN_COLS, LHB_CN_COLS,
-    FUND_FLOW_CN_COLS, FUND_FLOW_RANK_CN_COLS,
+    FUND_FLOW_CN_COLS, FUND_FLOW_RANK_CN_COLS, HOT_RANK_CN_COLS,
     ETF_HIST_CN_COLS, ETF_SPOT_CN_COLS,
     LOF_HIST_CN_COLS, LOF_SPOT_CN_COLS,
     INDEX_HIST_EN_COLS, BOARD_NAME_CN_COLS, BOARD_CONS_CN_COLS,
@@ -124,7 +124,7 @@ def fetch_hot_rank():
     """
     df = ak.stock_hot_rank_em()
     if not df.empty:
-        check_akshare_cols(df, FUND_FLOW_RANK_CN_COLS, "stock_hot_rank_em (人气榜)")
+        check_akshare_cols(df, HOT_RANK_CN_COLS, "stock_hot_rank_em (人气榜)")
     return df
 
 
