@@ -1068,15 +1068,16 @@ scheduler.py 盘中持续轮询（交易时段）
 
 ##### 一、确定性验证（最高优先级）
 
-目标：同一轮内所有 worker 对同一只股票 + 同一策略的 detect_signal 结果完全一致，跨轮次结果（除了检测时间列）完全可重现。
+目标：同一轮内所有 worker 对同一只股票 + 同一策略的 detect_signal 结果完全一致，跨轮次结果完全可重现（确定性排序已保证，核心逻辑禁止任何随机源）。
 
-**已知三个独立随机源，必须全部消除**：
+**已知两个独立随机源，必须全部消除**：
 
 | 随机源 | 表现 | 根因 | 修复位置 |
 |--------|------|------|----------|
-| DataFrame 行顺序波动 | 同样 2131 行但 `stock_code, strategy` 排列每轮不同 | `apply_async` 异步收集完成顺序不固定 | `engine.py` return 前加 `chosen_df.sort_values(by=['股票代码','策略名称']).reset_index(drop=True)` |
-| `检测时间` 字段跨 worker 波动 | 同一轮内 28 个 worker 各自调 `datetime.now()`，每行时间不同 | worker 侧独立生成时间戳 | 引擎 Step 1 生成统一 `_detection_time_str` → 合并进 ctx payload（7-tuple 格式）广播 → worker 用全局变量 `_PROC_GLOBAL_DETECTION_TIME_STR` |
+| DataFrame 行顺序波动 | 同样 N 行但 `stock_code, strategy` 排列每轮不同 | `apply_async` 异步收集完成顺序不固定 | `engine.py` L282 已加 `chosen_df.sort_values(by=['股票代码','策略名称']).reset_index(drop=True)` — **已消除** |
 | 核心检测逻辑波动 | 命中数每轮不同 | 策略 detect_signal 里有 `random` / `datetime.now()` / 读实时数据 | 检查所有策略 `detect_signal` 方法，禁止出现上述调用 |
+
+> ~~`检测时间` 字段跨 worker 波动~~ — 已消除。早期版本 time_str 字段由 worker 侧各自 `datetime.now()` 生成导致波动，**该字段已从返回值中彻底移除**（返回列 = `['股票代码','股票名称','策略名称']`），不再存在此随机源。
 
 **验证脚本模板**：
 
