@@ -270,7 +270,7 @@ install_patch(fast=True, retry=999999999)
 
 ## 运行指令（必看）
 
-所有命令必须在项目根目录 `D:\MG\Code_Files\Python_Files\Stock_Files\stock_project` 下执行。
+所有命令必须在项目根目录 `D:\Personal\Code\Python_Project\Stock_Files\stock_project` 下执行。
 **所有 Python 命令都必须使用 `.venv` 里的 Python，不要用系统全局 Python！**
 
 | 用途 | 命令 |
