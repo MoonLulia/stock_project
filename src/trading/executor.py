@@ -559,12 +559,12 @@ class TradeAction:
 
     def send_trade_log(self):
         # 执行股票实时行情数据获取操作（本地读取）
-        stock_zh_a_spot_em_df = read_parquet_safe(STOCK_SPOT_PARQUET)
+        spot_df = read_parquet_safe(STOCK_SPOT_PARQUET)
         # 数据清洗与处理
-        stock_zh_a_spot_em_df = stock_zh_a_spot_em_df.set_index('代码', drop=False)
+        spot_df = spot_df.set_index('代码', drop=False)
 
         # 资金流数据不获取
-        stock_individual_fund_flow_rank_df = None
+        flow_rank_df = None
 
 
 
@@ -609,7 +609,7 @@ class TradeAction:
                 # 读取对应的股票数据csv文件
                 stock_data = load_and_compute_indicators_realtime(
                     stock_code, update_with_today_data,
-                    stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df
+                    spot_df, flow_rank_df
                 )
                 # 当数据加载失败时直接跳过
                 if stock_data is None:

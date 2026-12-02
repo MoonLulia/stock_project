@@ -78,15 +78,15 @@ class StockStrategyBacktester:
         self.stock_results = {}
 
         # 1. 加载数据（回测全程离线，固定读本地 CSV）
-        stock_zh_a_spot_em_df = read_parquet_safe(STOCK_SPOT_PARQUET)
-        stock_individual_fund_flow_rank_df = read_parquet_safe(STOCK_FUND_RANK_PARQUET)
+        spot_df = read_parquet_safe(STOCK_SPOT_PARQUET)
+        flow_rank_df = read_parquet_safe(STOCK_FUND_RANK_PARQUET)
 
         # 2. 数据清洗
-        stock_zh_a_spot_em_df = apply_standard_filters(stock_zh_a_spot_em_df)
-        stock_individual_fund_flow_rank_df = apply_standard_filters(stock_individual_fund_flow_rank_df)
+        spot_df = apply_standard_filters(spot_df)
+        flow_rank_df = apply_standard_filters(flow_rank_df)
 
         # 3. 解析股票池（直接调 resolver）
-        stock_code_list = self._pool_resolver.resolve(stock_zh_a_spot_em_df)
+        stock_code_list = self._pool_resolver.resolve(spot_df)
         logger.info(f"开始批量回测 {len(stock_code_list)} 只股票")
 
         # 4. 创建 Worker 并执行批量回测
@@ -104,8 +104,8 @@ class StockStrategyBacktester:
         results = run_batch_backtest(
             worker_fn=worker,
             stock_codes=stock_code_list,
-            stock_zh_a_spot_em_df=stock_zh_a_spot_em_df,
-            stock_individual_fund_flow_rank_df=stock_individual_fund_flow_rank_df,
+            spot_df=spot_df,
+            flow_rank_df=flow_rank_df,
             max_workers=max_workers,
             desc="股票回测进度",
         )

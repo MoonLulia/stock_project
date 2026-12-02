@@ -406,8 +406,8 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
     if ind_cached is None:
         _PROC_GLOBAL_CACHE_STAT[1] += 1
         raw_df = load_stock_data(code, update_with_today_data=False,
-                                 stock_zh_a_spot_em_df=None,
-                                 stock_individual_fund_flow_rank_df=None)
+                                 spot_df=None,
+                                 flow_rank_df=None)
         if raw_df is None or len(raw_df) < 100:
             _PROC_GLOBAL_HIST_FAIL_SET.add(code)
             _PROC_GLOBAL_IND_CACHE[code] = False
@@ -428,8 +428,8 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
     else:
         _PROC_GLOBAL_CACHE_STAT[0] += 1
         raw_df = load_stock_data(code, update_with_today_data=False,
-                                 stock_zh_a_spot_em_df=None,
-                                 stock_individual_fund_flow_rank_df=None)
+                                 spot_df=None,
+                                 flow_rank_df=None)
         if raw_df is None or len(raw_df) < 100:
             _PROC_GLOBAL_HIST_FAIL_SET.add(code)
             _PROC_GLOBAL_IND_CACHE[code] = False
@@ -538,7 +538,7 @@ def _chunk_worker_global(chunk_codes):
 
 def choose_single_stock_action(
         stock_code,
-        stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df,
+        spot_df, flow_rank_df,
         shared_stocks,
         enabled_strategies=None,
         _cached_loader=None,
@@ -560,12 +560,12 @@ def choose_single_stock_action(
     if _cached_loader is not None:
         stock_data = _cached_loader(
             stock_code, update_with_today_data,
-            stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df
+            spot_df, flow_rank_df
         )
     else:
         stock_data = load_and_compute_indicators_realtime(
             stock_code, update_with_today_data,
-            stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df
+            spot_df, flow_rank_df
         )
 
     if stock_data is None:

@@ -17,8 +17,8 @@ logger = logging.getLogger(__name__)
 
 def load_and_compute_indicators_backtest(
     stock_code: str,
-    stock_zh_a_spot_em_df: pd.DataFrame = None,
-    stock_individual_fund_flow_rank_df: pd.DataFrame = None,
+    spot_df: pd.DataFrame = None,
+    flow_rank_df: pd.DataFrame = None,
 ) -> pd.DataFrame:
     """
     【回测/预计算】加载原始数据 + 计算指标（带 Parquet 缓存）。
@@ -32,8 +32,8 @@ def load_and_compute_indicators_backtest(
         try:
             df = read_parquet_safe(indicator_path)
             if not df.empty:
-                if stock_zh_a_spot_em_df is not None and stock_code in stock_zh_a_spot_em_df.index:
-                    spot = stock_zh_a_spot_em_df.loc[stock_code]
+                if spot_df is not None and stock_code in spot_df.index:
+                    spot = spot_df.loc[stock_code]
                     df['stock_name'] = spot.get('名称', stock_code)
                     df['stock_value'] = float(spot.get('流通市值', 0.0))
                 else:
@@ -44,7 +44,7 @@ def load_and_compute_indicators_backtest(
             logger.warning(f"读取缓存失败 {stock_code}: {e}，将重新计算")
 
     raw_df = load_stock_data(stock_code, False,
-                             stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df)
+                             spot_df, flow_rank_df)
     if raw_df is None or len(raw_df) < 100:
         logger.warning(f"{stock_code} 原始数据不足100行，跳过")
         return None
@@ -57,8 +57,8 @@ def load_and_compute_indicators_backtest(
 def load_and_compute_indicators_realtime(
     stock_code: str,
     update_with_today_data: bool = True,
-    stock_zh_a_spot_em_df: pd.DataFrame = None,
-    stock_individual_fund_flow_rank_df: pd.DataFrame = None,
+    spot_df: pd.DataFrame = None,
+    flow_rank_df: pd.DataFrame = None,
 ) -> pd.DataFrame:
     """
     【实盘】加载原始数据 + 计算指标（不写缓存，直接计算）。
@@ -67,8 +67,8 @@ def load_and_compute_indicators_realtime(
     raw_df = load_stock_data(
         stock_code,
         update_with_today_data,
-        stock_zh_a_spot_em_df,
-        stock_individual_fund_flow_rank_df
+        spot_df,
+        flow_rank_df
     )
     if raw_df is None or len(raw_df) < 100:
         return None

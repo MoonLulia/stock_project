@@ -106,15 +106,15 @@ class StockBacktestWorker:
     def backtest_single_stock(
         self,
         stock_code: str,
-        stock_zh_a_spot_em_df: pd.DataFrame,
-        stock_individual_fund_flow_rank_df: pd.DataFrame,
+        spot_df: pd.DataFrame,
+        flow_rank_df: pd.DataFrame,
     ) -> Tuple[str, bool, Optional[Dict], Optional[List], Optional[pd.DataFrame], Optional[List]]:
         """执行单只股票的完整回测
 
         参数:
             stock_code: 6 位股票代码
-            stock_zh_a_spot_em_df: 行情快照 DataFrame
-            stock_individual_fund_flow_rank_df: 资金流 DataFrame
+            spot_df: 行情快照 DataFrame
+            flow_rank_df: 资金流 DataFrame
 
         返回:
             与 __call__ 相同的元组格式
@@ -122,7 +122,7 @@ class StockBacktestWorker:
         # ----- 1. 加载数据 -----
         stock_data = load_and_compute_indicators_backtest(
             stock_code,
-            stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df,
+            spot_df, flow_rank_df,
         )
         if stock_data is None:
             return stock_code, False, None, None, None, None
