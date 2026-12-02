@@ -61,12 +61,12 @@ def fetch_daily_hist(symbol, start_date, end_date, period='daily', adjust='qfq')
     """拉取单只股票的日线行情（profile="hist"）。"""
     default_proxy_manager.set_profile("hist")
     try:
-        df = ak.stock_zh_a_hist(
+        df = ak.stock_zh_a_hist_em(
             symbol=symbol, start_date=start_date,
             end_date=end_date, period=period, adjust=adjust,
         )
         if not df.empty:
-            check_akshare_cols(df, STOCK_HIST_CN_COLS, f"stock_zh_a_hist ({symbol})")
+            check_akshare_cols(df, STOCK_HIST_CN_COLS, f"stock_zh_a_hist_em ({symbol})")
         return df
     finally:
         default_proxy_manager.clear_profile()
@@ -236,10 +236,10 @@ def get_stock_lhb_detail_em_df():
     period = "daily"
     adjust = "qfq"
 
-    stock_zh_a_hist_df_daily = ak.stock_zh_a_hist(
+    stock_zh_a_hist_df_daily = ak.stock_zh_a_hist_em(
         symbol=stock_code, start_date=start_date, end_date=end_date, period=period, adjust=adjust
     )
-    check_akshare_cols(stock_zh_a_hist_df_daily, STOCK_HIST_CN_COLS, "stock_zh_a_hist (日线, 龙虎榜辅助)")
+    check_akshare_cols(stock_zh_a_hist_df_daily, STOCK_HIST_CN_COLS, "stock_zh_a_hist_em (日线, 龙虎榜辅助)")
     i = len(stock_zh_a_hist_df_daily) - 1
     date_list = stock_zh_a_hist_df_daily["日期"]
     start_date = date_list[i - 1].strftime('%Y%m%d')
