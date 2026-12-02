@@ -89,9 +89,6 @@ def fetch_minute_hist(symbol, period='30', days=31):
         pd.DataFrame (中文列名: 时间, 开盘, 收盘, 最高, 最低, ...)
         或 None（拉取失败 / 数据不足）
     """
-    if not symbol:
-        return None
-
     try:
         start_dt = (datetime.now() - timedelta(days=days)).strftime('%Y-%m-%d 09:30:00')
         end_dt = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
