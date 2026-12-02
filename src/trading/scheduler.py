@@ -13,8 +13,8 @@ from src.utils.paths import (
 )
 from src.utils.storage import atomic_write_parquet
 from src.data import (
-    update_stock_zh_a_hist_df,
-    update_stock_individual_fund_flow_df,
+    update_stock_zh_a_hist_em_df,
+    update_stock_fund_flow_individual_hist_em_df,
     fetch_and_save_industry_board_mapping,
     fetch_realtime_spot,
 )
@@ -193,9 +193,9 @@ def run(config: TradingConfig = None,
             # logger.info(f"LOF实时行情数据的获取程序，执行完毕")
 
             # 更新当天的股票基本行情日频率数据
-            update_stock_zh_a_hist_df()
+            update_stock_zh_a_hist_em_df()
             # 更新当天的股票资金流日频率数据
-            update_stock_individual_fund_flow_df()
+            update_stock_fund_flow_individual_hist_em_df()
 
             # # 更新当天的股票筹码日频率数据
             # update_stock_cyq_em_df()
@@ -204,7 +204,7 @@ def run(config: TradingConfig = None,
             # # 更新当天的股票LOF基本行情日频率数据
             # update_fund_lof_hist_em_df()
             # # 更新当天的股票指数行情日频率数据
-            # update_stock_zh_index_daily_em_df()
+            # update_index_zh_daily_em_df()
 
             # 预计算股票指标，方便后续回测使用（同步执行，约2-3分钟）
             precompute_all()
