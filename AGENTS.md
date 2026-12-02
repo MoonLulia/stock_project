@@ -314,6 +314,39 @@ install_patch(fast=True, retry=999999999)
 
 股票代码的 6 位 zfill 在数据写入 Parquet 时就已保证（`updater.py` 写 `'代码'` 列时 `str(zfill(6))`），读的时候直接用不需要再处理。
 
+### fetcher.py 统一契约（强制）
+
+**位置**：`src/data/fetcher.py`。**核心职责**——akshare API 适配隔离层：所有对外数据获取调用必须走这里，调用方禁止直接 `import akshare`。上游 API 改名时仅需修改此处。
+
+**fetcher 只做三件事**：
+1. 调用对应的 `ak.*` 函数
+2. 设置/清理代理 profile（反爬压力独立配置）
+3. 列名校验：`if not df.empty: check_akshare_cols(df, 常量, "描述")`
+
+**fetcher 绝不做**：异常捕获、降级决策、`return None`、空 df → None 转换、重试耗尽后静默跳过。
+
+#### 3 条铁律（所有函数统一）
+
+| # | 规则 | 说明 |
+|---|------|------|
+| 1 | **所有异常原样上抛** | fetcher 内部禁止 try/except 捕获异常后 `return None` 或降级。akshare 抛什么、proxy 抛什么、`OutsideTradingWindowError` 抛什么，fetcher 就原样抛什么 |
+| 2 | **空 df 原样返回** | 禁止做空 df → None 转换。akshare 接口返回空 DataFrame 时，fetcher 原样 return 空 df |
+| 3 | **列名校验带 empty 保护** | 统一写法：`if not df.empty: check_akshare_cols(...)`。空 df 不校验（没有列可校验） |
+
+#### 调用方责任边界
+
+**fetcher 不知道业务上下文，降级策略必须在调用方实现**：
+
+| 调用方 | 降级策略 | 理由 |
+|--------|----------|------|
+| `scheduler.py` 盘中轮询 | try/except 包裹 + `spot_df.empty` 判空 → `continue` 跳过本轮 | 实时行情拉不到就等下一轮，不该让整个交易循环崩溃 |
+| `hua_jing_sell.py` / `慌境.py` 分钟行情 | 已有大 try 包裹 fetch 链，异常自动被捕获 → 返回 "数据缺失" 信号 | 策略判断链本身就是容错的，数据缺失 = 条件不满足，不是崩溃 |
+| `updater.py` 筹码分布 | ThreadPoolExecutor 的 `future.result(timeout=900)` 已有 try/except → 单股失败不影响其他 | 批量更新天然支持单条失败隔离 |
+
+#### proxy profile / 重试策略 ≠ 契约
+
+`default_proxy_manager.set_profile("spot" / "hist" / "fund")` 和 `fetch_stock_cyq` 内部的 3 次重试是**反爬压力的内部实现**，不属于对外暴露的异常契约。调用方不需要感知 profile 存在，只需要按 3 条铁律对待 fetcher 的返回值和异常。
+
 ### 数据源
 
 - **akshare**：实时行情、历史日线、资金流、行业板块（主力数据源）
