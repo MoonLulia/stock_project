@@ -1354,7 +1354,7 @@ finally:
 |---|---|---|
 | `ak.stock_zh_a_hist_em()` | `stock_daily_hist_df` | `fetch_daily_hist()` |
 | `ak.stock_fund_flow_individual_hist_em()` | `individual_fund_flow_df` | `fetch_fund_flow()` |
-| `ak.stock_cyq_em()` | `stock_cyq_df` | `fetch_stock_cyq_em_df()` |
+| `ak.stock_cyq_em()` | `stock_cyq_df` | `fetch_stock_cyq()` |
 | `ak.fund_etf_hist_em()` | `etf_daily_hist_df` | `fetch_etf_hist()` |
 | `ak.fund_lof_hist_em()` | `lof_daily_hist_df` | `fetch_lof_hist()` |
 | `ak.index_zh_daily_em()` | `index_daily_df` | `fetch_index_daily()` |

@@ -12,16 +12,16 @@ MARKET_DATA_RAW_DIR = MARKET_DATA_DIR / "raw"
 MARKET_DATA_RUNTIME_DIR = MARKET_DATA_DIR / "runtime"
 
 # -------- 原始行情数据（Parquet） --------
-STOCK_HIST_DIR = MARKET_DATA_RAW_DIR / "stock_daily_hist_df"
-STOCK_FUND_FLOW_DIR = MARKET_DATA_RAW_DIR / "individual_fund_flow_df"
-STOCK_CYQ_DIR = MARKET_DATA_RAW_DIR / "stock_cyq_df"
-ETF_HIST_DIR = MARKET_DATA_RAW_DIR / "etf_daily_hist_df"
-LOF_HIST_DIR = MARKET_DATA_RAW_DIR / "lof_daily_hist_df"
-STOCK_INDICATORS_DIR = MARKET_DATA_RAW_DIR / "stock_indicators_df"
-INDEX_HIST_DIR = MARKET_DATA_RAW_DIR / "index_daily_df"
+STOCK_DAILY_DIR = MARKET_DATA_RAW_DIR / "stock_daily_hist"
+STOCK_FUND_FLOW_DIR = MARKET_DATA_RAW_DIR / "individual_fund_flow"
+STOCK_CYQ_DIR = MARKET_DATA_RAW_DIR / "stock_cyq"
+ETF_DAILY_DIR = MARKET_DATA_RAW_DIR / "etf_daily_hist"
+LOF_DAILY_DIR = MARKET_DATA_RAW_DIR / "lof_daily_hist"
+STOCK_INDICATORS_DIR = MARKET_DATA_RAW_DIR / "stock_indicators"
+INDEX_DAILY_DIR = MARKET_DATA_RAW_DIR / "index_daily"
 
 # -------- 元数据（Parquet） --------
-META_DIR = MARKET_DATA_RAW_DIR / "stock_meta_df"
+META_DIR = MARKET_DATA_RAW_DIR / "stock_meta"
 STOCK_SPOT_PARQUET = META_DIR / "stock_spot.parquet"
 STOCK_FUND_RANK_PARQUET = META_DIR / "fund_flow_rank.parquet"
 ETF_SPOT_PARQUET = META_DIR / "etf_spot.parquet"
@@ -31,12 +31,12 @@ BOARD_NAME_PARQUET = META_DIR / "board_industry_names.parquet"
 INDEX_STOCK_INFO_PARQUET = META_DIR / "index_stock_info.parquet"
 
 # -------- 指数成分股（Parquet） --------
-INDEX_CONS_DIR = MARKET_DATA_RAW_DIR / "index_stock_cons_csindex"
+INDEX_CONS_DIR = MARKET_DATA_RAW_DIR / "index_stock_cons"
 
-HS300_PARQUET = INDEX_CONS_DIR / "hs300_df.parquet"
-ZZ500_PARQUET = INDEX_CONS_DIR / "zz500_df.parquet"
-ZZ1000_PARQUET = INDEX_CONS_DIR / "zz1000_df.parquet"
-ZZ2000_PARQUET = INDEX_CONS_DIR / "zz2000_df.parquet"
+HS300_PARQUET = INDEX_CONS_DIR / "hs300.parquet"
+ZZ500_PARQUET = INDEX_CONS_DIR / "zz500.parquet"
+ZZ1000_PARQUET = INDEX_CONS_DIR / "zz1000.parquet"
+ZZ2000_PARQUET = INDEX_CONS_DIR / "zz2000.parquet"
 
 # -------- 运行时数据（CSV，保留人类可读性） --------
 RUNTIME_ACCOUNT_DATA_CSV = MARKET_DATA_RUNTIME_DIR / "account_data.csv"

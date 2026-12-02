@@ -10,7 +10,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from tqdm import tqdm
 
 # ---------- 本地模块 ----------
-from src.utils.paths import STOCK_HIST_DIR, STOCK_INDICATORS_DIR
+from src.utils.paths import STOCK_DAILY_DIR, STOCK_INDICATORS_DIR
 from src.utils.storage import atomic_write_parquet
 from src.data.loader import load_stock_data
 from src.indicators.indicator_compute import compute_indicators_backtest
@@ -55,7 +55,7 @@ def process_one_stock(stock_code):
 
 def precompute_all():
     """【收盘后预计算入口】全量重算所有股票指标（含今日最新K线）。"""
-    stock_codes = sorted([p.stem for p in STOCK_HIST_DIR.glob("*.parquet")])
+    stock_codes = sorted([p.stem for p in STOCK_DAILY_DIR.glob("*.parquet")])
     if not stock_codes:
         logger.info("没有需要预计算的股票，直接结束")
         return

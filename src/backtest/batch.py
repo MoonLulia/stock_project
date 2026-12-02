@@ -16,8 +16,8 @@ logger = logging.getLogger(__name__)
 def run_batch_backtest(
         worker_fn: Callable,
         stock_codes: List[str],
-        stock_zh_a_spot_em_df: pd.DataFrame,
-        stock_individual_fund_flow_rank_df: pd.DataFrame,
+        spot_df: pd.DataFrame,
+        flow_rank_df: pd.DataFrame,
         max_workers: Optional[int] = None,
         desc: str = "股票回测进度"
 ) -> List[tuple]:
@@ -27,8 +27,8 @@ def run_batch_backtest(
     参数:
         worker_fn: 可调用对象，签名为 fn(stock_code, spot_df, fund_flow_df) -> tuple
         stock_codes: 股票代码列表
-        stock_zh_a_spot_em_df: 实时行情数据
-        stock_individual_fund_flow_rank_df: 资金流数据
+        spot_df: 实时行情数据
+        flow_rank_df: 资金流数据
         max_workers: 最大工作进程数，None 表示 CPU核心数-1
         desc: 进度条描述
 
@@ -45,8 +45,8 @@ def run_batch_backtest(
             executor.submit(
                 worker_fn,
                 stock_code,
-                stock_zh_a_spot_em_df,
-                stock_individual_fund_flow_rank_df
+                spot_df,
+                flow_rank_df
             ): stock_code
             for stock_code in stock_codes
         }

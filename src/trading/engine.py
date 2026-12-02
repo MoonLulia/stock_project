@@ -67,12 +67,12 @@ last_detected_count = 0                   # 上一轮命中总数（监控增量
 #   Step5  收集 chunk 返回 → 锁保护原子覆盖 detected_stocks（Dash无空窗）
 #   Step6  写 CSV + 缓存统计 + 分段耗时 + 各策略命中统计
 # ==============================================================================
-def choose_stock_action(stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df, enabled_strategies=None, stock_pool_config='all'):
+def choose_stock_action(spot_df, flow_rank_df, enabled_strategies=None, stock_pool_config='all'):
     """【选股检测 · 实盘入口】scheduler 每 30 秒调用一次。
 
     参数:
-        stock_zh_a_spot_em_df: 实时行情快照（全市场 N 支 × 价格/量/换手率/PE 等列）
-        stock_individual_fund_flow_rank_df: 个股资金流排名快照（可选）
+        spot_df: 实时行情快照（全市场 N 支 × 价格/量/换手率/PE 等列）
+        flow_rank_df: 个股资金流排名快照（可选）
         enabled_strategies: 启用的策略名称列表；None 表示使用默认 ENABLED_STRATEGIES
         stock_pool_config: 股票池配置，'all' / 'hot_rank_top100' / str(板块名) / list(自定义代码)
 
@@ -93,9 +93,9 @@ def choose_stock_action(stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_d
     # Step 0：前置批量 spot 过滤（详见 limit.py · 9 步向量化粗筛）
     # ==========================================================================
     stock_code_list, funnel_lines = apply_pre_filter_funnel(
-        stock_zh_a_spot_em_df, stock_pool_config=stock_pool_config
+        spot_df, stock_pool_config=stock_pool_config
     )
-    before_count = len(stock_zh_a_spot_em_df)
+    before_count = len(spot_df)
     after_count = len(stock_code_list)
     t_filter_done = time.time()
     reduce_pct = (1 - after_count / before_count) * 100 if before_count > 0 else 0.0
@@ -130,9 +130,9 @@ def choose_stock_action(stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_d
     # today_ts：优先从 spot_df 实际日期列取（防跨午夜 23:59→00:00 漂移）
     _today_ts = None
     for _cn in ('日期', 'date', '交易日期'):
-        if _cn in stock_zh_a_spot_em_df.columns:
+        if _cn in spot_df.columns:
             try:
-                s = pd.to_datetime(stock_zh_a_spot_em_df[_cn], errors='coerce').dropna()
+                s = pd.to_datetime(spot_df[_cn], errors='coerce').dropna()
                 if len(s) > 0:
                     _today_ts = pd.Timestamp(s.iloc[-1]).normalize()
                     break
@@ -217,7 +217,7 @@ def choose_stock_action(stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_d
 
     _broadcast_ctx_and_verify(
         pool, processes,
-        stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df,
+        spot_df, flow_rank_df,
         enabled_strategies, _today_ts, _round_id,
         buckets=buckets,
         multiplier=30,
@@ -329,7 +329,7 @@ def choose_stock_action(stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_d
 #       → 二次策略确认（detect_signal + should_buy）
 #       → 涨跌停精筛 → 执行买入（通达信UI + 持仓CSV原子更新 + 交易日志）
 # ==============================================================================
-def buy_stock_action(stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df):
+def buy_stock_action(spot_df, flow_rank_df):
     """【买入执行】读取选股结果 → 逐支复核 → 满足条件则执行买入。"""
     t0 = time.time()
     logger.info("📈 股票交易自动买入程序，开始执行")
@@ -352,7 +352,7 @@ def buy_stock_action(stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df):
         update_with_today_data = True
         stock_data = load_and_compute_indicators_realtime(
             stock_code, update_with_today_data,
-            stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df
+            spot_df, flow_rank_df
         )
         if stock_data is None:
             data_fail_count += 1
@@ -485,7 +485,7 @@ ACCOUNT_FEE_COMPENSATION_MULTIPLIER = {
 DEFAULT_FEE_COMPENSATION_MULTIPLIER = 1.01
 
 
-def sell_stock_action(stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df):
+def sell_stock_action(spot_df, flow_rank_df):
     """【卖出执行】读取持仓 → 逐支复核卖出条件 → 满足则执行卖出。"""
     t0 = time.time()
     logger.info("📉 股票交易自动卖出程序，开始执行")
@@ -520,7 +520,7 @@ def sell_stock_action(stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df)
         update_with_today_data = True
         stock_data = load_and_compute_indicators_realtime(
             stock_code, update_with_today_data,
-            stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df
+            spot_df, flow_rank_df
         )
         if stock_data is None:
             continue

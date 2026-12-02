@@ -8,7 +8,7 @@ from datetime import datetime
 import pandas as pd
 
 # ---------- 本地模块 ----------
-from src.utils.paths import STOCK_HIST_DIR, STOCK_FUND_FLOW_DIR, STOCK_INDICATORS_DIR, ETF_HIST_DIR, LOF_HIST_DIR
+from src.utils.paths import STOCK_DAILY_DIR, STOCK_FUND_FLOW_DIR, STOCK_INDICATORS_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR
 from src.utils.storage import (
     read_parquet_safe,
     atomic_write_parquet,
@@ -24,15 +24,15 @@ logger = logging.getLogger(__name__)
 
 
 def load_stock_data(stock_code, update_with_today_data=False,
-                    stock_zh_a_spot_em_df=None,
-                    stock_individual_fund_flow_rank_df=None,
+                    spot_df=None,
+                    flow_rank_df=None,
                     load_fund_flow=True):
     """
     读取单只股票的日线 Parquet，可选合并资金流后返回。
     若 update_with_today_data 为 True，则尝试追加今日实时数据。
     若 load_fund_flow 为 False，则跳过资金流读取与合并（指标预计算专用）。
     """
-    hist_df = read_parquet_safe(STOCK_HIST_DIR / f"{stock_code}.parquet")
+    hist_df = read_parquet_safe(STOCK_DAILY_DIR / f"{stock_code}.parquet")
     if hist_df.empty:
         return pd.DataFrame()
 
@@ -53,10 +53,10 @@ def load_stock_data(stock_code, update_with_today_data=False,
     df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
 
     if update_with_today_data:
-        df = _append_today_data(df, stock_code, stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df)
+        df = _append_today_data(df, stock_code, spot_df, flow_rank_df)
 
-    if stock_zh_a_spot_em_df is not None and stock_code in stock_zh_a_spot_em_df.index:
-        spot = stock_zh_a_spot_em_df.loc[stock_code]
+    if spot_df is not None and stock_code in spot_df.index:
+        spot = spot_df.loc[stock_code]
         df['stock_name'] = spot.get('名称', stock_code)
         df['stock_value'] = float(spot.get('流通市值', 0.0))
     else:
@@ -65,10 +65,10 @@ def load_stock_data(stock_code, update_with_today_data=False,
     return df
 
 def _append_today_data(df: pd.DataFrame, stock_code: str,
-                       stock_zh_a_spot_em_df: pd.DataFrame = None,
-                       stock_individual_fund_flow_rank_df: pd.DataFrame = None) -> pd.DataFrame:
+                       spot_df: pd.DataFrame = None,
+                       flow_rank_df: pd.DataFrame = None) -> pd.DataFrame:
     """若今日数据尚未存在于 df 中，则追加一行（从实时行情/资金流取数）"""
-    if stock_zh_a_spot_em_df is None or stock_code not in stock_zh_a_spot_em_df.index:
+    if spot_df is None or stock_code not in spot_df.index:
         return df
 
     today_str = datetime.now().strftime('%Y-%m-%d')
@@ -79,7 +79,7 @@ def _append_today_data(df: pd.DataFrame, stock_code: str,
     new_row = {col: 0.0 for col in df.columns}
     new_row.update({'date': pd.Timestamp(today_str), 'stock_code': stock_code})
 
-    spot = stock_zh_a_spot_em_df.loc[stock_code]
+    spot = spot_df.loc[stock_code]
     new_row.update({
         'open_price': float(spot.get('今开', 0.0)),
         'close_price': float(spot.get('最新价', 0.0)),
@@ -93,8 +93,8 @@ def _append_today_data(df: pd.DataFrame, stock_code: str,
         'turnover_rate': float(spot.get('换手率', 0.0)),
     })
 
-    if stock_individual_fund_flow_rank_df is not None and stock_code in stock_individual_fund_flow_rank_df.index:
-        flow = stock_individual_fund_flow_rank_df.loc[stock_code]
+    if flow_rank_df is not None and stock_code in flow_rank_df.index:
+        flow = flow_rank_df.loc[stock_code]
         new_row.update({
             'main_net_inflow_amount': float(flow.get('今日主力净流入-净额', 0.0)),
             'main_net_inflow_pct': float(flow.get('今日主力净流入-净占比', 0.0)),
@@ -114,10 +114,10 @@ def _append_today_data(df: pd.DataFrame, stock_code: str,
     df = df.sort_values('date').reset_index(drop=True)
     return df
 
-def load_etf_data(stock_code, update_with_today_data=False, fund_etf_spot_em_df=None):
+def load_etf_data(stock_code, update_with_today_data=False, etf_spot_df=None):
     """加载并预处理单只ETF数据（Parquet）"""
     try:
-        df = read_parquet_safe(ETF_HIST_DIR / f"{stock_code}.parquet")
+        df = read_parquet_safe(ETF_DAILY_DIR / f"{stock_code}.parquet")
         if df.empty:
             return None
         df = apply_contract(df, ETF_COLUMN_MAP, sort_by='date', expected_en_cols=ETF_HIST_EN_COLS)
@@ -129,8 +129,8 @@ def load_etf_data(stock_code, update_with_today_data=False, fund_etf_spot_em_df=
             if df['date'].iloc[-1] < pd.to_datetime(current_date):
                 today_row = {col: 0.0 for col in df.columns}
                 today_row.update({'date': current_date, 'stock_code': stock_code})
-                if fund_etf_spot_em_df is not None and stock_code in fund_etf_spot_em_df.index:
-                    spot = fund_etf_spot_em_df.loc[stock_code]
+                if etf_spot_df is not None and stock_code in etf_spot_df.index:
+                    spot = etf_spot_df.loc[stock_code]
                     today_row.update({
                         'open_price': float(spot.get('今开', 0.0)),
                         'close_price': float(spot.get('最新价', 0.0)),
@@ -148,8 +148,8 @@ def load_etf_data(stock_code, update_with_today_data=False, fund_etf_spot_em_df=
                 df.sort_values('date', inplace=True)
                 df.reset_index(drop=True, inplace=True)
 
-        if fund_etf_spot_em_df is not None and stock_code in fund_etf_spot_em_df.index:
-            spot = fund_etf_spot_em_df.loc[stock_code]
+        if etf_spot_df is not None and stock_code in etf_spot_df.index:
+            spot = etf_spot_df.loc[stock_code]
             df['stock_value'] = float(spot.get('流通市值', 0.0))
             df['stock_name'] = spot.get('名称', stock_code)
         else:
@@ -160,10 +160,10 @@ def load_etf_data(stock_code, update_with_today_data=False, fund_etf_spot_em_df=
         logger.error(f"加载ETF {stock_code} 失败: {e}")
         return None
 
-def load_lof_data(stock_code, update_with_today_data=False, fund_lof_spot_em_df=None):
+def load_lof_data(stock_code, update_with_today_data=False, lof_spot_df=None):
     """加载并预处理单只LOF数据（Parquet）"""
     try:
-        df = read_parquet_safe(LOF_HIST_DIR / f"{stock_code}.parquet")
+        df = read_parquet_safe(LOF_DAILY_DIR / f"{stock_code}.parquet")
         if df.empty:
             return None
         df = apply_contract(df, LOF_COLUMN_MAP, sort_by='date', expected_en_cols=LOF_HIST_EN_COLS)
@@ -175,8 +175,8 @@ def load_lof_data(stock_code, update_with_today_data=False, fund_lof_spot_em_df=
             if df['date'].iloc[-1] < pd.to_datetime(current_date):
                 today_row = {col: 0.0 for col in df.columns}
                 today_row.update({'date': current_date, 'stock_code': stock_code})
-                if fund_lof_spot_em_df is not None and stock_code in fund_lof_spot_em_df.index:
-                    spot = fund_lof_spot_em_df.loc[stock_code]
+                if lof_spot_df is not None and stock_code in lof_spot_df.index:
+                    spot = lof_spot_df.loc[stock_code]
                     today_row.update({
                         'open_price': float(spot.get('开盘价', 0.0)),
                         'close_price': float(spot.get('最新价', 0.0)),
@@ -194,8 +194,8 @@ def load_lof_data(stock_code, update_with_today_data=False, fund_lof_spot_em_df=
                 df.sort_values('date', inplace=True)
                 df.reset_index(drop=True, inplace=True)
 
-        if fund_lof_spot_em_df is not None and stock_code in fund_lof_spot_em_df.index:
-            spot = fund_lof_spot_em_df.loc[stock_code]
+        if lof_spot_df is not None and stock_code in lof_spot_df.index:
+            spot = lof_spot_df.loc[stock_code]
             df['stock_value'] = float(spot.get('流通市值', 0.0))
             df['stock_name'] = spot.get('名称', stock_code)
         else:

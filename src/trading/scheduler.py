@@ -13,8 +13,8 @@ from src.utils.paths import (
 )
 from src.utils.storage import atomic_write_parquet
 from src.data import (
-    update_stock_daily_hist_df,
-    update_individual_fund_flow_df,
+    update_stock_daily,
+    update_stock_fund_flow,
     fetch_and_save_industry_board_mapping,
     fetch_realtime_spot,
 )
@@ -73,17 +73,17 @@ def run(config: TradingConfig = None,
             logger.info(f"⏰ 交易时段：行情获取 → 卖出 → 选股 → 买入")
 
             # 执行股票资金流数据获取操作(暂时不获取，过于消耗IP了)
-            stock_individual_fund_flow_rank_df = None
+            flow_rank_df = None
 
             # # 执行股票资金流数据获取操作
-            # stock_individual_fund_flow_rank_df = ak.stock_fund_flow_individual_rank_em(indicator="今日")
-            # if '序号' in stock_individual_fund_flow_rank_df.columns:
-            #     stock_individual_fund_flow_rank_df.drop(columns='序号', inplace=True)
-            # stock_individual_fund_flow_rank_df.drop_duplicates(inplace=True)
-            # atomic_write_parquet(stock_individual_fund_flow_rank_df, STOCK_FUND_RANK_PARQUET)
+            # flow_rank_df = ak.stock_fund_flow_individual_rank_em(indicator="今日")
+            # if '序号' in flow_rank_df.columns:
+            #     flow_rank_df.drop(columns='序号', inplace=True)
+            # flow_rank_df.drop_duplicates(inplace=True)
+            # atomic_write_parquet(flow_rank_df, STOCK_FUND_RANK_PARQUET)
             # # 股票资金流数据清洗与处理
-            # stock_individual_fund_flow_rank_df = (
-            #     stock_individual_fund_flow_rank_df
+            # flow_rank_df = (
+            #     flow_rank_df
             #     # 设置索引
             #     .set_index('代码', drop=False)
             #     # 股票名称过滤（排除ST/PT/退市）
@@ -94,47 +94,47 @@ def run(config: TradingConfig = None,
             # logger.info(f"A股股票资金流数据的获取程序，执行完毕")
 
             t0 = time.time()
-            stock_zh_a_spot_em_df = fetch_realtime_spot()
-            if stock_zh_a_spot_em_df is None:
+            spot_df = fetch_realtime_spot()
+            if spot_df is None:
                 continue
 
-            raw_count = len(stock_zh_a_spot_em_df)
-            stock_zh_a_spot_em_df = stock_zh_a_spot_em_df.copy()
-            stock_zh_a_spot_em_df['代码'] = stock_zh_a_spot_em_df['代码'].astype(str).str.zfill(6)
-            atomic_write_parquet(stock_zh_a_spot_em_df, STOCK_SPOT_PARQUET)
-            stock_zh_a_spot_em_df = stock_zh_a_spot_em_df.set_index('代码', drop=False)
+            raw_count = len(spot_df)
+            spot_df = spot_df.copy()
+            spot_df['代码'] = spot_df['代码'].astype(str).str.zfill(6)
+            atomic_write_parquet(spot_df, STOCK_SPOT_PARQUET)
+            spot_df = spot_df.set_index('代码', drop=False)
             fetch_sec = time.time() - t0
             logger.info(
                 f"📥 行情获取 & 落盘完毕：原始 {raw_count} 只，"
                 f"耗时 {fetch_sec:.1f}秒"
             )
 
-            sell_stock_action(stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df)
+            sell_stock_action(spot_df, flow_rank_df)
             choose_stock_action(
-                stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df,
+                spot_df, flow_rank_df,
                 enabled_list, stock_pool_config=config.stock_pool
             )
-            buy_stock_action(stock_zh_a_spot_em_df, stock_individual_fund_flow_rank_df)
+            buy_stock_action(spot_df, flow_rank_df)
 
             # # 执行ETF数据获取操作
-            # fund_etf_spot_em_df = ak.fund_etf_spot_em().drop_duplicates()
+            # etf_spot_df = ak.fund_etf_spot_em().drop_duplicates()
             # # 设置索引
-            # fund_etf_spot_em_df = fund_etf_spot_em_df.set_index('代码', drop=False)
+            # etf_spot_df = etf_spot_df.set_index('代码', drop=False)
             # logger.info(f"ETF实时行情数据的获取程序，执行完毕")
             # # 执行卖出股票操作
-            # sell_etf_action(fund_etf_spot_em_df)
+            # sell_etf_action(etf_spot_df)
             # # 执行买入股票操作
-            # buy_etf_action(fund_etf_spot_em_df)
+            # buy_etf_action(etf_spot_df)
 
             # # 执行LOF数据获取操作
-            # fund_lof_spot_em_df = ak.fund_lof_spot_em().drop_duplicates()
+            # lof_spot_df = ak.fund_lof_spot_em().drop_duplicates()
             # # 设置索引
-            # fund_lof_spot_em_df = fund_lof_spot_em_df.set_index('代码', drop=False)
+            # lof_spot_df = lof_spot_df.set_index('代码', drop=False)
             # logger.info(f"LOF实时行情数据的获取程序，执行完毕")
             # # 执行卖出股票操作
-            # sell_lof_action(fund_lof_spot_em_df)
+            # sell_lof_action(lof_spot_df)
             # # 执行买入股票操作
-            # buy_lof_action(fund_lof_spot_em_df)
+            # buy_lof_action(lof_spot_df)
 
             # 盘中不 sleep：跑完一轮立即启动下一轮，行情数据不会等你
 
@@ -148,19 +148,19 @@ def run(config: TradingConfig = None,
             post_market_hold_position_data_update()
 
             # # 单次返回所有 沪深京 A 股上市公司的实时行情数据
-            # stock_zh_a_spot_em_df = ak.stock_zh_a_spot_em()
-            # if '序号' in stock_zh_a_spot_em_df.columns:
-            #     stock_zh_a_spot_em_df.drop(columns='序号', inplace=True)
-            # stock_zh_a_spot_em_df.drop_duplicates(inplace=True)
-            # atomic_write_parquet(stock_zh_a_spot_em_df, STOCK_SPOT_PARQUET)
+            # spot_df = ak.stock_zh_a_spot_em()
+            # if '序号' in spot_df.columns:
+            #     spot_df.drop(columns='序号', inplace=True)
+            # spot_df.drop_duplicates(inplace=True)
+            # atomic_write_parquet(spot_df, STOCK_SPOT_PARQUET)
             # logger.info(f"A股股票实时行情数据的获取程序，执行完毕")
             #
             # # 单次获取指定类型的个股资金流排名数据
-            # stock_individual_fund_flow_rank_df = ak.stock_fund_flow_individual_rank_em(indicator="今日")
-            # if '序号' in stock_individual_fund_flow_rank_df.columns:
-            #     stock_individual_fund_flow_rank_df.drop(columns='序号', inplace=True)
-            # stock_individual_fund_flow_rank_df.drop_duplicates(inplace=True)
-            # atomic_write_parquet(stock_individual_fund_flow_rank_df, STOCK_FUND_RANK_PARQUET)
+            # flow_rank_df = ak.stock_fund_flow_individual_rank_em(indicator="今日")
+            # if '序号' in flow_rank_df.columns:
+            #     flow_rank_df.drop(columns='序号', inplace=True)
+            # flow_rank_df.drop_duplicates(inplace=True)
+            # atomic_write_parquet(flow_rank_df, STOCK_FUND_RANK_PARQUET)
             # logger.info(f"A股股票资金流数据的获取程序，执行完毕")
 
             # 更新行业板块成分股映射
@@ -183,28 +183,28 @@ def run(config: TradingConfig = None,
             # atomic_write_parquet(zz2000_df, ZZ2000_PARQUET)
 
             # # 东方财富-ETF 实时行情
-            # fund_etf_spot_em_df = ak.fund_etf_spot_em().drop_duplicates()
-            # atomic_write_parquet(fund_etf_spot_em_df, ETF_SPOT_PARQUET)
+            # etf_spot_df = ak.fund_etf_spot_em().drop_duplicates()
+            # atomic_write_parquet(etf_spot_df, ETF_SPOT_PARQUET)
             # logger.info(f"ETF实时行情数据的获取程序，执行完毕")
             #
             # # 东方财富-LOF 实时行情
-            # fund_lof_spot_em_df = ak.fund_lof_spot_em().drop_duplicates()
-            # atomic_write_parquet(fund_lof_spot_em_df, LOF_SPOT_PARQUET)
+            # lof_spot_df = ak.fund_lof_spot_em().drop_duplicates()
+            # atomic_write_parquet(lof_spot_df, LOF_SPOT_PARQUET)
             # logger.info(f"LOF实时行情数据的获取程序，执行完毕")
 
             # 更新当天的股票基本行情日频率数据
-            update_stock_daily_hist_df()
+            update_stock_daily()
             # 更新当天的股票资金流日频率数据
-            update_individual_fund_flow_df()
+            update_stock_fund_flow()
 
             # # 更新当天的股票筹码日频率数据
-            # update_stock_cyq_df()
+            # update_stock_cyq()
             # # 更新当天的股票ETF基本行情日频率数据
-            # update_etf_daily_hist_df()
+            # update_etf_daily()
             # # 更新当天的股票LOF基本行情日频率数据
-            # update_lof_daily_hist_df()
+            # update_lof_daily()
             # # 更新当天的股票指数行情日频率数据
-            # update_index_daily_df()
+            # update_index_daily()
 
             # 预计算股票指标，方便后续回测使用（同步执行，约2-3分钟）
             precompute_all()

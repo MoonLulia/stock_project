@@ -208,7 +208,7 @@ def fetch_board_industry_cons(symbol):
 
 # ==================== 筹码分布（原 fetcher 已有，保留不动） ====================
 
-def fetch_stock_cyq_em_df(stock_code, adjust):
+def fetch_stock_cyq(stock_code, adjust):
     """拉取单只股票的筹码分布（近 90 个交易日）。"""
     try_time = 0
     while True:
@@ -228,7 +228,7 @@ def fetch_stock_cyq_em_df(stock_code, adjust):
 
 # ==================== 龙虎榜（原 fetcher 已有，保留不动） ====================
 
-def get_stock_lhb_detail_em_df():
+def get_stock_lhb_detail():
     """拉取最近两个交易日的龙虎榜详情。"""
     stock_code = "000001"
     start_date = "19900101"
@@ -236,12 +236,12 @@ def get_stock_lhb_detail_em_df():
     period = "daily"
     adjust = "qfq"
 
-    stock_zh_a_hist_df_daily = ak.stock_zh_a_hist_em(
+    hist_df = ak.stock_zh_a_hist_em(
         symbol=stock_code, start_date=start_date, end_date=end_date, period=period, adjust=adjust
     )
-    check_akshare_cols(stock_zh_a_hist_df_daily, STOCK_HIST_CN_COLS, "stock_zh_a_hist_em (日线, 龙虎榜辅助)")
-    i = len(stock_zh_a_hist_df_daily) - 1
-    date_list = stock_zh_a_hist_df_daily["日期"]
+    check_akshare_cols(hist_df, STOCK_HIST_CN_COLS, "stock_zh_a_hist_em (日线, 龙虎榜辅助)")
+    i = len(hist_df) - 1
+    date_list = hist_df["日期"]
     start_date = date_list[i - 1].strftime('%Y%m%d')
     end_date = date_list[i].strftime('%Y%m%d')
 
