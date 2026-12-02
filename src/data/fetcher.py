@@ -120,9 +120,9 @@ def fetch_fund_flow(stock, market):
     """拉取单只股票的资金流（profile="fund"）。"""
     default_proxy_manager.set_profile("fund")
     try:
-        df = ak.stock_individual_fund_flow(stock=stock, market=market)
+        df = ak.stock_fund_flow_individual_hist_em(symbol=stock, market=market)
         if not df.empty:
-            check_akshare_cols(df, FUND_FLOW_CN_COLS, f"stock_individual_fund_flow ({stock})")
+            check_akshare_cols(df, FUND_FLOW_CN_COLS, f"stock_fund_flow_individual_hist_em ({stock})")
         return df
     finally:
         default_proxy_manager.clear_profile()
