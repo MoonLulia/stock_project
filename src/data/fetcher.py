@@ -182,11 +182,11 @@ def fetch_lof_hist(symbol, start_date, end_date, period='daily', adjust='qfq'):
 
 def fetch_index_daily(symbol, start_date, end_date):
     """拉取指数日线行情。"""
-    df = ak.stock_zh_index_daily_em(
+    df = ak.index_zh_daily_em(
         symbol=symbol, start_date=start_date, end_date=end_date,
     )
     if not df.empty:
-        check_akshare_cols(df, INDEX_HIST_EN_COLS, f"stock_zh_index_daily_em ({symbol})")
+        check_akshare_cols(df, INDEX_HIST_EN_COLS, f"index_zh_daily_em ({symbol})")
     return df
 
 
