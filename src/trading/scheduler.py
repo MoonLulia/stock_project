@@ -76,7 +76,7 @@ def run(config: TradingConfig = None,
             stock_individual_fund_flow_rank_df = None
 
             # # 执行股票资金流数据获取操作
-            # stock_individual_fund_flow_rank_df = ak.stock_individual_fund_flow_rank(indicator="今日")
+            # stock_individual_fund_flow_rank_df = ak.stock_fund_flow_individual_rank_em(indicator="今日")
             # if '序号' in stock_individual_fund_flow_rank_df.columns:
             #     stock_individual_fund_flow_rank_df.drop(columns='序号', inplace=True)
             # stock_individual_fund_flow_rank_df.drop_duplicates(inplace=True)
@@ -156,7 +156,7 @@ def run(config: TradingConfig = None,
             # logger.info(f"A股股票实时行情数据的获取程序，执行完毕")
             #
             # # 单次获取指定类型的个股资金流排名数据
-            # stock_individual_fund_flow_rank_df = ak.stock_individual_fund_flow_rank(indicator="今日")
+            # stock_individual_fund_flow_rank_df = ak.stock_fund_flow_individual_rank_em(indicator="今日")
             # if '序号' in stock_individual_fund_flow_rank_df.columns:
             #     stock_individual_fund_flow_rank_df.drop(columns='序号', inplace=True)
             # stock_individual_fund_flow_rank_df.drop_duplicates(inplace=True)

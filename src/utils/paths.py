@@ -22,12 +22,12 @@ INDEX_HIST_DIR = MARKET_DATA_RAW_DIR / "index_daily_df"
 
 # -------- 元数据（Parquet） --------
 META_DIR = MARKET_DATA_RAW_DIR / "stock_meta_df"
-STOCK_SPOT_PARQUET = META_DIR / "stock_zh_a_spot_em_df.parquet"
-STOCK_FUND_RANK_PARQUET = META_DIR / "stock_individual_fund_flow_rank_df.parquet"
-ETF_SPOT_PARQUET = META_DIR / "fund_etf_spot_em_df.parquet"
-LOF_SPOT_PARQUET = META_DIR / "fund_lof_spot_em_df.parquet"
-BOARD_INDUSTRY_PARQUET = META_DIR / "stock_board_industry_cons_em_df_all.parquet"
-BOARD_NAME_PARQUET = META_DIR / "stock_board_industry_name_em_df.parquet"
+STOCK_SPOT_PARQUET = META_DIR / "stock_spot.parquet"
+STOCK_FUND_RANK_PARQUET = META_DIR / "fund_flow_rank.parquet"
+ETF_SPOT_PARQUET = META_DIR / "etf_spot.parquet"
+LOF_SPOT_PARQUET = META_DIR / "lof_spot.parquet"
+BOARD_INDUSTRY_PARQUET = META_DIR / "board_industry_cons.parquet"
+BOARD_NAME_PARQUET = META_DIR / "board_industry_names.parquet"
 INDEX_STOCK_INFO_PARQUET = META_DIR / "index_stock_info.parquet"
 
 # -------- 指数成分股（Parquet） --------
