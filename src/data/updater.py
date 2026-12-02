@@ -65,7 +65,7 @@ def get_ex_dividend_stock_codes():
     return codes
 
 # ==================== 股票回测基本行情日频率 ====================
-def update_stock_zh_a_hist_em_df():
+def update_stock_daily_hist_df():
     logger.info("📊 获取股票回测基本行情日频率数据程序开始执行")
     stock_zh_a_spot_em_df = read_parquet_safe(STOCK_SPOT_PARQUET).set_index('代码', drop=False)
     stock_code_list = stock_zh_a_spot_em_df['代码']
@@ -101,7 +101,7 @@ def update_stock_zh_a_hist_em_df():
 
     with ThreadPoolExecutor(max_workers=8) as executor:
         futures = {
-            executor.submit(_update_single_stock_zh_a_hist_em_df,
+            executor.submit(_update_single_stock_daily_hist_df,
                             sc, end_date, period, adjust, full_refresh):
                 sc for sc, end_date, period, adjust, full_refresh in task_args_list
         }
@@ -117,7 +117,7 @@ def update_stock_zh_a_hist_em_df():
 
     logger.info("🏁 获取股票回测基本行情日频率数据程序执行完毕")
 
-def _update_single_stock_zh_a_hist_em_df(stock_code, end_date, period, adjust, full_refresh=True):
+def _update_single_stock_daily_hist_df(stock_code, end_date, period, adjust, full_refresh=True):
     parquet_path = STOCK_HIST_DIR / f"{stock_code}.parquet"
 
     if full_refresh:
@@ -165,12 +165,12 @@ def _update_single_stock_zh_a_hist_em_df(stock_code, end_date, period, adjust, f
     atomic_write_parquet(combined_df, parquet_path)
 
 # ==================== 资金流 ====================
-def update_stock_fund_flow_individual_hist_em_df():
+def update_individual_fund_flow_df():
     logger.info("💰 获取股票回测资金流日频率数据程序开始执行")
     stock_zh_a_spot_em_df = read_parquet_safe(STOCK_SPOT_PARQUET).set_index('代码', drop=False)
     stock_code_list = stock_zh_a_spot_em_df['代码']
     with ThreadPoolExecutor(max_workers=100) as executor:
-        futures = {executor.submit(_update_single_stock_fund_flow_individual_hist_em_df, stock_code):
+        futures = {executor.submit(_update_single_individual_fund_flow_df, stock_code):
                        stock_code for stock_code in stock_code_list}
         for future in tqdm(as_completed(futures), total=len(stock_code_list), desc="获取资金流数据进度"):
             stock_code = futures[future]
@@ -180,7 +180,7 @@ def update_stock_fund_flow_individual_hist_em_df():
                 logger.error(f"股票 {stock_code} 资金流更新失败: {e}")
     logger.info("🏁 获取股票回测资金流日频率数据程序执行完毕")
 
-def _update_single_stock_fund_flow_individual_hist_em_df(stock_code):
+def _update_single_individual_fund_flow_df(stock_code):
     parquet_path = STOCK_FUND_FLOW_DIR / f"{stock_code}.parquet"
     existing_df = None
     if parquet_path.exists():
@@ -205,7 +205,7 @@ def _update_single_stock_fund_flow_individual_hist_em_df(stock_code):
     atomic_write_parquet(combined_df, parquet_path)
 
 # ==================== ETF 日线 ====================
-def update_fund_etf_hist_em_df():
+def update_etf_daily_hist_df():
     logger.info("📈 获取股票ETF回测基本行情日频率数据程序开始执行")
     fund_etf_spot_em_df = fetch_etf_spot().set_index('代码', drop=False)
     stock_code_list = fund_etf_spot_em_df['代码']
@@ -214,7 +214,7 @@ def update_fund_etf_hist_em_df():
     period = 'daily'
     adjust = 'qfq'
     with ThreadPoolExecutor(max_workers=100) as executor:
-        futures = {executor.submit(_update_single_fund_etf_hist_em_df,
+        futures = {executor.submit(_update_single_etf_daily_hist_df,
                                    stock_code, start_date, end_date, period, adjust):
                        stock_code for stock_code in stock_code_list}
         for future in tqdm(as_completed(futures), total=len(stock_code_list), desc="获取ETF日线数据进度"):
@@ -225,7 +225,7 @@ def update_fund_etf_hist_em_df():
                 logger.error(f"ETF {stock_code} 更新失败: {e}")
     logger.info("🏁 获取股票ETF回测基本行情日频率数据程序执行完毕")
 
-def _update_single_fund_etf_hist_em_df(stock_code, start_date, end_date, period, adjust):
+def _update_single_etf_daily_hist_df(stock_code, start_date, end_date, period, adjust):
     parquet_path = ETF_HIST_DIR / f"{stock_code}.parquet"
     existing_df = None
     if parquet_path.exists():
@@ -243,7 +243,7 @@ def _update_single_fund_etf_hist_em_df(stock_code, start_date, end_date, period,
     atomic_write_parquet(combined_df, parquet_path)
 
 # ==================== LOF 日线 ====================
-def update_fund_lof_hist_em_df():
+def update_lof_daily_hist_df():
     logger.info("📊 获取股票LOF回测基本行情日频率数据程序开始执行")
     fund_lof_spot_em_df = fetch_lof_spot().set_index('代码', drop=False)
     stock_code_list = fund_lof_spot_em_df['代码']
@@ -252,7 +252,7 @@ def update_fund_lof_hist_em_df():
     period = 'daily'
     adjust = 'qfq'
     with ThreadPoolExecutor(max_workers=100) as executor:
-        futures = {executor.submit(_update_single_fund_lof_hist_em_df,
+        futures = {executor.submit(_update_single_lof_daily_hist_df,
                                    stock_code, start_date, end_date, period, adjust):
                        stock_code for stock_code in stock_code_list}
         for future in tqdm(as_completed(futures), total=len(stock_code_list), desc="获取LOF日线数据进度"):
@@ -263,7 +263,7 @@ def update_fund_lof_hist_em_df():
                 logger.error(f"LOF {stock_code} 更新失败: {e}")
     logger.info("🏁 获取股票LOF回测基本行情日频率数据程序执行完毕")
 
-def _update_single_fund_lof_hist_em_df(stock_code, start_date, end_date, period, adjust):
+def _update_single_lof_daily_hist_df(stock_code, start_date, end_date, period, adjust):
     parquet_path = LOF_HIST_DIR / f"{stock_code}.parquet"
     existing_df = None
     if parquet_path.exists():
@@ -281,12 +281,12 @@ def _update_single_fund_lof_hist_em_df(stock_code, start_date, end_date, period,
     atomic_write_parquet(combined_df, parquet_path)
 
 # ==================== 筹码分布 ====================
-def update_stock_cyq_em_df():
+def update_stock_cyq_df():
     logger.info("🎯 获取股票回测筹码分布数据程序开始执行")
     stock_zh_a_spot_em_df = read_parquet_safe(STOCK_SPOT_PARQUET).set_index('代码', drop=False)
     stock_code_list = stock_zh_a_spot_em_df['代码']
     with ThreadPoolExecutor(max_workers=3) as executor:
-        futures = {executor.submit(_update_single_stock_cyq_em_df, stock_code):
+        futures = {executor.submit(_update_single_stock_cyq_df, stock_code):
                        stock_code for stock_code in stock_code_list}
         for future in tqdm(as_completed(futures), total=len(stock_code_list), desc="获取筹码分布数据进度"):
             stock_code = futures[future]
@@ -296,7 +296,7 @@ def update_stock_cyq_em_df():
                 logger.error(f"股票 {stock_code} 筹码分布更新失败: {e}")
     logger.info("🏁 获取股票回测筹码分布数据程序执行完毕")
 
-def _update_single_stock_cyq_em_df(stock_code):
+def _update_single_stock_cyq_df(stock_code):
     parquet_path = STOCK_CYQ_DIR / f"{stock_code}.parquet"
     existing_df = None
     if parquet_path.exists():
@@ -315,7 +315,7 @@ def _update_single_stock_cyq_em_df(stock_code):
     atomic_write_parquet(combined_df, parquet_path)
 
 # ==================== 指数（保留CSV） ====================
-def update_index_zh_daily_em_df():
+def update_index_daily_df():
     logger.info("📈 获取股票回测指数行情日频率数据程序开始执行")
     INDEX_HIST_DIR.mkdir(parents=True, exist_ok=True)
     start_date = '19900101'

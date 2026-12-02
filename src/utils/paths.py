@@ -12,13 +12,13 @@ MARKET_DATA_RAW_DIR = MARKET_DATA_DIR / "raw"
 MARKET_DATA_RUNTIME_DIR = MARKET_DATA_DIR / "runtime"
 
 # -------- 原始行情数据（Parquet） --------
-STOCK_HIST_DIR = MARKET_DATA_RAW_DIR / "stock_zh_a_hist_em_df"
-STOCK_FUND_FLOW_DIR = MARKET_DATA_RAW_DIR / "stock_fund_flow_individual_hist_em_df"
-STOCK_CYQ_DIR = MARKET_DATA_RAW_DIR / "stock_cyq_em_df"
-ETF_HIST_DIR = MARKET_DATA_RAW_DIR / "fund_etf_hist_em_df"
-LOF_HIST_DIR = MARKET_DATA_RAW_DIR / "fund_lof_hist_em_df"
+STOCK_HIST_DIR = MARKET_DATA_RAW_DIR / "stock_daily_hist_df"
+STOCK_FUND_FLOW_DIR = MARKET_DATA_RAW_DIR / "individual_fund_flow_df"
+STOCK_CYQ_DIR = MARKET_DATA_RAW_DIR / "stock_cyq_df"
+ETF_HIST_DIR = MARKET_DATA_RAW_DIR / "etf_daily_hist_df"
+LOF_HIST_DIR = MARKET_DATA_RAW_DIR / "lof_daily_hist_df"
 STOCK_INDICATORS_DIR = MARKET_DATA_RAW_DIR / "stock_indicators_df"
-INDEX_HIST_DIR = MARKET_DATA_RAW_DIR / "index_zh_daily_em_df"
+INDEX_HIST_DIR = MARKET_DATA_RAW_DIR / "index_daily_df"
 
 # -------- 元数据（Parquet） --------
 META_DIR = MARKET_DATA_RAW_DIR / "stock_meta_df"
