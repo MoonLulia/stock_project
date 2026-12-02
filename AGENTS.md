@@ -168,7 +168,7 @@ from src.core import BaseStrategy
 
 - **禁止用 PowerShell 重写已有代码文件**：`(Get-Content file).Replace(...) | Set-Content file` 会把 UTF-8（带中文/emoji）文件破坏成 GBK 或无 BOM UTF-8，导致 Python `UnicodeDecodeError`。改代码只能用 Edit 工具做精确替换，PowerShell 命令仅限用于**读取**（Select-String、Select-Object、git 输出等）
 - **禁止使用 Edit 工具的 `replace_all=true`**：多文件或多处修改时，逐个精确 Edit 定位替换。`replace_all` 会无差别替换所有匹配（包括注释、日志、字符串常量），极易误改。哪怕改的是同一个数字出现在 5 处，也逐个 Edit 手动定位
-- **禁止任何脚本批量修改源码**：不管是 `python -c` 内联脚本、还是 `.tmp/xxx.py` 临时脚本、还是 RunCommand 里的 PowerShell 重定向写文件——**所有对 `.py` 源码文件的修改，一律只能用 Edit 工具逐个文件精确操作**。脚本批量修改极易产生：双空行残留、marker 错位、代码块边界计算错误、跳过文件等隐蔽 bug（2026-11-26 教训：脚本批量交换属性块导致双空行和 marker 缺失）。脚本只允许用于**只读扫描/验证**（如统计某个模式在哪些文件出现），绝不允许用于写回修改
+- **禁止任何脚本批量修改源码**：不管是 `python -c` 内联脚本、还是 `.tmp/xxx.py` 临时脚本、还是 RunCommand 里的 PowerShell 重定向写文件——**所有对 `.py` 源码文件的修改，一律只能用 Edit 工具逐个文件精确操作**。脚本批量修改极易产生：双空行残留、marker 错位、代码块边界计算错误、跳过文件等隐蔽 bug（2026-11-26 教训：脚本批量交换属性块导致双空行和 marker 缺失；2026-12-02 教训：用 PowerShell `Set-Content` 写的 Python 脚本处理 executor.py/engine.py 加 assert 校验，脚本里写死 4 空格缩进，但原文件 atomic_write_csv 行是在多层函数嵌套内（8-12 空格），导致 assert 行比 atomic_write_csv 多 2 空格产生 IndentationError，必须 git checkout 两个文件后重跑正确版本）。脚本只允许用于**只读扫描/验证**（如统计某个模式在哪些文件出现），绝不允许用于写回修改
 
 ### 代码-文档同步 & AGENTS.md 自身写作规则（强制）
 
@@ -399,6 +399,8 @@ install_patch(fast=True, retry=999999999)
 | `market_data/runtime/trade_log.csv` | 买卖交易记录 | `src/trading/executor.py` | 尾盘消息 + 回测 | 有交易时实时 |
 | `market_data/runtime/chosen_stock.csv` | 选股结果 | `src/trading/engine.py` | 买入轮 + 日志 | 选股阶段写入 |
 
+**运行时 CSV 写入列名校验（强制）**：所有向上述 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加一行 `assert set(df.columns) == 对应的 COLUMNS 常量`（常量定义在 `src/data/internal_contracts.py`）。改写入列时必须同步更新 internal_contracts.py 里的 frozenset——assert 是"写磁盘前最后一道安检门"，漏列/多列会在写入瞬间爆炸，错误信息精确到差集（缺少哪几列 / 多余哪几列）。executor.py 10 处 + engine.py 1 处已全覆盖。
+
 #### src/data/updater.py 线程池配置（影响数据更新速度）
 
 | 函数 | max_workers | 请求数 | 备注 |
@@ -439,7 +441,28 @@ install_patch(fast=True, retry=999999999)
 
 本文档中 `A5`、`BOLL.UB`、`MACD.DIF` 等是**语义速记**（给人看的写法），实际 DataFrame 列名**全是小写下划线风格**。策略代码里通过 `get_indicator_namespace()` 封装为 `SimpleNamespace`，访问方式是 `ind.列名[i]`。
 
-原始 Parquet 文件存**中文列名**（`收盘价`、`最高`、`成交量` 等），加载时通过 `src/data/akshare_contracts.py` 的 `STOCK_COLUMN_MAP` 唯一映射为英文列名（loader.py 导入使用）：
+#### 两层契约文件（核心设计，必须理解）
+
+`src/data/` 下有两个契约文件，覆盖项目所有列名定义：
+
+| 文件 | 职责 | 列名风格 | 适用对象 |
+|------|------|---------|---------|
+| `akshare_contracts.py` | **上游 API 契约** — akshare 返回的 Parquet 原始中文列 → 消费端英文列 | 磁盘存中文（保真快照），消费端 `apply_contract()` 翻译为英文 | 所有从 Parquet 读取的模块（scheduler/executor/loader/backtest/indicator_loader） |
+| `internal_contracts.py` | **内部运行时契约** — executor/engine 自己定义的 CSV 格式 | 中文（给人看 + 通达信风格一致，无上游 API 风险） | `market_data/runtime/` 下 4 个 CSV（account / hold_position / trade_log / chosen_stock） |
+
+##### akshare_contracts.py 关键约束
+
+- **`apply_contract(df, COLUMN_MAP)` 是全项目唯一翻译入口** — 读 Parquet 后必须调，禁止手动 `df.rename()` 或硬编码中文列消费
+- 磁盘 Parquet 严格保留 akshare 原始列名（保真快照），源头变更自动报错（下次运行 apply_contract 发现多余列会被 `df.rename` 静默忽略，需关注日志）
+- 当前维护 7 组 COLUMN_MAP：`STOCK_COLUMN_MAP`（日线行情）、`SPOT_COLUMN_MAP`（实时行情）、`FUND_FLOW_RANK_COLUMN_MAP`（资金流排名）、`ETF_SPOT_COLUMN_MAP`、`LOF_SPOT_COLUMN_MAP`、`BOARD_NAME_COLUMN_MAP`（板块名→代码）、`BOARD_CONS_COLUMN_MAP`（板块成分）、`CYQ_COLUMN_MAP`（筹码分布）
+
+##### internal_contracts.py 关键约束
+
+- 4 个 CSV 的列集合定义为 `frozenset` 常量：`ACCOUNT_COLUMNS`、`HOLD_POSITION_COLUMNS`、`TRADE_LOG_COLUMNS`、`CHOSEN_STOCK_COLUMNS`
+- **所有向这 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加 `assert set(df.columns) == 对应_COLUMNS`** — executor.py 10 处 + engine.py 1 处，共 11 处已强制。改写入列时必须同步更新 internal_contracts.py 里的 frozenset
+- 列名用中文是因为 runtime CSV 同时给**人手动查看/修正**，跟通达信导出风格一致。如果将来想统一英文，只改 internal_contracts.py 字典值 + executor/engine 里引用常量替换硬编码即可，影响范围清晰可控
+
+##### 行情原始列映射速查（akshare_contracts.py STOCK_COLUMN_MAP）
 
 | 原始中文列 | 映射后英文列 | 类别 |
 |-----------|-------------|------|
@@ -451,7 +474,7 @@ install_patch(fast=True, retry=999999999)
 | 主力净流入-净额 / 主力净流入-净占比 | `main_net_inflow_amount` / `main_net_inflow_pct` | 资金流 |
 | 超大单 / 大单 / 中单 / 小单 净流入-净额 / -净占比 | `huge_*` / `large_*` / `medium_*` / `small_*` | 资金流 |
 
-**不要绕过 loader 直接 `pd.read_parquet()` 读原始数据**——跳过 `STOCK_COLUMN_MAP` 会得到中文列名，下游所有指标计算函数都会因为 KeyError 找不到 `close_price` 而崩。
+**不要绕过 loader/scheduler 的 apply_contract 直接 `pd.read_parquet()` 读原始数据**——跳过 `STOCK_COLUMN_MAP` 会得到中文列名，下游所有指标计算函数都会因为 KeyError 找不到 `close_price` 而崩。
 
 ---
 
