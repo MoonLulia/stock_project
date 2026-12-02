@@ -170,7 +170,7 @@ def update_stock_fund_flow():
     spot_df = read_parquet_safe(STOCK_SPOT_PARQUET).set_index('代码', drop=False)
     stock_code_list = spot_df['代码']
     with ThreadPoolExecutor(max_workers=100) as executor:
-        futures = {executor.submit(_update_single_individual_fund_flow_df, stock_code):
+        futures = {executor.submit(_update_single_stock_fund_flow, stock_code):
                        stock_code for stock_code in stock_code_list}
         for future in tqdm(as_completed(futures), total=len(stock_code_list), desc="获取资金流数据进度"):
             stock_code = futures[future]
@@ -180,7 +180,7 @@ def update_stock_fund_flow():
                 logger.error(f"股票 {stock_code} 资金流更新失败: {e}")
     logger.info("🏁 获取股票回测资金流日频率数据程序执行完毕")
 
-def _update_single_individual_fund_flow_df(stock_code):
+def _update_single_stock_fund_flow(stock_code):
     parquet_path = STOCK_FUND_FLOW_DIR / f"{stock_code}.parquet"
     existing_df = None
     if parquet_path.exists():
@@ -286,7 +286,7 @@ def update_stock_cyq():
     spot_df = read_parquet_safe(STOCK_SPOT_PARQUET).set_index('代码', drop=False)
     stock_code_list = spot_df['代码']
     with ThreadPoolExecutor(max_workers=3) as executor:
-        futures = {executor.submit(_update_single_stock_cyq_df, stock_code):
+        futures = {executor.submit(_update_single_stock_cyq, stock_code):
                        stock_code for stock_code in stock_code_list}
         for future in tqdm(as_completed(futures), total=len(stock_code_list), desc="获取筹码分布数据进度"):
             stock_code = futures[future]
@@ -296,7 +296,7 @@ def update_stock_cyq():
                 logger.error(f"股票 {stock_code} 筹码分布更新失败: {e}")
     logger.info("🏁 获取股票回测筹码分布数据程序执行完毕")
 
-def _update_single_stock_cyq_df(stock_code):
+def _update_single_stock_cyq(stock_code):
     parquet_path = STOCK_CYQ_DIR / f"{stock_code}.parquet"
     existing_df = None
     if parquet_path.exists():
