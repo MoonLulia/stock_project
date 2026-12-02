@@ -395,7 +395,7 @@ install_patch(fast=True, retry=999999999)
 | 路径 | 内容 | 写入方 | 读取方 | 刷新时机 |
 |------|------|--------|--------|---------|
 | `market_data/runtime/account_data.csv` | 账户资金/总资产 | `src/trading/executor.py` | 主循环每轮 | 盘中每轮刷新（无固定间隔） |
-| `market_data/runtime/hold_position_data.csv` | 当前持仓明细 | `src/trading/executor.py` | 卖出/选股/尾盘更新 | 有交易时实时 + 收盘后更新持仓天数 |
+| `market_data/runtime/position_data.csv` | 当前持仓明细 | `src/trading/executor.py` | 卖出/选股/尾盘更新 | 有交易时实时 + 收盘后更新持仓天数 |
 | `market_data/runtime/trade_log.csv` | 买卖交易记录 | `src/trading/executor.py` | 尾盘消息 + 回测 | 有交易时实时 |
 | `market_data/runtime/chosen_stock.csv` | 选股结果 | `src/trading/engine.py` | 买入轮 + 日志 | 选股阶段写入 |
 
@@ -448,7 +448,7 @@ install_patch(fast=True, retry=999999999)
 | 文件 | 职责 | 列名风格 | 适用对象 |
 |------|------|---------|---------|
 | `akshare_contracts.py` | **上游 API 契约** — akshare 返回的 Parquet 原始中文列 → 消费端英文列 | 磁盘存中文（保真快照），消费端 `apply_contract()` 翻译为英文 | 所有从 Parquet 读取的模块（scheduler/executor/loader/backtest/indicator_loader） |
-| `internal_contracts.py` | **内部运行时契约** — executor/engine 自己定义的 CSV 格式 | 中文（给人看 + 通达信风格一致，无上游 API 风险） | `market_data/runtime/` 下 4 个 CSV（account / hold_position / trade_log / chosen_stock） |
+| `internal_contracts.py` | **内部运行时契约** — executor/engine 自己定义的 CSV 格式 | 中文（给人看 + 通达信风格一致，无上游 API 风险） | `market_data/runtime/` 下 4 个 CSV（account / position / trade_log / chosen_stock） |
 
 ##### akshare_contracts.py 关键约束
 
@@ -458,7 +458,7 @@ install_patch(fast=True, retry=999999999)
 
 ##### internal_contracts.py 关键约束
 
-- 4 个 CSV 的列集合定义为 `frozenset` 常量：`ACCOUNT_COLUMNS`、`HOLD_POSITION_COLUMNS`、`TRADE_LOG_COLUMNS`、`CHOSEN_STOCK_COLUMNS`
+- 4 个 CSV 的列集合定义为 `frozenset` 常量：`ACCOUNT_COLUMNS`、`POSITION_COLUMNS`、`TRADE_LOG_COLUMNS`、`CHOSEN_STOCK_COLUMNS`
 - **所有向这 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加 `assert set(df.columns) == 对应_COLUMNS`** — executor.py 10 处 + engine.py 1 处，共 11 处已强制。改写入列时必须同步更新 internal_contracts.py 里的 frozenset
 - 列名用中文是因为 runtime CSV 同时给**人手动查看/修正**，跟通达信导出风格一致。如果将来想统一英文，只改 internal_contracts.py 字典值 + executor/engine 里引用常量替换硬编码即可，影响范围清晰可控
 
@@ -631,13 +631,13 @@ class MyStrategy(BaseStrategy):
     # ==================== 实盘接口 ====================
     def detect_signal(self, ind, i) -> Optional[Dict[str, Any]]: ...
     def should_buy(self, ind, i, signal, current_time) -> Tuple[bool, str]: ...
-    def should_sell(self, ind, i, holding, current_time) -> Optional[Dict[str, Any]]: ...
+    def should_sell(self, ind, i, position, current_time) -> Optional[Dict[str, Any]]: ...
 
     # ==================== 回测接口 ====================
     def buy_signal(self, ind, i) -> Tuple[bool, Optional[float], Optional[str], Dict[str, Any]]: ...
     def sell_signal(self, ind, i, current_trade) -> Tuple[bool, Optional[float], Optional[str]]: ...
-    # holding dict 只有 buy_price + holding_days 两个 key，禁止 holding.get('xxx') 读其他字段
-    #    买入日指标（如 buy_rsi1）从 ind 反推：buy_index = i - holding['holding_days']
+    # position dict 只有 buy_price + position_days 两个 key，禁止 position.get('xxx') 读其他字段
+    #    买入日指标（如 buy_rsi1）从 ind 反推：buy_index = i - position['position_days']
     #    完整约束见  三通道数据流
 ```
 
@@ -820,8 +820,8 @@ return ok, c1, c2, c3, c4, c5, diff, s   # 每条条件无论成败都保留
 | 函数 | 返回值 | 产生者 | 消费者 | 最终去向 |
 |------|--------|--------|--------|----------|
 | `detect_signal(ind, i)` | `dict 或 None` | 策略实现 | src/trading/worker_pool.py、src/trading/engine.py | worker_pool→dict 直接丢弃（包括 reason，没人读），只记 [code,strategy] 到 CSV；engine→dict 传给 should_buy |
-| `should_buy(ind, i, signal, current_time)` | `(bool, reason)` | 策略实现 | src/trading/engine.py | bool→是否下单；**reason**→控制台 logger.info + 交易日志 CSV '交易理由' 列 + holding CSV '买入理由' 列（无长度限制，写详细带精确数值如"HL向上穿越: n-1日HL=47.1% ≤ 阈值=47.1% ≤ n日HL=53.9%"，`【策略名+买入】` 开头） |
-| `should_sell(ind, i, holding, current_time)` | `dict 或 None` | 策略实现（接口保留，当前阶段暂返回空值） | src/trading/engine.py（当前阶段暂不调用） | **设计意图**：策略可定义个性化卖出条件，返回 `dict={'sell_price','reason'}` 执行卖出。当前阶段用户要求统一用化境卖出，策略暂返回 `None`。恢复时只需在策略里实现实际逻辑，engine.py 会自动调用（详见"卖出信号：策略自定义 vs 引擎层化境卖出"） |
+| `should_buy(ind, i, signal, current_time)` | `(bool, reason)` | 策略实现 | src/trading/engine.py | bool→是否下单；**reason**→控制台 logger.info + 交易日志 CSV '交易理由' 列 + position CSV '买入理由' 列（无长度限制，写详细带精确数值如"HL向上穿越: n-1日HL=47.1% ≤ 阈值=47.1% ≤ n日HL=53.9%"，`【策略名+买入】` 开头） |
+| `should_sell(ind, i, position, current_time)` | `dict 或 None` | 策略实现（接口保留，当前阶段暂返回空值） | src/trading/engine.py（当前阶段暂不调用） | **设计意图**：策略可定义个性化卖出条件，返回 `dict={'sell_price','reason'}` 执行卖出。当前阶段用户要求统一用化境卖出，策略暂返回 `None`。恢复时只需在策略里实现实际逻辑，engine.py 会自动调用（详见"卖出信号：策略自定义 vs 引擎层化境卖出"） |
 
 ##### detect_signal / should_buy 职责分离（强制）
 
@@ -856,39 +856,39 @@ return ok, c1, c2, c3, c4, c5, diff, s   # 每条条件无论成败都保留
 | 语义 | 变量名 | 出现位置 |
 |------|--------|----------|
 | 策略理想目标价 | `target_price` | buy_signal/should_buy 内部 |
-| holding CSV 真实成交价 | `real_buy_price` | should_sell 从 holding 取出后 |
-| 跨层契约名（不可改） | `buy_price`/`sell_price` | 接口返回值、holding CSV schema |
+| position CSV 真实成交价 | `real_buy_price` | should_sell 从 position 取出后 |
+| 跨层契约名（不可改） | `buy_price`/`sell_price` | 接口返回值、position CSV schema |
 
-流转链（实盘）：`target_price`（策略内）→ detect_signal/should_buy 接口返回时叫 `buy_price` → **engine 硬编码丢弃，用下单时刻 `ind.close_price[i]` 覆盖为最终成交价** → holding CSV → should_sell 读出时叫 `real_buy_price`
+流转链（实盘）：`target_price`（策略内）→ detect_signal/should_buy 接口返回时叫 `buy_price` → **engine 硬编码丢弃，用下单时刻 `ind.close_price[i]` 覆盖为最终成交价** → position CSV → should_sell 读出时叫 `real_buy_price`
 
 > **detect_signal 返回的 `buy_price` 不是最终成交价**（engine 强制覆盖），它只用于 should_buy 内部做"现价是否在目标价内"的验证（如法拉利法 `cur_price > target_price → 暂缓买入`）。executor docstring 明确要求：传入 executor 的必须是下单时刻的实时市价，严禁策略计算的理论价。
 
 #### 实盘关键约束（违反即 bug）
 
-##### 三通道数据流：detect dict → holding dict → ind 反推
+##### 三通道数据流：detect dict → position dict → ind 反推
 
 should_sell 拿不到 detect_signal 的返回值，也拿不到完整的买入日指标，只能走硬编码的三通道：
 
 **通道 A：detect_signal dict（一次性通道，用完即弃）**
 
-dict 只在同一次 buy_stock_action 里从 detect_signal → should_buy 传一次，**不会进 holding CSV，也不会透传到 should_sell**：
+dict 只在同一次 buy_stock_action 里从 detect_signal → should_buy 传一次，**不会进 position CSV，也不会透传到 should_sell**：
 - ✅ 只放 should_buy 真正需要的字段（通常只有 `buy_price`；偶尔有 `buy_formula` 这种拼 reason 要用的）
 - ❌ 不放 `reason`（没人读，should_buy 自己会拼）
 - ❌ 不放 `buy_rsi1` / `buy_turnover_rate` 等买入日指标（should_sell 从 ind 反推，见通道 C）
 
-**通道 B：holding dict（engine 硬编码构建，只有 2 个 key）**
+**通道 B：position dict（engine 硬编码构建，只有 2 个 key）**
 
 ```python
-holding_info = {'buy_price': buy_price, 'holding_days': holding_days}   # engine 写死的
+position_info = {'buy_price': buy_price, 'position_days': position_days}   # engine 写死的
 ```
-- `buy_price`：实盘实际成交价（含手续费调整），日线 ind 里没有，**必须从 holding 读**
-- `holding_days`：买入日=0，每天收盘 +1
-- ❌ **禁止** `holding.get('任何其他字段')`——包括 `limit_win`、`buy_rsi1`、`limit_day_str`、`threshold` 等。即使你在 detect_signal 里返回过、即使 holding CSV 里存了 13 个字段，engine 也**不会**塞进 holding dict
+- `buy_price`：实盘实际成交价（含手续费调整），日线 ind 里没有，**必须从 position 读**
+- `position_days`：买入日=0，每天收盘 +1
+- ❌ **禁止** `position.get('任何其他字段')`——包括 `limit_win`、`buy_rsi1`、`limit_day_str`、`threshold` 等。即使你在 detect_signal 里返回过、即使 position CSV 里存了 13 个字段，engine 也**不会**塞进 position dict
 
 **通道 C：ind 反推历史指标**（should_sell 的唯一信息来源）
 
 ```python
-buy_index = i - holding['holding_days']   # 通用公式
+buy_index = i - position['position_days']   # 通用公式
 buy_rsi1 = ind.rsi1[buy_index]             # ind 里本来就有
 buy_turnover_rate = ind.turnover_rate[buy_index]
 ```
@@ -1021,7 +1021,7 @@ stock_trade.py
   │       └── is_close_of_day()=True（15:00 收盘后）
   │           ├── destroy_resident_pool()         ← 释放 4-5GB 内存
   │           ├── send_stock_message_all()        ← 微信推送
-  │           ├── post_market_hold_position_data_update()
+  │           ├── post_market_position_update()
   │           ├── update_stock_daily_hist_df()           ← 智能分流日线更新（除权股全量重拉 + 普通股增量追加）
   │           ├── update_individual_fund_flow_df() ← 全量资金流更新
   │           └── precompute_all()                ← 重算全量指标 Parquet
@@ -1143,7 +1143,7 @@ executor 内部有多层 guard 会 `continue` 跳过实际执行（均位于 `ex
 | ④ | 南京证券账户A不买0开头股票 |
 | ⑤ | 策略 max_positions 超限 |
 
-**guard 触发后 engine 侧表现**：任一层 guard 触发 `continue` → executor 跳过实际下单 → 跳过 `actually_bought = True` 赋值 → 函数末尾 `return False` → engine 外层 `if executor(...) return True: success_count += 1` 条件不满足 → **holding CSV 不写行、不打"执行买入"日志**；但 engine summary 里会计入 `executor_guard_skip_count`（引擎层约束跳过），确保 `total_checked = success + sum(所有拒绝项)` 数字闭合。debug 时如果发现日志里"选股命中 N 只"但实际持仓没变，看一下是不是 guard 挡了（executor 内部每层 guard 都有自己的 logger.warning 记录具体跳过原因）。
+**guard 触发后 engine 侧表现**：任一层 guard 触发 `continue` → executor 跳过实际下单 → 跳过 `actually_bought = True` 赋值 → 函数末尾 `return False` → engine 外层 `if executor(...) return True: success_count += 1` 条件不满足 → **position CSV 不写行、不打"执行买入"日志**；但 engine summary 里会计入 `executor_guard_skip_count`（引擎层约束跳过），确保 `total_checked = success + sum(所有拒绝项)` 数字闭合。debug 时如果发现日志里"选股命中 N 只"但实际持仓没变，看一下是不是 guard 挡了（executor 内部每层 guard 都有自己的 logger.warning 记录具体跳过原因）。
 
 #### 策略相关日志必须带策略名（强制）
 
