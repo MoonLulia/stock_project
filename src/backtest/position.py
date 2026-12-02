@@ -170,7 +170,7 @@ class PositionManager:
         total_value = self.get_total_value(price)
         self.value_history.append({
             'date': date,
-            'holdings_value': self.get_position_value(price),
+            'position_value': self.get_position_value(price),
             'cash': self.cash,
             'total_value': total_value,
         })
