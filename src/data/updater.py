@@ -173,7 +173,11 @@ def update_stock_individual_fund_flow_df():
         futures = {executor.submit(_update_single_stock_individual_fund_flow_df, stock_code):
                        stock_code for stock_code in stock_code_list}
         for future in tqdm(as_completed(futures), total=len(stock_code_list), desc="获取资金流数据进度"):
-            pass
+            stock_code = futures[future]
+            try:
+                future.result(timeout=900)
+            except Exception as e:
+                logger.error(f"股票 {stock_code} 资金流更新失败: {e}")
     logger.info("🏁 获取股票回测资金流日频率数据程序执行完毕")
 
 def _update_single_stock_individual_fund_flow_df(stock_code):
@@ -214,7 +218,11 @@ def update_fund_etf_hist_em_df():
                                    stock_code, start_date, end_date, period, adjust):
                        stock_code for stock_code in stock_code_list}
         for future in tqdm(as_completed(futures), total=len(stock_code_list), desc="获取ETF日线数据进度"):
-            pass
+            stock_code = futures[future]
+            try:
+                future.result(timeout=900)
+            except Exception as e:
+                logger.error(f"ETF {stock_code} 更新失败: {e}")
     logger.info("🏁 获取股票ETF回测基本行情日频率数据程序执行完毕")
 
 def _update_single_fund_etf_hist_em_df(stock_code, start_date, end_date, period, adjust):
@@ -248,7 +256,11 @@ def update_fund_lof_hist_em_df():
                                    stock_code, start_date, end_date, period, adjust):
                        stock_code for stock_code in stock_code_list}
         for future in tqdm(as_completed(futures), total=len(stock_code_list), desc="获取LOF日线数据进度"):
-            pass
+            stock_code = futures[future]
+            try:
+                future.result(timeout=900)
+            except Exception as e:
+                logger.error(f"LOF {stock_code} 更新失败: {e}")
     logger.info("🏁 获取股票LOF回测基本行情日频率数据程序执行完毕")
 
 def _update_single_fund_lof_hist_em_df(stock_code, start_date, end_date, period, adjust):
@@ -277,7 +289,11 @@ def update_stock_cyq_em_df():
         futures = {executor.submit(_update_single_stock_cyq_em_df, stock_code):
                        stock_code for stock_code in stock_code_list}
         for future in tqdm(as_completed(futures), total=len(stock_code_list), desc="获取筹码分布数据进度"):
-            pass
+            stock_code = futures[future]
+            try:
+                future.result(timeout=900)
+            except Exception as e:
+                logger.error(f"股票 {stock_code} 筹码分布更新失败: {e}")
     logger.info("🏁 获取股票回测筹码分布数据程序执行完毕")
 
 def _update_single_stock_cyq_em_df(stock_code):
