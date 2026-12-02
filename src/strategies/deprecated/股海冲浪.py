@@ -65,8 +65,8 @@ class GuHaiChongLangStrategy(BaseStrategy):
             return True, "股海冲浪: 尾盘买入(OBV>MAOBV)"
         return False, ""
 
-    def should_sell(self, ind, i, holding, current_time):
-        ok, price, reason = self.sell_signal(ind, i, holding)
+    def should_sell(self, ind, i, position, current_time):
+        ok, price, reason = self.sell_signal(ind, i, position)
         if ok:
             return {'sell_price': price, 'reason': reason}
         return None

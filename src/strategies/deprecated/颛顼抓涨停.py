@@ -45,10 +45,10 @@ class ZhuanXuZhuaZhangTingStrategy(BaseStrategy):
     def sell_signal(self, ind, i, current_trade):
         buy_price = current_trade.get('buy_price', 0)
         buy_index = current_trade.get('buy_index', 0)
-        holding_days = i - buy_index
+        position_days = i - buy_index
         if ind.close_price[i] > (buy_price * 1.10):
             return True, ind.close_price[i], '累计涨幅大于10%卖出'
-        if holding_days >= 1:
+        if position_days >= 1:
             return True, ind.close_price[i], '持股1天，快收盘前卖出'
         return False, None, None
 
@@ -67,12 +67,12 @@ class ZhuanXuZhuaZhangTingStrategy(BaseStrategy):
             return False, ""
         return True, "颛顼抓涨停：尾盘买入，P买<=Pn-1收"
 
-    def should_sell(self, ind, i, holding, current_time):
-        buy_price = holding.get('buy_price', 0)
-        holding_days = holding.get('holding_days', 0)
+    def should_sell(self, ind, i, position, current_time):
+        buy_price = position.get('buy_price', 0)
+        position_days = position.get('position_days', 0)
         if ind.close_price[i] > (buy_price * 1.10):
             return {'sell_price': ind.close_price[i], 'reason': '累计涨幅大于10%卖出'}
-        if holding_days >= 1:
+        if position_days >= 1:
             hour, minute = current_time.hour, current_time.minute
             if (hour == 14 and minute >= 50) or hour > 14:
                 return {'sell_price': ind.close_price[i], 'reason': '持股1天，快收盘前卖出'}

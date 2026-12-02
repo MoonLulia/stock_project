@@ -14,7 +14,7 @@ class BaseStrategy(ABC):
     子类必须显式实现:
       - detect_signal(ind, i) ← 实盘选股检测
       - should_buy(ind, i, signal, current_time) ← 实盘买入判定
-      - should_sell(ind, i, holding, current_time) ← 实盘卖出判定
+      - should_sell(ind, i, position, current_time) ← 实盘卖出判定
       - buy_signal(ind, i)   ← 回测买入信号
       - sell_signal(ind, i, current_trade) ← 回测卖出信号
 
@@ -41,7 +41,7 @@ class BaseStrategy(ABC):
         """选股检测：返回 dict 或 None。dict 里只放 should_buy 真正需要的字段（通常只有 buy_price）。
 
         ⚠️ 不要放 reason（pool.py 会丢弃整个 dict，reason 没人读）。
-        ⚠️ 不要放买入日指标（should_sell 从 ind 反推，holding 里没有）。
+        ⚠️ 不要放买入日指标（should_sell 从 ind 反推，position 里没有）。
         """
         pass
 
@@ -51,7 +51,7 @@ class BaseStrategy(ABC):
         pass
 
     @abstractmethod
-    def should_sell(self, ind, i: int, holding: dict, current_time) -> Optional[Dict[str, Any]]:
+    def should_sell(self, ind, i: int, position: dict, current_time) -> Optional[Dict[str, Any]]:
         """卖出判定：返回 {'sell_price': float, 'reason': str} 或 None"""
         pass
 

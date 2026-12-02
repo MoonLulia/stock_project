@@ -230,7 +230,7 @@ def create_trade_details(trades):
             html.Td(f"{trade['sell_price']:.2f}", className="text-center", style={'backgroundColor': bg_color}),
             html.Td(f"{pc:.2f}%", style={'color': profit_color, 'fontWeight': 'bold',
                                                             'backgroundColor': bg_color}, className="text-center"),
-            html.Td(f"{trade['holding_days']}", className="text-center", style={'backgroundColor': bg_color}),
+            html.Td(f"{trade['position_days']}", className="text-center", style={'backgroundColor': bg_color}),
             html.Td(trade['sell_reason'], className="text-left", style={'backgroundColor': bg_color,
                                                                         'whiteSpace': 'normal', 'wordWrap': 'break-word'})
         ]))

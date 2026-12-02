@@ -19,7 +19,7 @@ from src.data import (
     fetch_realtime_spot,
 )
 from src.data.akshare_contracts import apply_contract, SPOT_COLUMN_MAP, FUND_FLOW_RANK_COLUMN_MAP
-from src.trading.executor import TradeAction, post_market_hold_position_data_update
+from src.trading.executor import TradeAction, post_market_position_update
 from src.trading.engine import choose_stock_action, buy_stock_action, sell_stock_action
 from src.trading.worker_pool import destroy_resident_pool
 from src.trading.config import TradingConfig
@@ -148,7 +148,7 @@ def run(config: TradingConfig = None,
             destroy_resident_pool(graceful=True)
 
             trade_action.send_stock_message_all()
-            post_market_hold_position_data_update()
+            post_market_position_update()
 
             # # 单次返回所有 沪深京 A 股上市公司的实时行情数据
             # spot_df = ak.stock_zh_a_spot_em()

@@ -245,7 +245,7 @@ class StockBacktestWorker:
                 'stock_name': stock_name,
                 'sell_index': i,
                 'sell_date': ind.date[i],
-                'holding_days': i - trade_record.get('buy_index', 0),
+                'position_days': i - trade_record.get('buy_index', 0),
                 'stock_value': stock_value,
                 'stock_data': stock_data,
             })
@@ -344,7 +344,7 @@ class StockBacktestWorker:
                     'stock_name': stock_name,
                     'sell_index': end_index,
                     'sell_date': ind.date[end_index],
-                    'holding_days': end_index - trade_record.get('buy_index', 0),
+                    'position_days': end_index - trade_record.get('buy_index', 0),
                     'stock_value': stock_value,
                     'stock_data': stock_data,
                 })

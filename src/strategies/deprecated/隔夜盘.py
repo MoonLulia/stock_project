@@ -187,7 +187,7 @@ class GeYePanStrategy(BaseStrategy):
             return False, f"分钟行情: 异常{type(e).__name__}"
         return False, "实时验证: 10:00后价格未始终高于均价线"
 
-    def should_sell(self, ind, i, holding, current_time):
+    def should_sell(self, ind, i, position, current_time):
         return None
 
     # ==================== 回测接口 ====================

@@ -29,14 +29,14 @@ SUMMARY_META: List[Tuple[str, str, str]] = [
     ('胜率', 'win_rate', '0.00%'),
     ('平均交易收益率', 'avg_return', '0.00%'),
     ('总交易次数', 'total_trades', '0'),
-    ('平均持仓天数', 'avg_holding_days', '0.0'),
+    ('平均持仓天数', 'avg_position_days', '0.0'),
     ('平均盈利', 'avg_profit', '0.00%'),
     ('平均亏损', 'avg_loss', '0.00%'),
     ('最大单笔盈利', 'max_profit', '0.00%'),
     ('最大单笔亏损', 'max_loss', '0.00%'),
     ('回测初始资金(元)', 'original_result', '#,##0.00'),
     ('回测最终资金(元)', 'final_result', '#,##0.00'),
-    ('汇总持仓天数(天)', 'sum_holding_day', '0'),
+    ('汇总持仓天数(天)', 'sum_position_day', '0'),
     ('汇总价格变化', 'sum_price_change', '0.00%'),
     ('复利回报率', 'compound_interest', 'General'),
 ]
@@ -60,7 +60,7 @@ BASE_FIELDS: List[FieldDef] = [
     FieldDef('sell_reason', '卖出理由', 55, None, 'left'),
 
     # 4. 绩效指标
-    FieldDef('holding_days', '持仓天数', 7, '0', 'center'),
+    FieldDef('position_days', '持仓天数', 7, '0', 'center'),
     FieldDef('price_change', '盈亏比例', 10, '0.00%', 'center'),
 
     # 5. 策略归属（放在最后）

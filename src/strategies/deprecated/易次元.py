@@ -21,7 +21,7 @@ STRATEGY_NAME = "易次元"
 class YiCiYuanStrategy(BaseStrategy):
     excel_fields = [
         FieldDef('buy_index', '买入日索引', 10, '#,##0', 'center'),
-        FieldDef('holding_days', '持股天数', 10, '#,##0', 'center'),
+        FieldDef('position_days', '持股天数', 10, '#,##0', 'center'),
         FieldDef('high_since_buy', '买入后最高价', 14, '#,##0.00', 'center'),
         FieldDef('low_since_buy', '买入后最低价', 14, '#,##0.00', 'center'),
         FieldDef('high_amplitude', '买入后最大振幅', 14, '0.00%', 'center'),
@@ -59,7 +59,7 @@ class YiCiYuanStrategy(BaseStrategy):
 
     def sell_signal(self, ind, i, current_trade):
         buy_index = current_trade.get('buy_index', i)
-        holding_days = i - buy_index
+        position_days = i - buy_index
 
         high_since_buy = current_trade.get('high_since_buy')
         low_since_buy = current_trade.get('low_since_buy')
@@ -92,10 +92,10 @@ class YiCiYuanStrategy(BaseStrategy):
             return False, ""
         return True, signal.get('reason', '')
 
-    def should_sell(self, ind, i, holding, current_time):
-        buy_price = holding.get('buy_price', 0)
-        high_since_buy = holding.get('high_since_buy', buy_price)
-        low_since_buy = holding.get('low_since_buy', buy_price)
+    def should_sell(self, ind, i, position, current_time):
+        buy_price = position.get('buy_price', 0)
+        high_since_buy = position.get('high_since_buy', buy_price)
+        low_since_buy = position.get('low_since_buy', buy_price)
         high_since_buy = max(high_since_buy, ind.high_price[i])
         low_since_buy = min(low_since_buy, ind.low_price[i])
 

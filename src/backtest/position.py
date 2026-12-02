@@ -143,7 +143,7 @@ class PositionManager:
             'sell_date': None,  # 由引擎填充
             'sell_price': price,
             'sell_reason': reason,
-            'holding_days': None,  # 由引擎填充
+            'position_days': None,  # 由引擎填充
             'price_change': profit_ratio_decimal,  # ★ 小数形式 0~1，如 0.012 = +1.2%
             **{k: v for k, v in self.current_trade.items()
                if k not in ['buy_index', 'buy_date', 'buy_price', 'buy_reason', 'buy_cost']}

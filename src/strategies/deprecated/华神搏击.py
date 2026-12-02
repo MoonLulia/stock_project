@@ -250,13 +250,13 @@ class HuaShenBoJiStrategy(BaseStrategy):
 
         return True, "；".join(reason_parts)
 
-    def should_sell(self, ind, i, holding, current_time):
+    def should_sell(self, ind, i, position, current_time):
         if i < 1:
             return None
 
-        real_buy_price = holding.get('buy_price', 0)
-        holding_days = holding.get('holding_days', 0)
-        buy_index = i - holding_days
+        real_buy_price = position.get('buy_price', 0)
+        position_days = position.get('position_days', 0)
+        buy_index = i - position_days
 
         buy_date_str = ''
         try:
@@ -271,9 +271,9 @@ class HuaShenBoJiStrategy(BaseStrategy):
         header = f"【华神搏击卖出】买入日{buy_date_str}" if buy_date_str else "【华神搏击卖出】"
         if real_buy_price > 0:
             header += f"(P买={real_buy_price:.2f})"
-        header += f"，持有{holding_days}天"
+        header += f"，持有{position_days}天"
 
-        if holding_days == 1 and real_buy_price > 0:
+        if position_days == 1 and real_buy_price > 0:
             try:
                 day_high = ind.high_price[i]
                 day_close = ind.close_price[i]
@@ -321,11 +321,11 @@ class HuaShenBoJiStrategy(BaseStrategy):
                 'reason': f"{header}；最高价={high_price:.2f}≥{trigger_label}={trigger_price:.2f}，卖价={trigger_label}={trigger_price:.2f}"
             }
 
-        if holding_days >= 21:
+        if position_days >= 21:
             cur_price = ind.close_price[i]
             return {
                 'sell_price': cur_price,
-                'reason': f"{header}；持股满{holding_days}天≥21天强制平仓"
+                'reason': f"{header}；持股满{position_days}天≥21天强制平仓"
             }
 
         return None

@@ -256,7 +256,7 @@ class HuanDouYiXingHuaJinBanStrategy(BaseStrategy):
         except Exception:
             return False, "买入验证: 异常"
 
-    def should_sell(self, ind, i, holding, current_time):
+    def should_sell(self, ind, i, position, current_time):
         return None
 
     # ==================== 回测接口（独立实现，不与实盘混用） ====================

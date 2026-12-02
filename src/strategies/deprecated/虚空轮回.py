@@ -68,7 +68,7 @@ class XuKongLunHuiStrategy(BaseStrategy):
     TAKE_PROFIT_RATIO = 0.08
     MIN_PROFIT_RATIO = 0.01
     VOL_SURGE_MULTIPLIER = 2.0
-    MAX_HOLD_DAYS = 15
+    MAX_POSITION_DAYS = 15
     DAILY_DIF_IX_THRESHOLD = 0.03
 
     def __init__(self, **params):
@@ -249,9 +249,9 @@ class XuKongLunHuiStrategy(BaseStrategy):
                     return True, ind.close_price[i], f"成交量{cur_vol:.0f}≥买入日量{buy_vol:.0f}×{self.VOL_SURGE_MULTIPLIER:.0f}，盈利{profit_ratio*100:.2f}%≥1%，P卖=P收"
 
         if buy_index >= 0:
-            hold_days = i - buy_index
-            if hold_days >= self.MAX_HOLD_DAYS:
-                return True, ind.close_price[i], f"持股{hold_days}天清仓，P卖=P收"
+            position_days = i - buy_index
+            if position_days >= self.MAX_POSITION_DAYS:
+                return True, ind.close_price[i], f"持股{position_days}天清仓，P卖=P收"
 
         try:
             obv_cur = ind.obv[i]
@@ -287,8 +287,8 @@ class XuKongLunHuiStrategy(BaseStrategy):
             return False, ""
         return True, signal.get('reason', '')
 
-    def should_sell(self, ind, i, holding, current_time):
-        ok, price, reason = self.sell_signal(ind, i, holding)
+    def should_sell(self, ind, i, position, current_time):
+        ok, price, reason = self.sell_signal(ind, i, position)
         if ok:
             return {'sell_price': price, 'reason': reason}
         return None

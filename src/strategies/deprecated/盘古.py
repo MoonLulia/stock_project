@@ -95,8 +95,8 @@ class PanGuStrategy(BaseStrategy):
             return True, "盘古：n日 P买>=Pn-2收"
         return False, ""
 
-    def should_sell(self, ind, i, holding, current_time):
-        ok, price, reason = self.sell_signal(ind, i, holding)
+    def should_sell(self, ind, i, position, current_time):
+        ok, price, reason = self.sell_signal(ind, i, position)
         if ok:
             return {'sell_price': price, 'reason': reason}
         return None
