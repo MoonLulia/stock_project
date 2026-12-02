@@ -306,7 +306,7 @@ def _update_single_stock_cyq(stock_code):
             pass
     adjust = 'qfq'
     new_df = fetch_stock_cyq(stock_code, adjust)
-    if new_df is None or new_df.empty:
+    if new_df.empty:
         return
     combined_df = pd.concat([existing_df, new_df], ignore_index=True) if existing_df is not None else new_df
     combined_df['日期'] = pd.to_datetime(combined_df['日期'])
