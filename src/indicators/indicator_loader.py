@@ -34,8 +34,8 @@ def load_and_compute_indicators_backtest(
             if not df.empty:
                 if spot_df is not None and stock_code in spot_df.index:
                     spot = spot_df.loc[stock_code]
-                    df['stock_name'] = spot.get('名称', stock_code)
-                    df['stock_value'] = float(spot.get('流通市值', 0.0))
+                    df['stock_name'] = spot.get('stock_name', stock_code)
+                    df['stock_value'] = float(spot.get('circulating_market_cap', 0.0))
                 else:
                     df['stock_name'] = stock_code
                     df['stock_value'] = 0.0

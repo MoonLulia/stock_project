@@ -32,6 +32,7 @@ from src.rules.fees import (
 from src.utils.storage import atomic_write_csv, read_parquet_safe, read_csv_safe
 from src.indicators.indicator_loader import load_and_compute_indicators_realtime
 from src.core import get_trading_strategy_class
+from src.data.akshare_contracts import apply_contract, SPOT_COLUMN_MAP
 
 logger = logging.getLogger(__name__)
 
@@ -560,8 +561,7 @@ class TradeAction:
     def send_trade_log(self):
         # 执行股票实时行情数据获取操作（本地读取）
         spot_df = read_parquet_safe(STOCK_SPOT_PARQUET)
-        # 数据清洗与处理
-        spot_df = spot_df.set_index('代码', drop=False)
+        spot_df = apply_contract(spot_df, SPOT_COLUMN_MAP).set_index('stock_code', drop=False)
 
         # 资金流数据不获取
         flow_rank_df = None

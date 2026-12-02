@@ -14,12 +14,12 @@ import pandas as pd
 MAINBOARD_EXCLUDE_PREFIXES = tuple(['1', '3', '4', '688', '8', '9'])
 
 
-def filter_st_stocks(df: pd.DataFrame, name_col: str = '名称') -> pd.DataFrame:
+def filter_st_stocks(df: pd.DataFrame, name_col: str = 'stock_name') -> pd.DataFrame:
     """过滤 ST/PT/退市股票（名称列包含 ST/PT/退 的记录）。
 
     参数:
         df: 含名称列的 DataFrame
-        name_col: 名称列名，默认 '名称'
+        name_col: 名称列名，默认 'stock_name'
 
     返回:
         过滤后的 DataFrame（原 df 的子集）
@@ -35,12 +35,12 @@ def filter_st_stocks(df: pd.DataFrame, name_col: str = '名称') -> pd.DataFrame
     return df.loc[not_risk]
 
 
-def filter_mainboard_only(df: pd.DataFrame, code_col: str = '代码') -> pd.DataFrame:
+def filter_mainboard_only(df: pd.DataFrame, code_col: str = 'stock_code') -> pd.DataFrame:
     """仅保留主板股票（排除 1/3/4/688/8/9 开头的代码）。
 
     参数:
         df: 含代码列的 DataFrame
-        code_col: 代码列名，默认 '代码'
+        code_col: 代码列名，默认 'stock_code'
 
     返回:
         过滤后的 DataFrame
@@ -53,8 +53,8 @@ def filter_mainboard_only(df: pd.DataFrame, code_col: str = '代码') -> pd.Data
 
 
 def apply_standard_filters(df: pd.DataFrame,
-                          name_col: str = '名称',
-                          code_col: str = '代码') -> pd.DataFrame:
+                          name_col: str = 'stock_name',
+                          code_col: str = 'stock_code') -> pd.DataFrame:
     """一次性应用 ST 过滤 + 主板过滤（回测引擎使用）。
 
     参数:

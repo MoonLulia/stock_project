@@ -96,13 +96,13 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
     cur_count = before_count
 
     # 列缺失保护：任何一步列不存在就跳过该项过滤（绝不崩溃）
-    has_pct = '涨跌幅' in spot.columns
-    has_name = '名称' in spot.columns
-    has_amount = '成交额' in spot.columns
-    has_price = '最新价' in spot.columns
-    has_turnover = '换手率' in spot.columns
-    has_mv = '流通市值' in spot.columns
-    has_code = '代码' in spot.columns
+    has_pct = 'price_change_pct' in spot.columns
+    has_name = 'stock_name' in spot.columns
+    has_amount = 'trade_amount' in spot.columns
+    has_price = 'last_price' in spot.columns
+    has_turnover = 'turnover_rate' in spot.columns
+    has_mv = 'circulating_market_cap' in spot.columns
+    has_code = 'stock_code' in spot.columns
 
     def _step(step_no: int, label: str, removed: int, new_total: int, skip_reason: str = None):
         """统一追加日志行，格式："  [N] 标签名：A → B（剔除 X 只）" 或 "  [N] 标签名：已跳过（原因）" """
@@ -117,7 +117,7 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
         whitelist = resolve_stock_pool(stock_pool_config, spot_df)
         if whitelist:
             before_s1 = len(spot)
-            spot = spot[spot['代码'].apply(coerce_code).isin(set(whitelist))].copy()
+            spot = spot[spot['stock_code'].apply(coerce_code).isin(set(whitelist))].copy()
             removed_s1 = before_s1 - len(spot)
             funnel_lines.append(f"  [1] 股票池白名单({stock_pool_config})：{before_s1} → {len(spot)}（剔除 {removed_s1} 只）")
             cur_count = len(spot)
@@ -128,7 +128,7 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
             spot = spot.iloc[0:0].copy()
             cur_count = 0
     elif stock_pool_config != 'all' and not has_code:
-        funnel_lines.append(f"  [1] 股票池白名单({stock_pool_config})：已跳过（列「代码」缺失）")
+        funnel_lines.append(f"  [1] 股票池白名单({stock_pool_config})：已跳过（列「stock_code」缺失）")
     else:
         pass
 
@@ -141,7 +141,7 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
         _step(2, "名称(ST/PT/退)", removed, new_count)
         cur_count = new_count
     else:
-        _step(2, "名称(ST/PT/退)", -1, -1, "列「名称」缺失")
+        _step(2, "名称(ST/PT/退)", -1, -1, "列「stock_name」缺失")
 
     # ===== Step 3：代码前缀（仅保留主板，排除 1/3/4/688/8/9 开头）=====
     if FILTER_CODE_PREFIX_MAINBOARD and has_code:
@@ -152,14 +152,14 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
         _step(3, "代码前缀(仅主板)", removed, new_count)
         cur_count = new_count
     else:
-        status = "规则禁用" if not FILTER_CODE_PREFIX_MAINBOARD else "列「代码」缺失"
+        status = "规则禁用" if not FILTER_CODE_PREFIX_MAINBOARD else "列「stock_code」缺失"
         _step(3, "代码前缀(仅主板)", -1, -1, status)
 
     # ===== Step 4：接近涨跌停（0.5% 容差，与 is_at_limit_up/down 规则一致）=====
     if has_pct and has_code:
-        codes = spot['代码'].astype(str)
+        codes = spot['stock_code'].astype(str)
         limit_pct = pd.to_numeric(codes.map(get_limit_pct_by_code), errors='coerce')
-        pct = pd.to_numeric(spot['涨跌幅'], errors='coerce').fillna(0.0) / 100.0
+        pct = pd.to_numeric(spot['price_change_pct'], errors='coerce').fillna(0.0) / 100.0
         up_thresh = (limit_pct - 0.005) * 100   # 转回和 spot 一致的「百分点」单位
         down_thresh = (-limit_pct + 0.005) * 100
         mask_not_limit = (pct * 100 < up_thresh) & (pct * 100 > down_thresh)
@@ -173,7 +173,7 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
 
     # ===== Step 5：价格区间（5~100 元，去仙股/超高价）=====
     if FILTER_PRICE_ENABLED and has_price:
-        price = pd.to_numeric(spot['最新价'], errors='coerce')
+        price = pd.to_numeric(spot['last_price'], errors='coerce')
         mask_price = (price >= 5) & (price <= 100)
         removed = int((~mask_price).sum())
         spot = spot.loc[mask_price]
@@ -181,12 +181,12 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
         _step(5, "价格区间 5~100", removed, new_count)
         cur_count = new_count
     else:
-        status = "规则禁用" if not FILTER_PRICE_ENABLED else "列「最新价」缺失"
+        status = "规则禁用" if not FILTER_PRICE_ENABLED else "列「last_price」缺失"
         _step(5, "价格区间 5~100", -1, -1, status)
 
     # ===== Step 6：成交额（≥3000万，流动性枯竭根本买不到）=====
     if FILTER_AMOUNT_ENABLED and has_amount:
-        amount = pd.to_numeric(spot['成交额'], errors='coerce').fillna(0.0)
+        amount = pd.to_numeric(spot['trade_amount'], errors='coerce').fillna(0.0)
         mask_amount = amount >= 3e7
         removed = int((~mask_amount).sum())
         spot = spot.loc[mask_amount]
@@ -194,12 +194,12 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
         _step(6, "成交额≥3000万", removed, new_count)
         cur_count = new_count
     else:
-        status = "规则禁用" if not FILTER_AMOUNT_ENABLED else "列「成交额」缺失"
+        status = "规则禁用" if not FILTER_AMOUNT_ENABLED else "列「trade_amount」缺失"
         _step(6, "成交额≥3000万", -1, -1, status)
 
     # ===== Step 7：换手率（0.5%~40%，去僵尸股/次新狂妖）=====
     if FILTER_TURNOVER_ENABLED and has_turnover:
-        turnover = pd.to_numeric(spot['换手率'], errors='coerce').fillna(0.0)
+        turnover = pd.to_numeric(spot['turnover_rate'], errors='coerce').fillna(0.0)
         mask_turnover = (turnover >= 0.5) & (turnover <= 40.0)
         removed = int((~mask_turnover).sum())
         spot = spot.loc[mask_turnover]
@@ -207,12 +207,12 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
         _step(7, "换手率 0.5~40%", removed, new_count)
         cur_count = new_count
     else:
-        status = "规则禁用" if not FILTER_TURNOVER_ENABLED else "列「换手率」缺失"
+        status = "规则禁用" if not FILTER_TURNOVER_ENABLED else "列「turnover_rate」缺失"
         _step(7, "换手率 0.5~40%", -1, -1, status)
 
     # ===== Step 8：流通市值（50亿~1000亿，去退市风险/庄股/超大盘僵）=====
     if FILTER_MV_ENABLED and has_mv:
-        mv = pd.to_numeric(spot['流通市值'], errors='coerce').fillna(0.0)
+        mv = pd.to_numeric(spot['circulating_market_cap'], errors='coerce').fillna(0.0)
         mask_mv = (mv >= 5e9) & (mv <= 1e12)
         removed = int((~mask_mv).sum())
         spot = spot.loc[mask_mv]
@@ -220,12 +220,12 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
         _step(8, "流通市值 50亿~1000亿", removed, new_count)
         cur_count = new_count
     else:
-        status = "规则禁用" if not FILTER_MV_ENABLED else "列「流通市值」缺失"
+        status = "规则禁用" if not FILTER_MV_ENABLED else "列「circulating_market_cap」缺失"
         _step(8, "流通市值 50亿~1000亿", -1, -1, status)
 
     # ===== Step 9：代码去重（保留原顺序）=====
     if has_code:
-        raw_list = spot['代码'].tolist()
+        raw_list = spot['stock_code'].tolist()
         # 有序去重：dict.fromkeys（3.7+ 保留插入顺序）
         deduplicated = list(dict.fromkeys(raw_list))
         dup_removed = len(raw_list) - len(deduplicated)
@@ -235,7 +235,7 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
         else:
             funnel_lines.append(f"  [9] 代码去重：{cur_count}（无重复）")
     else:
-        funnel_lines.append(f"  [9] 代码去重：已跳过（列「代码」缺失）")
+        funnel_lines.append(f"  [9] 代码去重：已跳过（列「stock_code」缺失）")
         deduplicated = []
 
     return deduplicated, funnel_lines

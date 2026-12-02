@@ -17,6 +17,8 @@ from src.data.akshare_contracts import (
     apply_contract,
     STOCK_MERGED_EN_COLS, DAILY_STOCK_EN_COLS, ETF_HIST_EN_COLS, LOF_HIST_EN_COLS,
     STOCK_COLUMN_MAP, ETF_COLUMN_MAP, LOF_COLUMN_MAP,
+    SPOT_COLUMN_MAP, FUND_FLOW_RANK_COLUMN_MAP,
+    ETF_SPOT_COLUMN_MAP, LOF_SPOT_COLUMN_MAP,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,8 +59,8 @@ def load_stock_data(stock_code, update_with_today_data=False,
 
     if spot_df is not None and stock_code in spot_df.index:
         spot = spot_df.loc[stock_code]
-        df['stock_name'] = spot.get('名称', stock_code)
-        df['stock_value'] = float(spot.get('流通市值', 0.0))
+        df['stock_name'] = spot.get('stock_name', stock_code)
+        df['stock_value'] = float(spot.get('circulating_market_cap', 0.0))
     else:
         df['stock_name'] = stock_code
         df['stock_value'] = 0.0
@@ -81,31 +83,31 @@ def _append_today_data(df: pd.DataFrame, stock_code: str,
 
     spot = spot_df.loc[stock_code]
     new_row.update({
-        'open_price': float(spot.get('今开', 0.0)),
-        'close_price': float(spot.get('最新价', 0.0)),
-        'high_price': float(spot.get('最高', 0.0)),
-        'low_price': float(spot.get('最低', 0.0)),
-        'trade_volume': float(spot.get('成交量', 0.0)),
-        'trade_amount': float(spot.get('成交额', 0.0)),
-        'amplitude': float(spot.get('振幅', 0.0)),
-        'price_change_pct': float(spot.get('涨跌幅', 0.0)),
-        'price_change_amount': float(spot.get('涨跌额', 0.0)),
-        'turnover_rate': float(spot.get('换手率', 0.0)),
+        'open_price': float(spot.get('open_price', 0.0)),
+        'close_price': float(spot.get('last_price', 0.0)),
+        'high_price': float(spot.get('high_price', 0.0)),
+        'low_price': float(spot.get('low_price', 0.0)),
+        'trade_volume': float(spot.get('trade_volume', 0.0)),
+        'trade_amount': float(spot.get('trade_amount', 0.0)),
+        'amplitude': float(spot.get('amplitude', 0.0)),
+        'price_change_pct': float(spot.get('price_change_pct', 0.0)),
+        'price_change_amount': float(spot.get('price_change_amount', 0.0)),
+        'turnover_rate': float(spot.get('turnover_rate', 0.0)),
     })
 
     if flow_rank_df is not None and stock_code in flow_rank_df.index:
         flow = flow_rank_df.loc[stock_code]
         new_row.update({
-            'main_net_inflow_amount': float(flow.get('今日主力净流入-净额', 0.0)),
-            'main_net_inflow_pct': float(flow.get('今日主力净流入-净占比', 0.0)),
-            'huge_net_inflow_amount': float(flow.get('今日超大单净流入-净额', 0.0)),
-            'huge_net_inflow_pct': float(flow.get('今日超大单净流入-净占比', 0.0)),
-            'large_net_inflow_amount': float(flow.get('今日大单净流入-净额', 0.0)),
-            'large_net_inflow_pct': float(flow.get('今日大单净流入-净占比', 0.0)),
-            'medium_net_inflow_amount': float(flow.get('今日中单净流入-净额', 0.0)),
-            'medium_net_inflow_pct': float(flow.get('今日中单净流入-净占比', 0.0)),
-            'small_net_inflow_amount': float(flow.get('今日小单净流入-净额', 0.0)),
-            'small_net_inflow_pct': float(flow.get('今日小单净流入-净占比', 0.0)),
+            'main_net_inflow_amount': float(flow.get('main_net_inflow_amount', 0.0)),
+            'main_net_inflow_pct': float(flow.get('main_net_inflow_pct', 0.0)),
+            'huge_net_inflow_amount': float(flow.get('huge_net_inflow_amount', 0.0)),
+            'huge_net_inflow_pct': float(flow.get('huge_net_inflow_pct', 0.0)),
+            'large_net_inflow_amount': float(flow.get('large_net_inflow_amount', 0.0)),
+            'large_net_inflow_pct': float(flow.get('large_net_inflow_pct', 0.0)),
+            'medium_net_inflow_amount': float(flow.get('medium_net_inflow_amount', 0.0)),
+            'medium_net_inflow_pct': float(flow.get('medium_net_inflow_pct', 0.0)),
+            'small_net_inflow_amount': float(flow.get('small_net_inflow_amount', 0.0)),
+            'small_net_inflow_pct': float(flow.get('small_net_inflow_pct', 0.0)),
         })
 
     today_df = pd.DataFrame([new_row])
@@ -132,16 +134,16 @@ def load_etf_data(stock_code, update_with_today_data=False, etf_spot_df=None):
                 if etf_spot_df is not None and stock_code in etf_spot_df.index:
                     spot = etf_spot_df.loc[stock_code]
                     today_row.update({
-                        'open_price': float(spot.get('今开', 0.0)),
-                        'close_price': float(spot.get('最新价', 0.0)),
-                        'high_price': float(spot.get('最高', 0.0)),
-                        'low_price': float(spot.get('最低', 0.0)),
-                        'trade_volume': float(spot.get('成交量', 0.0)),
-                        'trade_amount': float(spot.get('成交额', 0.0)),
-                        'amplitude': float(spot.get('振幅', 0.0)),
-                        'price_change_pct': float(spot.get('涨跌幅', 0.0)),
-                        'price_change_amount': float(spot.get('涨跌额', 0.0)),
-                        'turnover_rate': float(spot.get('换手率', 0.0)),
+                        'open_price': float(spot.get('open_price', 0.0)),
+                        'close_price': float(spot.get('last_price', 0.0)),
+                        'high_price': float(spot.get('high_price', 0.0)),
+                        'low_price': float(spot.get('low_price', 0.0)),
+                        'trade_volume': float(spot.get('trade_volume', 0.0)),
+                        'trade_amount': float(spot.get('trade_amount', 0.0)),
+                        'amplitude': float(spot.get('amplitude', 0.0)),
+                        'price_change_pct': float(spot.get('price_change_pct', 0.0)),
+                        'price_change_amount': float(spot.get('price_change_amount', 0.0)),
+                        'turnover_rate': float(spot.get('turnover_rate', 0.0)),
                     })
                 today_df = pd.DataFrame([today_row])
                 df = pd.concat([df, today_df], ignore_index=True)
@@ -150,8 +152,8 @@ def load_etf_data(stock_code, update_with_today_data=False, etf_spot_df=None):
 
         if etf_spot_df is not None and stock_code in etf_spot_df.index:
             spot = etf_spot_df.loc[stock_code]
-            df['stock_value'] = float(spot.get('流通市值', 0.0))
-            df['stock_name'] = spot.get('名称', stock_code)
+            df['stock_value'] = float(spot.get('circulating_market_cap', 0.0))
+            df['stock_name'] = spot.get('etf_name', stock_code)
         else:
             df['stock_value'] = 0.0
             df['stock_name'] = '无对应名称'
@@ -178,16 +180,16 @@ def load_lof_data(stock_code, update_with_today_data=False, lof_spot_df=None):
                 if lof_spot_df is not None and stock_code in lof_spot_df.index:
                     spot = lof_spot_df.loc[stock_code]
                     today_row.update({
-                        'open_price': float(spot.get('开盘价', 0.0)),
-                        'close_price': float(spot.get('最新价', 0.0)),
-                        'high_price': float(spot.get('最高价', 0.0)),
-                        'low_price': float(spot.get('最低价', 0.0)),
-                        'trade_volume': float(spot.get('成交量', 0.0)),
-                        'trade_amount': float(spot.get('成交额', 0.0)),
-                        'amplitude': float(spot.get('振幅', 0.0)),
-                        'price_change_pct': float(spot.get('涨跌幅', 0.0)),
-                        'price_change_amount': float(spot.get('涨跌额', 0.0)),
-                        'turnover_rate': float(spot.get('换手率', 0.0)),
+                        'open_price': float(spot.get('open_price', 0.0)),
+                        'close_price': float(spot.get('last_price', 0.0)),
+                        'high_price': float(spot.get('high_price', 0.0)),
+                        'low_price': float(spot.get('low_price', 0.0)),
+                        'trade_volume': float(spot.get('trade_volume', 0.0)),
+                        'trade_amount': float(spot.get('trade_amount', 0.0)),
+                        'amplitude': float(spot.get('amplitude', 0.0)),
+                        'price_change_pct': float(spot.get('price_change_pct', 0.0)),
+                        'price_change_amount': float(spot.get('price_change_amount', 0.0)),
+                        'turnover_rate': float(spot.get('turnover_rate', 0.0)),
                     })
                 today_df = pd.DataFrame([today_row])
                 df = pd.concat([df, today_df], ignore_index=True)
@@ -196,8 +198,8 @@ def load_lof_data(stock_code, update_with_today_data=False, lof_spot_df=None):
 
         if lof_spot_df is not None and stock_code in lof_spot_df.index:
             spot = lof_spot_df.loc[stock_code]
-            df['stock_value'] = float(spot.get('流通市值', 0.0))
-            df['stock_name'] = spot.get('名称', stock_code)
+            df['stock_value'] = float(spot.get('circulating_market_cap', 0.0))
+            df['stock_name'] = spot.get('lof_name', stock_code)
         else:
             df['stock_value'] = 0.0
             df['stock_name'] = '无对应名称'

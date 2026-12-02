@@ -374,8 +374,8 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
         if spot_df is not None and code in spot_df.index:
             spot = spot_df.loc[code]
             try:
-                if '名称' in spot.index:
-                    nm = spot['名称']
+                if 'stock_name' in spot.index:
+                    nm = spot['stock_name']
                     if pd.isna(nm) or str(nm).strip() == '':
                         nm = code
                 else:
@@ -383,8 +383,8 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
             except Exception:
                 nm = code
             try:
-                if '最新价' in spot.index:
-                    pr = spot['最新价']
+                if 'last_price' in spot.index:
+                    pr = spot['last_price']
                     pr = float(pr) if not pd.isna(pr) else 0.0
                 else:
                     pr = 0.0
