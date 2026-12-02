@@ -13,7 +13,7 @@ MARKET_DATA_RUNTIME_DIR = MARKET_DATA_DIR / "runtime"
 
 # -------- 原始行情数据（Parquet） --------
 STOCK_DAILY_DIR = MARKET_DATA_RAW_DIR / "stock_daily_hist"
-STOCK_FUND_FLOW_DIR = MARKET_DATA_RAW_DIR / "individual_fund_flow"
+STOCK_FUND_FLOW_DIR = MARKET_DATA_RAW_DIR / "stock_fund_flow"
 STOCK_CYQ_DIR = MARKET_DATA_RAW_DIR / "stock_cyq"
 ETF_DAILY_DIR = MARKET_DATA_RAW_DIR / "etf_daily_hist"
 LOF_DAILY_DIR = MARKET_DATA_RAW_DIR / "lof_daily_hist"
@@ -31,7 +31,7 @@ BOARD_NAME_PARQUET = META_DIR / "board_industry_names.parquet"
 INDEX_STOCK_INFO_PARQUET = META_DIR / "index_stock_info.parquet"
 
 # -------- 指数成分股（Parquet） --------
-INDEX_CONS_DIR = MARKET_DATA_RAW_DIR / "index_stock_cons"
+INDEX_CONS_DIR = MARKET_DATA_RAW_DIR / "index_cons"
 
 HS300_PARQUET = INDEX_CONS_DIR / "hs300.parquet"
 ZZ500_PARQUET = INDEX_CONS_DIR / "zz500.parquet"
