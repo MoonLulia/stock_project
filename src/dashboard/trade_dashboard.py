@@ -182,7 +182,7 @@ def create_trade_app():
                                 dbc.CardHeader("📦 当前持仓明细", className="font-weight-bold"),
                                 dbc.CardBody(
                                     dash_table.DataTable(
-                                        id="holdings-table",
+                                        id="position-table",
                                         columns=[
                                             {"name": "股票代码", "id": "股票代码"},
                                             {"name": "股票名称", "id": "股票名称"},
@@ -277,7 +277,7 @@ def create_trade_app():
         return get_stock_table_data()
 
     @app.callback(
-        Output("holdings-table", "data"),
+        Output("position-table", "data"),
         [Input("interval-component", "n_intervals")]
     )
     def update_positions(n):
