@@ -21,8 +21,6 @@ logger = logging.getLogger(__name__)
 PRECOMPUTE_MAX_WORKERS_HARD_CAP = 28
 
 
-
-
 def _get_precompute_max_workers(cpu_cores: int) -> int:
     """【页面文件保护】多进程 worker 数推导。
 
