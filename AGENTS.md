@@ -390,6 +390,25 @@ install_patch(fast=True, retry=999999999)
 | `market_data/raw/lof_daily_hist/` | LOF 日线行情（390 文件） |
 | `market_data/raw/index_daily/` | 指数日线行情（2 文件） |
 
+#### 元数据快照（Parquet，每类一个文件，活跃使用）
+
+| 路径 | 文件 | 写入方 | 读取方 | 更新频率 | 内容 |
+|------|------|--------|--------|---------|------|
+| `market_data/raw/stock_meta/` | `stock_spot.parquet` | `src/trading/scheduler.py`（盘中每轮） | executor.py、updater.py（取股票列表）、engine.py | 盘中每轮 | 全市场 A 股实时行情快照（股票代码/名称/价格/涨跌幅等 ~16 列） |
+| ↑ | `fund_flow_rank.parquet` | `src/trading/scheduler.py`（盘中每轮） | executor.py、engine.py | 盘中每轮 | 个股资金流排名快照 |
+| ↑ | `board_industry_cons.parquet` | `src/data/updater.fetch_and_save_industry_board_mapping()` | pool_resolver.py、stock_pool_resolver.py（板块选股）、config.py | 手动触发（板块数据稳定） | 行业板块成分股（板块名→股票代码列表） |
+| ↑ | `board_industry_names.parquet` | ↑ | 同板块成分 | 同板块成分 | 行业板块名称列表 |
+| ↑ | `index_stock_info.parquet` | scheduler.py | scheduler.py | 盘后 | 指数成分股映射表（业务合成，非单一 API） |
+
+#### 指数成分股（Parquet，每指数一个文件，活跃使用）
+
+| 路径 | 文件 | 常量名 | 读取方 | 更新频率 | 内容 |
+|------|------|--------|--------|---------|------|
+| `market_data/raw/index_cons/` | `hs300.parquet` | `HS300_PARQUET` | scheduler.py（指数成分股选股） | 手动/盘后 | 沪深 300 成分股列表 |
+| ↑ | `zz500.parquet` | `ZZ500_PARQUET` | ↑ | ↑ | 中证 500 成分股列表 |
+| ↑ | `zz1000.parquet` | `ZZ1000_PARQUET` | ↑ | ↑ | 中证 1000 成分股列表 |
+| ↑ | `zz2000.parquet` | `ZZ2000_PARQUET` | ↑ | ↑ | 中证 2000 成分股列表 |
+
 #### 实盘运行时状态（CSV，进程间共享）
 
 | 路径 | 内容 | 写入方 | 读取方 | 刷新时机 |
