@@ -99,16 +99,13 @@ def fetch_minute_hist(symbol, period='30', days=31):
             period=period,
             adjust='qfq',
         )
+        if df.empty:
+            return None
+        check_akshare_cols(df, MINUTE_CN_COLS, f"stock_zh_a_hist_min_em ({symbol})")
+        return df
     except Exception as e:
         logger.warning(f"分钟K线拉取失败 [{symbol}]: {type(e).__name__}: {e}")
         return None
-
-    if df is None or df.empty:
-        return None
-
-    check_akshare_cols(df, MINUTE_CN_COLS, f"stock_zh_a_hist_min_em ({symbol})")
-
-    return df
 
 
 # ==================== 资金流 ====================
