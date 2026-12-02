@@ -18,6 +18,7 @@ from src.data import (
     fetch_and_save_industry_board_mapping,
     fetch_realtime_spot,
 )
+from src.data.akshare_contracts import apply_contract, SPOT_COLUMN_MAP, FUND_FLOW_RANK_COLUMN_MAP
 from src.trading.executor import TradeAction, post_market_hold_position_data_update
 from src.trading.engine import choose_stock_action, buy_stock_action, sell_stock_action
 from src.trading.worker_pool import destroy_resident_pool
@@ -102,7 +103,9 @@ def run(config: TradingConfig = None,
             spot_df = spot_df.copy()
             spot_df['代码'] = spot_df['代码'].astype(str).str.zfill(6)
             atomic_write_parquet(spot_df, STOCK_SPOT_PARQUET)
-            spot_df = spot_df.set_index('代码', drop=False)
+            spot_df = apply_contract(spot_df, SPOT_COLUMN_MAP).set_index('stock_code', drop=False)
+            if flow_rank_df is not None:
+                flow_rank_df = apply_contract(flow_rank_df, FUND_FLOW_RANK_COLUMN_MAP).set_index('stock_code', drop=False)
             fetch_sec = time.time() - t0
             logger.info(
                 f"📥 行情获取 & 落盘完毕：原始 {raw_count} 只，"

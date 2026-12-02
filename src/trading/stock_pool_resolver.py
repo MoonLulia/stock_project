@@ -12,6 +12,7 @@ from src.data.fetcher import fetch_hot_rank
 from src.utils.storage import read_parquet_safe
 from src.utils.paths import BOARD_INDUSTRY_PARQUET
 from src.utils.stock_code import coerce_code
+from src.data.akshare_contracts import apply_contract, BOARD_CONS_COLUMN_MAP, FUND_FLOW_RANK_COLUMN_MAP
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ def resolve_stock_pool(stock_pool_config: Any, spot_df: pd.DataFrame) -> List[st
             'hot_rank_top100' → 东方财富人气榜前 100（akshare 实时拉取，失败返回空列表）
             str (板块名)    → 从 BOARD_INDUSTRY_PARQUET 解析成分股（静态，找不到返回空列表）
             list[str]       → 自定义代码列表
-        spot_df: 实盘本轮行情快照 DataFrame（含 '代码' 列），仅 'all' 模式直接使用
+        spot_df: 实盘本轮行情快照 DataFrame（含 'stock_code' 列），仅 'all' 模式直接使用
 
     返回:
         list[str]: 6 位股票代码列表（字符串格式，含前导零，已去重）
@@ -38,7 +39,7 @@ def resolve_stock_pool(stock_pool_config: Any, spot_df: pd.DataFrame) -> List[st
     """
     if stock_pool_config == 'all':
         _log_info(f"股票池模式: 全市场（spot_df 全部 {len(spot_df)} 只）")
-        return _normalize_list(spot_df['代码'].tolist())
+        return _normalize_list(spot_df['stock_code'].tolist())
 
     if stock_pool_config == HOT_RANK_MODE:
         codes = _resolve_hot_rank()
@@ -67,7 +68,7 @@ def resolve_stock_pool(stock_pool_config: Any, spot_df: pd.DataFrame) -> List[st
     logger.warning(
         f"未知 stock_pool 类型: {type(stock_pool_config)}（值={stock_pool_config!r}），fallback 到全市场"
     )
-    return _normalize_list(spot_df['代码'].tolist())
+    return _normalize_list(spot_df['stock_code'].tolist())
 
 
 def _log_info(msg: str):
@@ -87,11 +88,16 @@ def _resolve_hot_rank() -> List[str]:
     except Exception as e:
         logger.error(f"人气榜拉取异常（{type(e).__name__}）: {e}")
         return []
-    if df is None or len(df) == 0 or '代码' not in df.columns:
+    if df is None or len(df) == 0:
         logger.error(f"人气榜返回异常: {type(df)}, columns={df.columns.tolist() if df is not None else 'None'}")
         return []
 
-    raw_codes = df['代码'].astype(str).tolist()
+    df = apply_contract(df, FUND_FLOW_RANK_COLUMN_MAP)
+    if 'stock_code' not in df.columns:
+        logger.error(f"人气榜翻译后缺 stock_code 列，实际列: {df.columns.tolist()}")
+        return []
+
+    raw_codes = df['stock_code'].astype(str).tolist()
     return _normalize_list(raw_codes)
 
 
@@ -99,20 +105,21 @@ def _resolve_board_stocks(board_name: str) -> List[str]:
     """从板块成分表 CSV 解析指定板块的成分股代码列表（静态，无需 akshare）。"""
     try:
         board_df = read_parquet_safe(BOARD_INDUSTRY_PARQUET)
-        if board_df.empty or '板块名称' not in board_df.columns or '股票代码' not in board_df.columns:
+        board_df = apply_contract(board_df, BOARD_CONS_COLUMN_MAP)
+        if board_df.empty or 'board_name' not in board_df.columns or 'stock_code' not in board_df.columns:
             logger.error(
-                f"板块成分表列缺失，期望 ['板块名称', '股票代码']，"
+                f"板块成分表列缺失，期望 ['board_name', 'stock_code']，"
                 f"实际: {board_df.columns.tolist() if not board_df.empty else 'EMPTY'}"
             )
             return []
-        sub = board_df[board_df['板块名称'] == board_name]
+        sub = board_df[board_df['board_name'] == board_name]
         if sub.empty:
-            all_boards = sorted(board_df['板块名称'].unique().tolist())
+            all_boards = sorted(board_df['board_name'].unique().tolist())
             logger.error(
                 f"板块「{board_name}」未找到！可用板块共 {len(all_boards)} 个"
             )
             return []
-        return _normalize_list(sub['股票代码'].tolist())
+        return _normalize_list(sub['stock_code'].tolist())
     except Exception as e:
         logger.error(f"解析板块「{board_name}」失败: {e}")
         return []

@@ -10,6 +10,7 @@ import pandas as pd
 # ---------- 本地模块 ----------
 from src.utils.storage import read_parquet_safe
 from src.utils.paths import BOARD_INDUSTRY_PARQUET
+from src.data.akshare_contracts import apply_contract, BOARD_CONS_COLUMN_MAP
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +32,7 @@ class StockPoolResolver:
         """解析股票池，返回 6 位字符串格式的股票代码列表（去重、保留原顺序）。
 
         参数:
-            spot_df: 已清洗（ST/前缀过滤）的行情快照 DataFrame，需含 '代码' 列
+            spot_df: 已清洗（ST/前缀过滤）的行情快照 DataFrame，需含 'stock_code' 列
 
         返回:
             list[str]: 6 位股票代码列表（字符串格式，含前导零）
@@ -39,7 +40,7 @@ class StockPoolResolver:
         config = self._stock_pool_config
 
         if config == 'all':
-            raw_list = spot_df['代码'].tolist()
+            raw_list = spot_df['stock_code'].tolist()
             logger.info(f"使用全市场股票池（{len(raw_list)} 只）")
 
         elif isinstance(config, str):
@@ -54,7 +55,7 @@ class StockPoolResolver:
             )
 
         else:
-            raw_list = spot_df['代码'].tolist()
+            raw_list = spot_df['stock_code'].tolist()
             logger.warning(
                 f"未知 stock_pool 类型: {type(config)}，回退到全市场（{len(raw_list)} 只）"
             )
@@ -74,21 +75,22 @@ class StockPoolResolver:
         """
         try:
             board_df = read_parquet_safe(BOARD_INDUSTRY_PARQUET)
-            if '板块名称' not in board_df.columns or '股票代码' not in board_df.columns:
+            board_df = apply_contract(board_df, BOARD_CONS_COLUMN_MAP)
+            if 'board_name' not in board_df.columns or 'stock_code' not in board_df.columns:
                 logger.error(
-                    f"板块成分表列缺失，期望 ['板块名称', '股票代码']，"
+                    f"板块成分表列缺失，期望 ['board_name', 'stock_code']，"
                     f"实际: {board_df.columns.tolist()}"
                 )
                 return []
-            sub = board_df[board_df['板块名称'] == board_name]
+            sub = board_df[board_df['board_name'] == board_name]
             if sub.empty:
-                all_boards = sorted(board_df['板块名称'].unique().tolist())
+                all_boards = sorted(board_df['board_name'].unique().tolist())
                 logger.error(
                     f"板块「{board_name}」未找到！可用板块共 {len(all_boards)} 个，"
                     f"部分: {all_boards[:10]}..."
                 )
                 return []
-            return sub['股票代码'].unique().tolist()
+            return sub['stock_code'].unique().tolist()
         except Exception as e:
             logger.error(f"解析板块「{board_name}」失败: {e}")
             return []

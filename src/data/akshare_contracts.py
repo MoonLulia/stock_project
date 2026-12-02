@@ -161,6 +161,111 @@ MINUTE_COLUMN_MAP = {
 }
 
 # ================================================================
+#  实时行情 / 元数据 COLUMN_MAP & EN_COLS
+# ================================================================
+
+SPOT_COLUMN_MAP = {
+    '代码': 'stock_code', '名称': 'stock_name',
+    '最新价': 'last_price', '涨跌幅': 'price_change_pct',
+    '涨跌额': 'price_change_amount', '成交量': 'trade_volume',
+    '成交额': 'trade_amount', '振幅': 'amplitude',
+    '最高': 'high_price', '最低': 'low_price',
+    '今开': 'open_price', '昨收': 'prev_close',
+    '换手率': 'turnover_rate', '流通市值': 'circulating_market_cap',
+    '总市值': 'total_market_cap', '市盈率-动态': 'pe_dynamic',
+    '市净率': 'pb_ratio', '量比': 'volume_ratio',
+    '涨速': 'price_speed', '5分钟涨跌': 'change_5min',
+    '60日涨跌幅': 'change_60d', '年初至今涨跌幅': 'change_ytd',
+}
+
+SPOT_EN_COLS = {
+    'stock_code', 'stock_name', 'last_price', 'price_change_pct',
+    'price_change_amount', 'trade_volume', 'trade_amount',
+    'amplitude', 'high_price', 'low_price', 'open_price', 'prev_close',
+    'turnover_rate', 'circulating_market_cap', 'total_market_cap',
+    'pe_dynamic', 'pb_ratio', 'volume_ratio',
+}
+
+FUND_FLOW_RANK_COLUMN_MAP = {
+    '代码': 'stock_code', '名称': 'stock_name',
+    '最新价': 'last_price', '今日涨跌幅': 'price_change_pct',
+    '今日主力净流入-净额': 'main_net_inflow_amount',
+    '今日主力净流入-净占比': 'main_net_inflow_pct',
+    '今日超大单净流入-净额': 'huge_net_inflow_amount',
+    '今日超大单净流入-净占比': 'huge_net_inflow_pct',
+    '今日大单净流入-净额': 'large_net_inflow_amount',
+    '今日大单净流入-净占比': 'large_net_inflow_pct',
+    '今日中单净流入-净额': 'medium_net_inflow_amount',
+    '今日中单净流入-净占比': 'medium_net_inflow_pct',
+    '今日小单净流入-净额': 'small_net_inflow_amount',
+    '今日小单净流入-净占比': 'small_net_inflow_pct',
+}
+
+FUND_FLOW_RANK_EN_COLS = {
+    'stock_code', 'stock_name', 'last_price', 'price_change_pct',
+    'main_net_inflow_amount', 'main_net_inflow_pct',
+    'huge_net_inflow_amount', 'huge_net_inflow_pct',
+    'large_net_inflow_amount', 'large_net_inflow_pct',
+    'medium_net_inflow_amount', 'medium_net_inflow_pct',
+    'small_net_inflow_amount', 'small_net_inflow_pct',
+}
+
+ETF_SPOT_COLUMN_MAP = {
+    '代码': 'etf_code', '名称': 'etf_name',
+    '最新价': 'last_price', '涨跌幅': 'price_change_pct',
+    '涨跌额': 'price_change_amount', '成交量': 'trade_volume',
+    '成交额': 'trade_amount', '振幅': 'amplitude',
+    '最高价': 'high_price', '最低价': 'low_price',
+    '开盘价': 'open_price', '昨收': 'prev_close',
+    '换手率': 'turnover_rate', '流通市值': 'circulating_market_cap',
+    '总市值': 'total_market_cap',
+    'IOPV实时估值': 'iopv', '基金折价率': 'discount_rate',
+    '量比': 'volume_ratio',
+    '主力净流入-净额': 'main_net_inflow_amount',
+    '主力净流入-净占比': 'main_net_inflow_pct',
+}
+
+LOF_SPOT_COLUMN_MAP = {
+    '代码': 'lof_code', '名称': 'lof_name',
+    '最新价': 'last_price', '涨跌幅': 'price_change_pct',
+    '涨跌额': 'price_change_amount', '成交量': 'trade_volume',
+    '成交额': 'trade_amount',
+    '最高价': 'high_price', '最低价': 'low_price',
+    '开盘价': 'open_price', '昨收': 'prev_close',
+    '换手率': 'turnover_rate', '流通市值': 'circulating_market_cap',
+    '总市值': 'total_market_cap',
+}
+
+BOARD_NAME_COLUMN_MAP = {
+    '排名': 'rank', '板块名称': 'board_name', '板块代码': 'board_code',
+    '最新价': 'last_price', '涨跌额': 'price_change_amount',
+    '涨跌幅': 'price_change_pct', '总市值': 'total_market_cap',
+    '换手率': 'turnover_rate', '上涨家数': 'rise_count',
+    '下跌家数': 'fall_count',
+    '领涨股票': 'leading_stock', '领涨股票-涨跌幅': 'leading_stock_change_pct',
+}
+
+BOARD_CONS_COLUMN_MAP = {
+    '股票代码': 'stock_code', '股票名称': 'stock_name',
+    '板块代码': 'board_code', '板块名称': 'board_name',
+}
+
+CYQ_COLUMN_MAP = {
+    '日期': 'date', '获利比例': 'profit_ratio',
+    '平均成本': 'avg_cost',
+    '90成本-低': 'cost_90_low', '90成本-高': 'cost_90_high',
+    '90集中度': 'cost_90_concentration',
+    '70成本-低': 'cost_70_low', '70成本-高': 'cost_70_high',
+    '70集中度': 'cost_70_concentration',
+}
+
+CYQ_EN_COLS = {
+    'date', 'profit_ratio', 'avg_cost',
+    'cost_90_low', 'cost_90_high', 'cost_90_concentration',
+    'cost_70_low', 'cost_70_high', 'cost_70_concentration',
+}
+
+# ================================================================
 #  校验函数（只写一份，全项目复用）
 # ================================================================
 
