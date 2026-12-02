@@ -163,7 +163,7 @@ class AiSniperStrategy(BaseStrategy):
         a = current_trade.get('band_a')
         b = current_trade.get('band_b')
         buy_type = current_trade.get('ai_sniper_type')
-        holding_days = i - current_trade.get('buy_index', 0)
+        position_days = i - current_trade.get('buy_index', 0)
 
         if a is None or b is None or buy_type is None:
             return False, None, None
@@ -176,7 +176,7 @@ class AiSniperStrategy(BaseStrategy):
         reason_map = {'1': "P卖=a", '2': "P卖=2*（b-a）/5+a", '3': "P卖=2*（b-a）/4+a", '4': "P卖=2*（b-a）/3+a"}
         if ind.high_price[i] >= target:
             return True, target, reason_map.get(buy_type, "触及目标价")
-        if holding_days >= 3:
+        if position_days >= 3:
             return True, ind.close_price[i], "持仓3天，直接平仓，P卖=P收"
         return False, None, None
 
@@ -193,8 +193,8 @@ class AiSniperStrategy(BaseStrategy):
             return False, ""
         return True, signal.get('reason', '')
 
-    def should_sell(self, ind, i, holding, current_time):
-        ok, price, reason = self.sell_signal(ind, i, holding)
+    def should_sell(self, ind, i, position, current_time):
+        ok, price, reason = self.sell_signal(ind, i, position)
         if ok:
             return {'sell_price': price, 'reason': reason}
         return None

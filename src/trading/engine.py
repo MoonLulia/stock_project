@@ -15,7 +15,7 @@ import pandas as pd
 # ---------- 本地模块 ----------
 from src.indicators.indicator_core import get_indicator_namespace
 from src.utils.paths import (
-    RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_HOLD_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV, RUNTIME_CHOSEN_STOCK_CSV,
+    RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV, RUNTIME_CHOSEN_STOCK_CSV,
 )
 from src.utils.storage import atomic_write_csv, read_csv_safe
 from src.data.internal_contracts import CHOSEN_STOCK_COLUMNS
@@ -375,7 +375,7 @@ def buy_stock_action(spot_df, flow_rank_df):
         buy_price = ind.close_price[i]
         buy_reason = f"符合策略:{strategy_name}"
         buy_ratio = "1/1"
-        holding_days = 0
+        position_days = 0
         today_buy_status = 1
         today_sell_status = 0
         today_add_position_status = 0
@@ -430,7 +430,7 @@ def buy_stock_action(spot_df, flow_rank_df):
 
             actual_bought = execute_buy_action_and_update_records(
                 stock_code, stock_name, strategy_name, account_types,
-                buy_price, buy_reason, buy_ratio, holding_days,
+                buy_price, buy_reason, buy_ratio, position_days,
                 today_buy_status, today_sell_status, today_add_position_status, expect_sell_price
             )
             if actual_bought:
@@ -492,14 +492,14 @@ def sell_stock_action(spot_df, flow_rank_df):
     t0 = time.time()
     logger.info("📉 股票交易自动卖出程序，开始执行")
 
-    hold_position_df = read_csv_safe(RUNTIME_HOLD_POSITION_DATA_CSV)
+    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV)
     success_count = 0
     one_coin_up_skip_count = 0
     take_profit_count = 0
     strategy_sell_count = 0
     limit_down_skip_count = 0
 
-    for index, row in hold_position_df.iterrows():
+    for index, row in position_df.iterrows():
         stock_code = str(row['股票代码']).zfill(6)
         stock_name = str(row['股票名称'])
         account_type = str(row['账户类型'])
@@ -507,7 +507,7 @@ def sell_stock_action(spot_df, flow_rank_df):
         buy_date = str(row['买入日期'])
         buy_price = float(row['买入价格'])
         buy_quantity = int(float(row['买入数量']))
-        holding_days = int(row['持仓天数'])
+        position_days = int(row['持仓天数'])
         today_buy_status = int(row['今日买入状态'])
         today_sell_status = int(row['今日卖出状态'])
         today_add_position_status = int(row['今日加仓状态'])
@@ -564,7 +564,7 @@ def sell_stock_action(spot_df, flow_rank_df):
             #   ② 化境卖出（30分钟K线，全局唯一策略级择时信号）
             #
             # 已禁用：自动止盈（用户要求，会造成意外主动卖出）
-            holding_info = {'buy_price': buy_price, 'holding_days': holding_days}
+            position_info = {'buy_price': buy_price, 'position_days': position_days}
             # fee_comp_mult = ACCOUNT_FEE_COMPENSATION_MULTIPLIER.get(
             #     account_type, DEFAULT_FEE_COMPENSATION_MULTIPLIER
             # )
@@ -619,7 +619,7 @@ def sell_stock_action(spot_df, flow_rank_df):
     t1 = time.time()
     logger.info(
         f"📉 股票交易自动卖出程序，执行完毕，"
-        f"处理 {len(hold_position_df)} 只，"
+        f"处理 {len(position_df)} 只，"
         f"执行卖出 {success_count} 只，"
         f"其中自动止盈 {take_profit_count} 只 / 策略卖出 {strategy_sell_count} 只，"
         f"一字板跳过 {one_coin_up_skip_count} 只，跌停跳过 {limit_down_skip_count} 只，"

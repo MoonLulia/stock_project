@@ -18,7 +18,7 @@ from pywinauto import Application
 # ---------- 本地模块 ----------
 from src.indicators.indicator_core import get_indicator_namespace
 from src.utils.paths import (
-    RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_HOLD_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV, RUNTIME_CHOSEN_STOCK_CSV,
+    RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV, RUNTIME_CHOSEN_STOCK_CSV,
     STOCK_SPOT_PARQUET, STOCK_FUND_RANK_PARQUET, THS_EXE_PATH,
     ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, SCREENSHOT_DIR
 )
@@ -33,7 +33,7 @@ from src.utils.storage import atomic_write_csv, read_parquet_safe, read_csv_safe
 from src.indicators.indicator_loader import load_and_compute_indicators_realtime
 from src.core import get_trading_strategy_class
 from src.data.akshare_contracts import apply_contract, SPOT_COLUMN_MAP
-from src.data.internal_contracts import HOLD_POSITION_COLUMNS, TRADE_LOG_COLUMNS, ACCOUNT_COLUMNS
+from src.data.internal_contracts import POSITION_COLUMNS, TRADE_LOG_COLUMNS, ACCOUNT_COLUMNS
 
 logger = logging.getLogger(__name__)
 
@@ -507,7 +507,7 @@ class TradeAction:
         # screenshot = pg.screenshot(region=(300, 40, 1850, 1000))
         # 字体大小（大）
         screenshot = pg.screenshot(region=(300, 40, 2190, 1000))
-        screenshot.save(str(SCREENSHOT_DIR / "today_hold_position_data.png"))
+        screenshot.save(str(SCREENSHOT_DIR / "today_position_data.png"))
 
         time.sleep(1)
         # 切换到"当日成交"页面
@@ -545,7 +545,7 @@ class TradeAction:
         self.select_text_bars()
 
         # 复制图片到剪贴板
-        self.copy_image_to_clipboard(SCREENSHOT_DIR / "today_hold_position_data.png")
+        self.copy_image_to_clipboard(SCREENSHOT_DIR / "today_position_data.png")
         time.sleep(1)
         pg.hotkey('ctrl', 'v')
         # 发送消息
@@ -733,7 +733,7 @@ class TradeAction:
 
 def execute_buy_action_and_update_records(
         stock_code, stock_name, strategy_name, account_types,
-        buy_price, buy_reason, buy_ratio, holding_days,
+        buy_price, buy_reason, buy_ratio, position_days,
         today_buy_status, today_sell_status, today_add_position_status, expect_sell_price
 ):
     """执行买入并更新持仓/账户/日志
@@ -773,8 +773,8 @@ def execute_buy_action_and_update_records(
         total_assets, available_funds = account_row['总资产'], account_row['可用余额']
 
         # 读取持仓数据
-        hold_position_df = read_csv_safe(RUNTIME_HOLD_POSITION_DATA_CSV)
-        filtered_df = hold_position_df[hold_position_df['账户类型'] == account_type]
+        position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV)
+        filtered_df = position_df[position_df['账户类型'] == account_type]
         market_capitalization = (filtered_df['买入价格'] * filtered_df['买入数量']).sum()
 
         # 根据比例计算买入可用资金
@@ -879,16 +879,16 @@ def execute_buy_action_and_update_records(
             '股票代码': stock_code, '股票名称': stock_name, '账户类型': account_type,
             '策略名称': strategy_name,
             '买入日期': buy_date, '买入价格': buy_price, '买入理由': buy_reason,
-            '买入数量': buy_quantity, '持仓天数': holding_days,
+            '买入数量': buy_quantity, '持仓天数': position_days,
             '今日买入状态': today_buy_status, '今日卖出状态': today_sell_status,
             '今日加仓状态': today_add_position_status, '预期卖出价格': expect_sell_price,
         }])
         # 删除所有全为 NA 的列,以避免FutureWarning
-        hold_position_df = hold_position_df.dropna(axis=1, how='all')
+        position_df = position_df.dropna(axis=1, how='all')
         # 保存更新后的持仓数据
-        updated_hold_positions = pd.concat([hold_position_df, new_position], ignore_index=True)
-        assert set(updated_hold_positions.columns) == HOLD_POSITION_COLUMNS, f"RUNTIME_HOLD_POSITION_DATA_CSV 列不匹配: 缺少 {HOLD_POSITION_COLUMNS - set(updated_hold_positions.columns)}, 多余 {set(updated_hold_positions.columns) - HOLD_POSITION_COLUMNS}"
-        atomic_write_csv(updated_hold_positions, RUNTIME_HOLD_POSITION_DATA_CSV)
+        updated_positions = pd.concat([position_df, new_position], ignore_index=True)
+        assert set(updated_positions.columns) == POSITION_COLUMNS, f"RUNTIME_POSITION_DATA_CSV 列不匹配: 缺少 {POSITION_COLUMNS - set(updated_positions.columns)}, 多余 {set(updated_positions.columns) - POSITION_COLUMNS}"
+        atomic_write_csv(updated_positions, RUNTIME_POSITION_DATA_CSV)
 
 
 
@@ -1011,32 +1011,32 @@ def execute_sell_action_and_update_records(
 
 
     # ---- 更新持仓数据 ----
-    hold_position_df = read_csv_safe(RUNTIME_HOLD_POSITION_DATA_CSV)
+    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV)
 
     # ---- 更新账户数据 ----
     account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV)
     account_mask = (account_df['账户类型'] == account_type)
 
     # 特定持仓股票掩码
-    stock_code_mask = ((hold_position_df['股票代码'] == stock_code) &
-                       (hold_position_df['账户类型'] == account_type))
+    stock_code_mask = ((position_df['股票代码'] == stock_code) &
+                       (position_df['账户类型'] == account_type))
 
     if sell_quantity >= buy_quantity:
         # 全仓卖出：移除该持仓记录
-        hold_position_df = hold_position_df[~stock_code_mask]  # 删除对应行的持仓记录
+        position_df = position_df[~stock_code_mask]  # 删除对应行的持仓记录
     else:
         # 部分卖出：更新持仓数量，保留该记录
         remaining_quantity = buy_quantity - sell_quantity
-        hold_position_df.loc[stock_code_mask, '买入数量'] = remaining_quantity
-        hold_position_df.loc[stock_code_mask, '今日卖出状态'] = 1
+        position_df.loc[stock_code_mask, '买入数量'] = remaining_quantity
+        position_df.loc[stock_code_mask, '今日卖出状态'] = 1
 
     # 更新账户：总资产加上本次盈亏，可用余额加上到手资金
     account_df.loc[account_mask, '总资产'] = round(account_df.loc[account_mask, '总资产'] + actual_profit, 2)
     account_df.loc[account_mask, '可用余额'] = round(account_df.loc[account_mask, '可用余额'] + actual_proceeds, 2)
 
     # 写回文件
-    assert set(hold_position_df.columns) == HOLD_POSITION_COLUMNS, f"RUNTIME_HOLD_POSITION_DATA_CSV 列不匹配: 缺少 {HOLD_POSITION_COLUMNS - set(hold_position_df.columns)}, 多余 {set(hold_position_df.columns) - HOLD_POSITION_COLUMNS}"
-    atomic_write_csv(hold_position_df, RUNTIME_HOLD_POSITION_DATA_CSV)
+    assert set(position_df.columns) == POSITION_COLUMNS, f"RUNTIME_POSITION_DATA_CSV 列不匹配: 缺少 {POSITION_COLUMNS - set(position_df.columns)}, 多余 {set(position_df.columns) - POSITION_COLUMNS}"
+    atomic_write_csv(position_df, RUNTIME_POSITION_DATA_CSV)
     assert set(account_df.columns) == ACCOUNT_COLUMNS, f"RUNTIME_ACCOUNT_DATA_CSV 列不匹配: 缺少 {ACCOUNT_COLUMNS - set(account_df.columns)}, 多余 {set(account_df.columns) - ACCOUNT_COLUMNS}"
     atomic_write_csv(account_df, RUNTIME_ACCOUNT_DATA_CSV)
 
@@ -1063,8 +1063,8 @@ def execute_add_position_action_and_update_records(
 
 
     # 获取当前股票的持仓数据（用于获取上次加仓时间、次数等）
-    hold_position_df = read_csv_safe(RUNTIME_HOLD_POSITION_DATA_CSV)
-    mask = (hold_position_df['股票代码'] == stock_code) & (hold_position_df['账户类型'] == account_type)
+    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV)
+    mask = (position_df['股票代码'] == stock_code) & (position_df['账户类型'] == account_type)
     if mask.sum() == 0:
         return
 
@@ -1111,11 +1111,11 @@ def execute_add_position_action_and_update_records(
     # 更新持仓数据：合并买入数量，重新计算平均成本
     new_total_quantity = orig_buy_quantity + add_position_quantity
     new_avg_price = (orig_buy_price * orig_buy_quantity + buy_price * add_position_quantity) / new_total_quantity
-    hold_position_df.loc[mask, '买入数量'] = new_total_quantity
-    hold_position_df.loc[mask, '买入价格'] = round(new_avg_price, 2)
-    hold_position_df.loc[mask, '今日加仓状态'] = 1   # 标记已加仓
-    assert set(hold_position_df.columns) == HOLD_POSITION_COLUMNS, f"RUNTIME_HOLD_POSITION_DATA_CSV 列不匹配: 缺少 {HOLD_POSITION_COLUMNS - set(hold_position_df.columns)}, 多余 {set(hold_position_df.columns) - HOLD_POSITION_COLUMNS}"
-    atomic_write_csv(hold_position_df, RUNTIME_HOLD_POSITION_DATA_CSV)
+    position_df.loc[mask, '买入数量'] = new_total_quantity
+    position_df.loc[mask, '买入价格'] = round(new_avg_price, 2)
+    position_df.loc[mask, '今日加仓状态'] = 1   # 标记已加仓
+    assert set(position_df.columns) == POSITION_COLUMNS, f"RUNTIME_POSITION_DATA_CSV 列不匹配: 缺少 {POSITION_COLUMNS - set(position_df.columns)}, 多余 {set(position_df.columns) - POSITION_COLUMNS}"
+    atomic_write_csv(position_df, RUNTIME_POSITION_DATA_CSV)
 
     # 更新账户资金（与买入口径一致）
     # 可用余额 -= 实际总支出（成交金额+买入手续费）
@@ -1138,17 +1138,17 @@ def execute_add_position_action_and_update_records(
     atomic_write_csv(updated_log, RUNTIME_TRADE_LOG_CSV)
 
 
-def post_market_hold_position_data_update():
+def post_market_position_update():
     """收盘后更新持仓数据（持仓天数+1，重置今日状态）"""
     # 读取持仓数据
-    hold_position_df = read_csv_safe(RUNTIME_HOLD_POSITION_DATA_CSV)
+    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV)
     # 收盘后更新对应数据参数
-    hold_position_df['持仓天数'] = hold_position_df['持仓天数'] + 1
-    hold_position_df['今日买入状态'] = 0
-    hold_position_df['今日卖出状态'] = 0
-    hold_position_df['今日加仓状态'] = 0
+    position_df['持仓天数'] = position_df['持仓天数'] + 1
+    position_df['今日买入状态'] = 0
+    position_df['今日卖出状态'] = 0
+    position_df['今日加仓状态'] = 0
     # 写回文件
-    assert set(hold_position_df.columns) == HOLD_POSITION_COLUMNS, f"RUNTIME_HOLD_POSITION_DATA_CSV 列不匹配: 缺少 {HOLD_POSITION_COLUMNS - set(hold_position_df.columns)}, 多余 {set(hold_position_df.columns) - HOLD_POSITION_COLUMNS}"
-    atomic_write_csv(hold_position_df, RUNTIME_HOLD_POSITION_DATA_CSV)
+    assert set(position_df.columns) == POSITION_COLUMNS, f"RUNTIME_POSITION_DATA_CSV 列不匹配: 缺少 {POSITION_COLUMNS - set(position_df.columns)}, 多余 {set(position_df.columns) - POSITION_COLUMNS}"
+    atomic_write_csv(position_df, RUNTIME_POSITION_DATA_CSV)
 
     logger.info(f"💼 股票持仓数据的盘后处理程序，执行完毕")

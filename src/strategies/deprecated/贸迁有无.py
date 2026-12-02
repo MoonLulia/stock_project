@@ -265,17 +265,17 @@ class MaoQianYouWuStrategy(BaseStrategy):
             reason_parts.append(f"P买={target_price:.2f}")
         return True, "；".join(reason_parts)
 
-    def should_sell(self, ind, i, holding, current_time):
+    def should_sell(self, ind, i, position, current_time):
         hour, minute = current_time.hour, current_time.minute
         if hour < 14 or (hour == 14 and minute < 45):
             return None
 
-        real_buy_price = holding.get('buy_price', 0)
+        real_buy_price = position.get('buy_price', 0)
         cur_price = ind.close_price[i]
         boll_upper = ind.boll_upper[i]
         if cur_price is not None and boll_upper is not None and cur_price == cur_price and boll_upper == boll_upper:
             if cur_price > boll_upper:
-                buy_date_str = self._get_date_str(ind, i - holding.get('holding_days', 0))
+                buy_date_str = self._get_date_str(ind, i - position.get('position_days', 0))
                 header = f"【贸迁有无卖出】买入日{buy_date_str}" if buy_date_str else "【贸迁有无卖出】"
                 if real_buy_price > 0:
                     header += f"(P买={real_buy_price:.2f})"
@@ -284,8 +284,8 @@ class MaoQianYouWuStrategy(BaseStrategy):
                     'reason': f"{header}；C={cur_price:.2f}>BOLL上轨UB={boll_upper:.2f}"
                 }
 
-        holding_days = holding.get('holding_days', 0)
-        buy_index = i - holding_days
+        position_days = position.get('position_days', 0)
+        buy_index = i - position_days
 
         if i - 2 <= buy_index:
             return None

@@ -637,7 +637,7 @@ def _detect_strategy_ind_keys(strategy_dir: str = 'src/strategies') -> list:
 
     _EXCLUDE = {
         'i', 'buy_index', 'buy_price', 'sell_price', 'buy_time', 'sell_time',
-        'signal', 'current_price', 'holding_days', 'quantity', 'sell_ratio',
+        'signal', 'current_price', 'position_days', 'quantity', 'sell_ratio',
         'account', 'stock_code', 'stock_name', 'close_price', 'high_price',
         'low_price', 'open_price', 'volume', 'trade_volume', 'amount',
         'date', 'turnover_rate', 'winner',

@@ -280,7 +280,7 @@ class HuangJingStrategy(BaseStrategy):
         except Exception as e:
             return False, f"30分钟行情: 异常{type(e).__name__}: {e}"
 
-    def should_sell(self, ind, i, holding, current_time):
+    def should_sell(self, ind, i, position, current_time):
         return None
 
     # ==================== 回测接口 ====================

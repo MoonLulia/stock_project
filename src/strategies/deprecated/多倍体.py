@@ -50,14 +50,14 @@ class DuoBeiTiStrategy(BaseStrategy):
         return False, None, None, {}
 
     def sell_signal(self, ind, i, current_trade):
-        holding_days = i - current_trade.get('buy_index', 0)
-        if ind.dif[i] > (ind.dif[i - holding_days] * 2):
+        position_days = i - current_trade.get('buy_index', 0)
+        if ind.dif[i] > (ind.dif[i - position_days] * 2):
             return True, ind.close_price[i], "if l＞ln*2时，卖出，P卖=P收"
         if ind.kdj_j[i] > 100:
             return True, ind.close_price[i], "KDJ J＞100，P卖=P收"
         if (ind.dif[i] - ind.dif[i - 1]) < 0:
             return True, ind.close_price[i], "Ix＜0卖出，P卖=P收"
-        if holding_days >= 30:
+        if position_days >= 30:
             return True, ind.close_price[i], "持股天数30天，P卖=P收"
         return False, None, None
 
@@ -77,12 +77,12 @@ class DuoBeiTiStrategy(BaseStrategy):
             return True, "多倍体：n日尾盘买入，P买=Pn收"
         return False, ""
 
-    def should_sell(self, ind, i, holding, current_time):
+    def should_sell(self, ind, i, position, current_time):
         hour, minute = current_time.hour, current_time.minute
-        buy_price = holding.get('buy_price', 0)
-        holding_days = holding.get('holding_days', 0)
+        buy_price = position.get('buy_price', 0)
+        position_days = position.get('position_days', 0)
 
-        if (ind.dif[i] > (ind.dif[i - holding_days] * 2) and
+        if (ind.dif[i] > (ind.dif[i - position_days] * 2) and
             ind.close_price[i] > (buy_price * 1.01) and
             (hour == 14 and minute >= 50)):
             return {'sell_price': ind.close_price[i], 'reason': f'I＞In*2且盈利≥1%，P卖=P收'}

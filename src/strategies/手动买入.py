@@ -30,5 +30,5 @@ class ShouDongMaiRuStrategy(BaseStrategy):
     def should_buy(self, ind, i, signal, current_time):
         return False, ""
 
-    def should_sell(self, ind, i, holding, current_time):
+    def should_sell(self, ind, i, position, current_time):
         return None

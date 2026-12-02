@@ -167,9 +167,9 @@ class HuanDouYiXingStrategy(BaseStrategy):
             pass
 
         buy_idx = current_trade.get('buy_index', i)
-        holding_days = i - buy_idx
+        position_days = i - buy_idx
 
-        if holding_days >= self.RSI_DEATH_CROSS_MIN_DAYS:
+        if position_days >= self.RSI_DEATH_CROSS_MIN_DAYS:
             try:
                 rsi1_cur = ind.rsi1[i]
                 rsi1_prev = ind.rsi1[i - 1]
@@ -177,7 +177,7 @@ class HuanDouYiXingStrategy(BaseStrategy):
                 rsi2_prev = ind.rsi2[i - 1]
                 if None not in (rsi1_cur, rsi1_prev, rsi2_cur, rsi2_prev):
                     if rsi1_cur < rsi2_cur and rsi1_prev >= rsi2_prev:
-                        return True, ind.close_price[i], f'持股{holding_days}天RSI1={rsi1_cur:.1f}下穿RSI2={rsi2_cur:.1f}死叉卖出'
+                        return True, ind.close_price[i], f'持股{position_days}天RSI1={rsi1_cur:.1f}下穿RSI2={rsi2_cur:.1f}死叉卖出'
             except Exception:
                 pass
 
@@ -206,8 +206,8 @@ class HuanDouYiXingStrategy(BaseStrategy):
             return False, ""
         return True, signal.get('reason', '')
 
-    def should_sell(self, ind, i, holding, current_time):
-        ok, price, reason = self.sell_signal(ind, i, holding)
+    def should_sell(self, ind, i, position, current_time):
+        ok, price, reason = self.sell_signal(ind, i, position)
         if ok:
             return {'sell_price': price, 'reason': reason}
         return None

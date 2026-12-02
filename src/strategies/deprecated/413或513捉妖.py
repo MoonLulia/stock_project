@@ -55,11 +55,11 @@ class SiYiSanHuoYaoStrategy(BaseStrategy):
 
     # ==================== 策略参数 ====================
     BOARD_BREAK_RATIO = 1.0993
-    HOLD_DAYS = 3
+    POSITION_DAYS = 3
     MA5_MA60_RATIO = 1.27
     HL_RATIO = 1.17
     VOLUME_RATIO = 2.0
-    HOLD_SELL_DAYS = 7
+    POSITION_SELL_DAYS = 7
 
     # ==================== 辅助函数 ====================
     def _check_board_break(self, ind, break_idx: int) -> bool:
@@ -127,7 +127,7 @@ class SiYiSanHuoYaoStrategy(BaseStrategy):
         if i < 10:
             return False, None, None, extra
 
-        break_idx = i - self.HOLD_DAYS
+        break_idx = i - self.POSITION_DAYS
         if break_idx < 1:
             return False, None, None, extra
 
@@ -202,9 +202,9 @@ class SiYiSanHuoYaoStrategy(BaseStrategy):
             return False, None, None
 
         buy_index = current_trade.get('buy_index', 0)
-        holding_days = i - buy_index
-        if holding_days >= self.HOLD_SELL_DAYS:
-            return True, ind.close_price[i], f'持股{holding_days}天卖出'
+        position_days = i - buy_index
+        if position_days >= self.POSITION_SELL_DAYS:
+            return True, ind.close_price[i], f'持股{position_days}天卖出'
 
         try:
             high_cur = ind.high_price[i]
@@ -231,8 +231,8 @@ class SiYiSanHuoYaoStrategy(BaseStrategy):
             return False, ""
         return True, signal.get('reason', '')
 
-    def should_sell(self, ind, i, holding, current_time):
-        ok, price, reason = self.sell_signal(ind, i, holding)
+    def should_sell(self, ind, i, position, current_time):
+        ok, price, reason = self.sell_signal(ind, i, position)
         if ok:
             return {'sell_price': price, 'reason': reason}
         return None

@@ -13,7 +13,7 @@ import pandas as pd
 # ---------- 本地模块 ----------
 from src.utils.storage import read_csv_safe
 from src.strategies import get_trading_strategy_names
-from src.utils.paths import RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_CHOSEN_STOCK_CSV, RUNTIME_HOLD_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV
+from src.utils.paths import RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_CHOSEN_STOCK_CSV, RUNTIME_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV
 
 # ---------- 辅助函数 ----------
 def get_account_cards():
@@ -82,9 +82,9 @@ def get_stock_table_data():
     except:
         return []
 
-def get_holdings_data():
+def get_position_data():
     try:
-        df = read_csv_safe(RUNTIME_HOLD_POSITION_DATA_CSV)
+        df = read_csv_safe(RUNTIME_POSITION_DATA_CSV)
         df = df[df["今日卖出状态"] == 0]
         return df.to_dict('records')
     except:
@@ -280,8 +280,8 @@ def create_trade_app():
         Output("holdings-table", "data"),
         [Input("interval-component", "n_intervals")]
     )
-    def update_holdings(n):
-        return get_holdings_data()
+    def update_positions(n):
+        return get_position_data()
 
     @app.callback(
         Output("trade-log-table", "data"),

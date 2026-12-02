@@ -147,7 +147,7 @@ class StockStrategyBacktester:
             elif key in ('total_initial_capital', 'total_final_capital', 'total_profit',
                          'original_result', 'final_result'):
                 logger.info(f"{label}: {value:,.2f}元")
-            elif key == 'avg_holding_days':
+            elif key == 'avg_position_days':
                 logger.info(f"{label}: {value:.1f}天")
             else:
                 logger.info(f"{label}: {value}")

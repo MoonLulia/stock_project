@@ -105,5 +105,5 @@ class OvernightShouYinStrategy(BaseStrategy):
             return False, ""
         return True, f"隔夜盘（收阴）: 尾盘{hour}:{minute}买入 P买={signal.get('buy_price', 0)}"
 
-    def should_sell(self, ind, i, holding, current_time):
+    def should_sell(self, ind, i, position, current_time):
         return None

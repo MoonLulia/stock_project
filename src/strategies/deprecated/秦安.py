@@ -165,7 +165,7 @@ class QinAnStrategy(BaseStrategy):
         )
         return True, reason
 
-    def should_sell(self, ind, i: int, holding: dict, current_time) -> Optional[Dict[str, Any]]:
+    def should_sell(self, ind, i: int, position: dict, current_time) -> Optional[Dict[str, Any]]:
         if i < 1:
             return None
 

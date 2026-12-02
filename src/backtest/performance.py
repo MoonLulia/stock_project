@@ -79,7 +79,7 @@ class PerformanceCalculator:
 
         if all_trades:
             price_changes = [t['price_change'] for t in all_trades]
-            holding_days = [t['holding_days'] for t in all_trades]
+            position_days = [t['position_days'] for t in all_trades]
 
             win_trades = [pc for pc in price_changes if pc >= 0]
             loss_trades = [pc for pc in price_changes if pc < 0]
@@ -88,27 +88,27 @@ class PerformanceCalculator:
             avg_return = np.mean(price_changes) if price_changes else 0
             avg_profit = np.mean(win_trades) if win_trades else 0
             avg_loss = np.mean(loss_trades) if loss_trades else 0
-            avg_holding_days = np.mean(holding_days) if holding_days else 0
+            avg_position_days = np.mean(position_days) if position_days else 0
             max_profit = max(price_changes) if price_changes else 0.0
             max_loss = min(price_changes) if price_changes else 0.0
         else:
-            win_rate = avg_return = avg_profit = avg_loss = avg_holding_days = max_profit = max_loss = 0.0
+            win_rate = avg_return = avg_profit = avg_loss = avg_position_days = max_profit = max_loss = 0.0
             price_changes = []
-            holding_days = []
+            position_days = []
 
         # 复利计算：price_change 已是小数，直接 (1 + pc)
         final_result = initial_capital_per_stock
         for pc in price_changes:
             final_result = final_result * (1 + pc)
 
-        sum_holding_day = sum(holding_days) if holding_days else 0
+        sum_position_day = sum(position_days) if position_days else 0
         sum_price_change = sum(price_changes) if price_changes else 0
 
-        if final_result <= 0 or sum_holding_day <= 0:
+        if final_result <= 0 or sum_position_day <= 0:
             compound_interest = 0
         else:
             compound_interest = math.pow(
-                math.pow((final_result / initial_capital_per_stock), (1 / sum_holding_day)), 250
+                math.pow((final_result / initial_capital_per_stock), (1 / sum_position_day)), 250
             )
 
         return {
@@ -124,10 +124,10 @@ class PerformanceCalculator:
             'max_profit': max_profit,          # 小数
             'max_loss': max_loss,              # 小数
             'total_trades': len(all_trades),
-            'avg_holding_days': avg_holding_days,
+            'avg_position_days': avg_position_days,
             'original_result': initial_capital_per_stock,
             'final_result': final_result,
-            'sum_holding_day': sum_holding_day,
+            'sum_position_day': sum_position_day,
             'sum_price_change': sum_price_change,  # 小数累加
             'compound_interest': compound_interest,
         }

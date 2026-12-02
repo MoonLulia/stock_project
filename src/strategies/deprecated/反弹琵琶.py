@@ -47,8 +47,8 @@ class FanTanPiPaStrategy(BaseStrategy):
 
     def sell_signal(self, ind, i, current_trade):
         buy_index = current_trade.get('buy_index', i)
-        holding_days = i - buy_index
-        if holding_days == 1:
+        position_days = i - buy_index
+        if position_days == 1:
             return True, ind.close_price[i], '持股1天平仓'
         return False, None, None
 
@@ -65,8 +65,8 @@ class FanTanPiPaStrategy(BaseStrategy):
             return True, "反弹琵琶 n日 P买=P收n"
         return False, ""
 
-    def should_sell(self, ind, i, holding, current_time):
-        ok, price, reason = self.sell_signal(ind, i, holding)
+    def should_sell(self, ind, i, position, current_time):
+        ok, price, reason = self.sell_signal(ind, i, position)
         if ok:
             return {'sell_price': price, 'reason': reason}
         return None

@@ -133,9 +133,9 @@ class WeiPanSuiJiStrategy(BaseStrategy):
 
     def sell_signal(self, ind, i: int, current_trade: Dict[str, Any]) -> Tuple[bool, Optional[float], Optional[str]]:
         buy_index = current_trade.get('buy_index', 0)
-        holding_days = i - buy_index
-        if holding_days >= 1:
-            return True, ind.close_price[i], f'次日卖出(持股{holding_days}天)'
+        position_days = i - buy_index
+        if position_days >= 1:
+            return True, ind.close_price[i], f'次日卖出(持股{position_days}天)'
         return False, None, None
 
     # ==================== 实盘接口 ====================
@@ -171,8 +171,8 @@ class WeiPanSuiJiStrategy(BaseStrategy):
             return False, ""
         return True, f"尾盘{hour}:{minute}买入 P买={signal.get('buy_price', 0)}"
 
-    def should_sell(self, ind, i, holding, current_time):
-        holding_days = holding.get('holding_days', 0)
-        if holding_days >= 1:
-            return {'sell_price': ind.close_price[i], 'reason': f'次日卖出(持股{holding_days}天)'}
+    def should_sell(self, ind, i, position, current_time):
+        position_days = position.get('position_days', 0)
+        if position_days >= 1:
+            return {'sell_price': ind.close_price[i], 'reason': f'次日卖出(持股{position_days}天)'}
         return None

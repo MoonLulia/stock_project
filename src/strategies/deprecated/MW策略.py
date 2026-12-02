@@ -128,14 +128,14 @@ class MWStrategy(BaseStrategy):
     def sell_signal(self, ind, i, current_trade):
         peak_p = current_trade.get('mw_peak_price')
         trough_p = current_trade.get('mw_trough_price')
-        holding_days = i - current_trade.get('buy_index', 0)
+        position_days = i - current_trade.get('buy_index', 0)
 
         if peak_p is None or trough_p is None:
             return False, None, None
 
         if ind.high_price[i] >= peak_p:
             return True, peak_p, "MW策略:卖出P卖=b"
-        if holding_days >= 3:
+        if position_days >= 3:
             return True, ind.close_price[i], "持股3天强制卖出"
         return False, None, None
 
@@ -152,8 +152,8 @@ class MWStrategy(BaseStrategy):
             return False, ""
         return True, signal.get('reason', '')
 
-    def should_sell(self, ind, i, holding, current_time):
-        ok, price, reason = self.sell_signal(ind, i, holding)
+    def should_sell(self, ind, i, position, current_time):
+        ok, price, reason = self.sell_signal(ind, i, position)
         if ok:
             return {'sell_price': price, 'reason': reason}
         return None

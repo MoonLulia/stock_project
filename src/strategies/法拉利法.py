@@ -181,7 +181,7 @@ class FaLaLiFaStrategy(BaseStrategy):
             reason_parts.append(f"P买={target_price:.2f}")
         return True, "；".join(reason_parts)
 
-    def should_sell(self, ind, i, holding, current_time):
+    def should_sell(self, ind, i, position, current_time):
         return None
 
     # ==================== 回测接口 ====================

@@ -18,7 +18,7 @@ STRATEGY_NAME = "三天收敛"
 @register_strategy_class
 class SanTianShouLianStrategy(BaseStrategy):
     excel_fields = [
-        FieldDef('hold_date', '持股日期', 14, 'yyyy-mm-dd', 'center'),
+        FieldDef('position_date', '持仓日期', 14, 'yyyy-mm-dd', 'center'),
         FieldDef('buy_price_record', '买入价格', 12, '0.0000', 'center'),
         FieldDef('sell_price', '卖出价格', 12, '0.0000', 'center'),
         FieldDef('sell_day', '卖出日期', 14, 'yyyy-mm-dd', 'center'),
@@ -65,15 +65,15 @@ class SanTianShouLianStrategy(BaseStrategy):
 
     def sell_signal(self, ind, i, current_trade):
         buy_index = current_trade.get('buy_index', i)
-        holding_days = i - buy_index
+        position_days = i - buy_index
         buy_price = current_trade.get('buy_price', 0)
 
-        if holding_days >= 3:
-            if holding_days == 3 and i < len(ind.close_price) - 1:
+        if position_days >= 3:
+            if position_days == 3 and i < len(ind.close_price) - 1:
                 return False, None, None
-            if holding_days > 3:
+            if position_days > 3:
                 return True, ind.close_price[i], "持股超3天强制卖出"
-            if holding_days == 3 and i == len(ind.close_price) - 1:
+            if position_days == 3 and i == len(ind.close_price) - 1:
                 return False, None, None
 
         cur_price = ind.close_price[i]
@@ -105,8 +105,8 @@ class SanTianShouLianStrategy(BaseStrategy):
             return False, ""
         return True, signal.get('reason', '')
 
-    def should_sell(self, ind, i, holding, current_time):
-        ok, price, reason = self.sell_signal(ind, i, holding)
+    def should_sell(self, ind, i, position, current_time):
+        ok, price, reason = self.sell_signal(ind, i, position)
         if ok:
             return {'sell_price': price, 'reason': reason}
         return None

@@ -29,8 +29,8 @@ ACCOUNT_COLUMNS = frozenset([
     '总资产',        # 账户总资产（现金 + 持仓市值）
 ])
 
-# hold_position_data.csv — 当前持仓明细
-HOLD_POSITION_COLUMNS = frozenset([
+# position_data.csv — 当前持仓明细
+POSITION_COLUMNS = frozenset([
     '股票代码',
     '股票名称',
     '账户类型',
@@ -40,7 +40,7 @@ HOLD_POSITION_COLUMNS = frozenset([
     '买入价格',
     '买入理由',
     '买入数量',
-    '持仓天数',          # post_market_hold_position_data_update() 每天收盘 +1
+    '持仓天数',          # post_market_position_update() 每天收盘 +1
     '预期卖出价格',
     '今日买入状态',      # 0/1 — 当天是否买入过，防止重复买入
     '今日卖出状态',      # 0/1 — 当天是否卖出过
@@ -72,7 +72,7 @@ CHOSEN_STOCK_COLUMNS = frozenset([
 # ==================== 写入顺序（pd.DataFrame(columns=...) 用） ====================
 
 # executor.py 写持仓时的顺序（买入/加仓两条路径必须保持一致）
-HOLD_POSITION_WRITE_ORDER = [
+POSITION_WRITE_ORDER = [
     '股票代码', '股票名称', '账户类型', '策略名称', '交易类型',
     '买入日期', '买入价格', '买入理由', '买入数量', '持仓天数',
     '今日买入状态', '今日卖出状态', '今日加仓状态', '预期卖出价格',
