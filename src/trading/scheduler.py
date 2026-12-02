@@ -22,6 +22,7 @@ from src.data.akshare_contracts import (
     apply_contract, SPOT_COLUMN_MAP, SPOT_EN_COLS,
     FUND_FLOW_RANK_COLUMN_MAP, FUND_FLOW_RANK_EN_COLS,
 )
+from src.proxy.akshare_src.func import OutsideTradingWindowError
 from src.trading.executor import TradeAction, post_market_position_update
 from src.trading.engine import choose_stock_action, buy_stock_action, sell_stock_action
 from src.trading.worker_pool import destroy_resident_pool
@@ -98,8 +99,16 @@ def run(config: TradingConfig = None,
             # logger.info(f"A股股票资金流数据的获取程序，执行完毕")
 
             t0 = time.time()
-            spot_df = fetch_realtime_spot()
-            if spot_df is None:
+            try:
+                spot_df = fetch_realtime_spot()
+            except OutsideTradingWindowError as e:
+                logger.warning(f"行情获取跨越交易时段边界，放弃本轮（{e}）")
+                continue
+            except Exception as e:
+                logger.error(f"行情获取异常（{type(e).__name__}）: {e}")
+                continue
+            if spot_df.empty:
+                logger.warning("行情获取返回空 DataFrame，跳过本轮")
                 continue
 
             raw_count = len(spot_df)

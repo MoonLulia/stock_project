@@ -200,7 +200,7 @@ class HuangJingStrategy(BaseStrategy):
             from src.indicators.indicator_core import compute_indicators_minute
 
             min_df = fetch_minute_hist(stock_code, period='30', days=31)
-            if min_df is None:
+            if min_df.empty:
                 return False, "数据缺失: 30分钟行情"
             min_df = apply_contract(min_df, MINUTE_COLUMN_MAP, sort_by='时间',
                                    expected_en_cols=MINUTE_EN_COLS, sort_by_cn=True)
