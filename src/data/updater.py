@@ -363,7 +363,7 @@ def fetch_and_save_industry_board_mapping():
         temp_rows = []
         for _, stock in board_cons_df.iterrows():
             temp_rows.append({
-                '股票代码': str(stock['代码']).zfill(6),
+                '股票代码': stock['代码'],
                 '股票名称': stock['名称'],
                 '板块代码': board_code,
                 '板块名称': board_name
