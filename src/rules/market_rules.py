@@ -1,7 +1,13 @@
 """A股市场规则查询：板块涨跌停幅 + 交易时段常量与判断函数。"""
 
 # ---------- 标准库 ----------
-from datetime import time, datetime
+import logging
+from datetime import time, datetime, date
+
+# ---------- 本地模块 ----------
+from src.utils.paths import TRADE_CAL_PARQUET
+
+logger = logging.getLogger(__name__)
 
 
 TRADING_WINDOWS = (
@@ -9,24 +15,67 @@ TRADING_WINDOWS = (
     (time(13, 0), time(15, 0)),
 )
 
+# 交易日历 Parquet 的 trade_date 列是 datetime.date 对象（object dtype）
+# 懒加载 + 降级：Parquet 不存在时回退到 weekday 判断（覆盖周末，但法定节假日和调休会误判）
+_trade_dates_cache: set | None = None
+
+
+def _load_trade_dates() -> set:
+    """从本地交易日历 Parquet 加载交易日集合，失败时返回空集合。"""
+    global _trade_dates_cache
+    if _trade_dates_cache is not None:
+        return _trade_dates_cache
+    try:
+        import pandas as pd
+        if not TRADE_CAL_PARQUET.exists():
+            logger.warning(f"交易日历 Parquet 不存在（{TRADE_CAL_PARQUET}），回退到 weekday 判断")
+            _trade_dates_cache = set()
+            return _trade_dates_cache
+        df = pd.read_parquet(TRADE_CAL_PARQUET)
+        if df.empty or 'trade_date' not in df.columns:
+            logger.warning("交易日历 Parquet 为空或缺 trade_date 列，回退到 weekday 判断")
+            _trade_dates_cache = set()
+            return _trade_dates_cache
+        _trade_dates_cache = set(df['trade_date'].tolist())
+        logger.info(f"📅 交易日历已加载: {len(_trade_dates_cache)} 个交易日")
+    except Exception as e:
+        logger.warning(f"交易日历加载失败（{e}），回退到 weekday 判断")
+        _trade_dates_cache = set()
+    return _trade_dates_cache
+
+
+def _is_trading_day_by_calendar(today: date) -> bool | None:
+    """用交易日历判断今天是不是交易日。
+
+    返回: True=交易日 / False=非交易日 / None=Parquet 不可用（调用方降级 weekday）
+    """
+    trade_dates = _load_trade_dates()
+    if not trade_dates:
+        return None
+    return today in trade_dates
+
 
 def is_trading_day() -> bool:
-    """今天是不是A股交易日（只看星期，不看具体时间）
+    """今天是不是A股交易日。
 
-    用于 scheduler 入口校验：交易日任何时间都允许启动（开盘前自动等待，收盘后走
-    收盘处理），非交易日（周末）直接退出避免空转。
+    优先查本地交易日历 Parquet（覆盖法定节假日 + 调休），
+    Parquet 不可用时降级为 weekday() < 5（只排除周末，法定节假日/调休可能误判）。
     """
+    today = datetime.now().date()
+    result = _is_trading_day_by_calendar(today)
+    if result is not None:
+        return result
     return datetime.now().weekday() < 5
 
 
 def is_trading_time() -> bool:
-    """判断当前是否在交易时段内（排除周末）
+    """判断当前是否在交易时段内。
 
     唯一真相源——全项目所有需要判断"盘中 vs 盘后"的地方必须用这个函数，
     禁止自己手写 hour/minute 判断。
     """
     now = datetime.now()
-    if now.weekday() >= 5:
+    if not is_trading_day():
         return False
     current_time = now.time()
     return any(start <= current_time <= end for start, end in TRADING_WINDOWS)
@@ -52,7 +101,9 @@ def is_close_of_day() -> bool:
     market_rules.py 定义的标准收盘窗口，scheduler 禁止手写 hour==15 判断。
     """
     now = datetime.now()
-    return now.hour == 15 and now.weekday() < 5
+    if now.hour != 15:
+        return False
+    return is_trading_day()
 
 
 def get_limit_pct_by_code(stock_code: str) -> float:
