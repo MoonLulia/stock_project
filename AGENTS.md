@@ -558,9 +558,9 @@ install_patch(fast=True, retry=999999999)
 
 ##### internal_contracts.py 关键约束
 
-- 4 个 CSV 的列集合定义为 `frozenset` 常量：`ACCOUNT_COLUMNS`、`POSITION_COLUMNS`、`TRADE_LOG_COLUMNS`、`CHOSEN_STOCK_COLUMNS`
-- **所有向这 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加 `assert set(df.columns) == 对应_COLUMNS`** — executor.py 10 处 + engine.py 1 处，共 11 处已强制。改写入列时必须同步更新 internal_contracts.py 里的 frozenset
-- 列名用中文是因为 runtime CSV 同时给**人手动查看/修正**，跟通达信导出风格一致。如果将来想统一英文，只改 internal_contracts.py 字典值 + executor/engine 里引用常量替换硬编码即可，影响范围清晰可控
+- 4 个 CSV 的列定义为 `list` 常量（单一真相源，同时承担完整性校验 + 写入顺序）：`ACCOUNT_ORDER`、`POSITION_ORDER`、`TRADE_LOG_ORDER`、`CHOSEN_STOCK_ORDER`
+- **所有向这 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加 `assert set(df.columns) == set(对应_ORDER)`** — executor.py 10 处 + engine.py 1 处，共 11 处已强制。改写入列时只需改 internal_contracts.py 里对应的 list
+- 列名用中文是因为 runtime CSV 同时给**人手动查看/修正**，跟通达信导出风格一致。如果将来想统一英文，只改 internal_contracts.py list 值 + executor/engine 里引用常量替换硬编码即可，影响范围清晰可控
 
 ##### 行情原始列映射速查（akshare_contracts.py STOCK_COLUMN_MAP）
 
