@@ -26,9 +26,9 @@
 3. **扫硬规则 + 工具-场景匹配**——命令禁忌表、编码安全、本节以下的规则里有没有明确禁止这个操作的规则？这个工具是干什么的？用在什么上？匹配吗？（py_compile 是 Python 语法检查，用在 Markdown 上 = 不匹配；bash 命令如 `grep -r` = PS5 完全不存在）
 
    **如果这次操作是 RunCommand，必须额外过以下三个硬性检查**（历史上反复踩这三个坑）：
-   - ✅ **有没有用 `python -c "..."` 内联代码？**——**❌ 绝对禁止**。哪怕只有一行、哪怕代码很简单，只要 RunCommand 里出现了 `python -c`，立刻停下来，改写成 `.tmp/xxx.py` + `python .tmp/xxx.py`。三层引号嵌套（Trae 剥引号 → PS 解析 → Python 解析）是 AI 无法精确预测的黑盒，实测 100% 会炸
+   - ✅ **有没有用 `python -c "..."` 内联代码？**——**❌ 绝对禁止**。哪怕只有一行、哪怕代码很简单，只要 RunCommand 里出现了 `python -c`，立刻停下来，改写成根目录 `test_xxx.py` + `python test_xxx.py`。三层引号嵌套（Trae 剥引号 → PS 解析 → Python 解析）是 AI 无法精确预测的黑盒，实测 100% 会炸
    - ✅ **有没有用 Unix 命令？**——`grep`/`wc`/`head`/`tail`/`which`/`awk`/`sed`/`touch`/`find`（cmd 版）在 PS5 里完全不存在。必须改用 Glob/Grep 工具或 PS5 原生命令
-   - ✅ **引号嵌套超过两层了吗？**——RunCommand 里的引号链路：Trae JSON 外壳 `→` PS5 `→` Python/脚本。每一层都会重新解析，AI 无法精确预测最终到达 Python 的引号形态。超过两层嵌套 = 立刻停下来，换 .tmp 脚本方案
+   - ✅ **引号嵌套超过两层了吗？**——RunCommand 里的引号链路：Trae JSON 外壳 `→` PS5 `→` Python/脚本。每一层都会重新解析，AI 无法精确预测最终到达 Python 的引号形态。超过两层嵌套 = 立刻停下来，换根目录 test_xxx.py 脚本方案
 4. **文件/路径/编码安全**——Edit 有没有写精确 old_string？Write 会不会覆盖用户文件？路径是绝对路径吗？会不会碰 UTF-8 中文文件被 PS Set-Content 写坏？
 5. **后续 Git 步骤预告**——如果这次操作最终要 commit，commit message 全英文、commit 前扫 status、commit 后用 log 确认
 6. **RunCommand 后强制扫根目录**——任何 RunCommand 返回后，立刻 `Get-ChildItem -Directory` 和 `Get-ChildItem -File` 看项目根有没有多出奇怪东西（PS parser 可能静默把参数名当目录创建，exit code 0 不报错）
@@ -244,7 +244,9 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 
 ### 临时文件铁律
 
-所有临时验证脚本放 `.tmp/` 目录（已创建并加进 .gitignore），不要散落项目根。`git add -A` 很激进，会把项目根目录下所有东西都加进去。如果必须在根目录建临时文件，**改完正式文件后、git add 之前**必须 DeleteFile 删掉。
+**所有临时验证脚本直接放项目根目录**，命名规则 `test_xxx.py` 或 `experiment_xxx.py`（已被 `.gitignore` 的 `/test_*.py` 规则覆盖，不会被追踪）。
+
+**为什么不放 `.tmp/` 子目录？**——实测 `.tmp/` 子目录会导致 `Path(__file__).resolve().parent.parent` 这类路径拼接多出一层，容易把 `sys.path` 插错位置，而且调试时也不方便直接 `python test_xxx.py`。直接放根目录最简单、最不会出错。
 
 **commit 前必须 `git --no-pager status` 扫一眼**：改动文件列表里有没有临时脚本残留？有就 DeleteFile 删掉再继续。
 
@@ -259,7 +261,7 @@ install_patch(fast=True, retry=999999999)
 
 **触发场景**（全部适用）：
 - RunCommand 里直接调 `.venv\Scripts\python.exe -c "import akshare ..."`
-- 写 `.tmp/` 临时验证脚本测 akshare 接口
+- 写 `test_xxx.py` / `experiment_xxx.py` 临时验证脚本测 akshare 接口
 - 写任何触发网络请求的单元测试
 - **唯一例外**：`stock_trade.py` 入口已经装过了，它 import 的模块里不用重复装
 
