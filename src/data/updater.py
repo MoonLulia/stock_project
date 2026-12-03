@@ -2,6 +2,7 @@
 
 # ---------- 标准库 ----------
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 
@@ -32,6 +33,7 @@ from src.utils.paths import (
     STOCK_SPOT_PARQUET, TRADE_CAL_PARQUET,
     ETF_SPOT_PARQUET, LOF_SPOT_PARQUET,
     STOCK_FUND_RANK_PARQUET, INDEX_STOCK_INFO_PARQUET, HOT_RANK_PARQUET,
+    BOARD_NAME_PARQUET, BOARD_INDUSTRY_PARQUET, BOARD_CONS_RAW_DIR,
 )
 from src.utils.storage import atomic_write_parquet, read_parquet_safe
 
@@ -337,12 +339,6 @@ def update_board_industry_cons():
     获取所有行业板块的实时行情数据及其对应的成分股，
     将 [股票代码, 股票名称, 板块代码, 板块名称] 的映射关系保存为 Parquet。
     """
-    import threading
-    from concurrent.futures import ThreadPoolExecutor, as_completed
-    import pandas as pd
-    from src.utils.paths import BOARD_NAME_PARQUET, BOARD_INDUSTRY_PARQUET, BOARD_CONS_RAW_DIR
-    from src.utils.storage import atomic_write_parquet
-
     logger.info(f"🗂️ 行业板块及成分股映射数据的获取程序，开始执行")
     board_name_df = fetch_board_industry_name()
     atomic_write_parquet(board_name_df, BOARD_NAME_PARQUET)
