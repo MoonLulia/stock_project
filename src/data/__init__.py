@@ -16,6 +16,8 @@ from .fetcher import (
     fetch_stock_cyq,
     fetch_trade_calendar,
     fetch_lhb_detail,
+    fetch_fund_flow_rank,
+    fetch_index_stock_info,
 )
 from .loader import (
     load_stock_data,
@@ -32,6 +34,12 @@ from .updater import (
     update_index_daily,
     fetch_and_save_industry_board_mapping,
     update_trade_calendar,
+    update_stock_spot,
+    update_etf_spot,
+    update_lof_spot,
+    update_fund_flow_rank,
+    update_index_stock_info,
+    update_hot_rank,
 )
 
 __all__ = [
@@ -50,6 +58,8 @@ __all__ = [
     'fetch_stock_cyq',
     'fetch_trade_calendar',
     'fetch_lhb_detail',
+    'fetch_fund_flow_rank',
+    'fetch_index_stock_info',
     'load_stock_data',
     'load_etf_data',
     'load_lof_data',
@@ -62,4 +72,10 @@ __all__ = [
     'update_index_daily',
     'fetch_and_save_industry_board_mapping',
     'update_trade_calendar',
+    'update_stock_spot',
+    'update_etf_spot',
+    'update_lof_spot',
+    'update_fund_flow_rank',
+    'update_index_stock_info',
+    'update_hot_rank',
 ]
