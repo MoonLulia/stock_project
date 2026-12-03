@@ -77,7 +77,7 @@ LHB_CN_COLS = {
     '流通市值', '上榜原因', '上榜后1日', '上榜后2日', '上榜后5日', '上榜后10日',
 }
 # 注意：LHB_CN_COLS 没有对应 COLUMN_MAP，因为龙虎榜数据不落盘 Parquet，
-# fetcher.py:get_stock_lhb_detail() 直接返回 DataFrame 给调用方，消费端用中文列名。
+# fetcher.py:fetch_lhb_detail() 直接返回 DataFrame 给调用方，消费端用中文列名。
 
 SPOT_CN_COLS = {
     '代码', '名称', '最新价', '涨跌幅', '涨跌额',
