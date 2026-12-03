@@ -404,34 +404,28 @@ def check_en_cols(df, expected_cols, source_name):
         )
 
 
-def apply_contract(df, column_map, sort_by=None, expected_en_cols=None, sort_by_cn=False):
-    """对一个 DataFrame 应用列名映射 + 可选排序 + 可选英文列校验。
+def apply_contract(df, column_map, expected_en_cols, sort_by=None):
+    """对一个 DataFrame 应用列名映射 + 英文列校验 + 可选排序。
 
-    这是全项目唯一的 rename + sort + check_en_cols 入口。
-    loader.py 里三个 load_*_data 函数和策略侧的分钟线处理都调它。
+    这是全项目唯一的 rename + check_en_cols + sort 入口。
+    loader.py 里三个 load_*_data 函数、scheduler.py、策略侧分钟线处理都调它。
 
     Args:
         df: 原始 DataFrame（中文列名）
         column_map: 中文→英文列名映射字典，如 STOCK_COLUMN_MAP / MINUTE_COLUMN_MAP
-        sort_by: 可选，排序列名。默认传 rename 后的英文列名（如 'date'）；
-            sort_by_cn=True 时传原始中文列名（如 '日期' 或 '时间'）。
-        expected_en_cols: 可选，rename 后的英文列集合，传了才做 check_en_cols。
-        sort_by_cn: True 时 sort_by 是中文列名（在 rename 前做排序）。
+        expected_en_cols: 必填，rename 后的预期英文列集合，缺失抛 RuntimeError
+        sort_by: 可选，rename 后的排序列名（英文），如 'date' 或 'time'
 
     Returns:
-        rename 后（+ sort 后）的 DataFrame（英文列名）
+        rename（+ sort）后的 DataFrame（英文列名）
     """
-    if sort_by_cn and sort_by is not None and sort_by in df.columns:
-        df = df.sort_values(sort_by).reset_index(drop=True)
-
     df = df.rename(columns={
         cn: en for cn, en in column_map.items() if cn in df.columns
     })
 
-    if expected_en_cols is not None:
-        check_en_cols(df, expected_en_cols, "apply_contract")
+    check_en_cols(df, expected_en_cols, "apply_contract")
 
-    if not sort_by_cn and sort_by is not None and sort_by in df.columns:
+    if sort_by is not None and sort_by in df.columns:
         df = df.sort_values(sort_by).reset_index(drop=True)
 
     return df
