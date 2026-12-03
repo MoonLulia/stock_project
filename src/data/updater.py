@@ -381,30 +381,41 @@ def fetch_and_save_industry_board_mapping():
 
     logger.info(f"🏁 股票-板块映射记录数据的更新程序，执行完毕")
 
-def update_trade_calendar(max_age_days=30):
+def update_trade_calendar(min_future_days=90):
     """更新本地交易日历 Parquet。
 
-    交易日历变化极慢（一年仅几个调休日），本地文件未过期时直接返回缓存，
-    过期才远程拉取 + 落盘。
+    交易日历变化极慢（一年仅几个调休日），用 Parquet 内 max(trade_date) 距离
+    今天的天数判断是否需要更新——覆盖够远（默认 >= 90 天）才跳过远程请求。
+    不用 mtime 判断过期：新浪公布新调休时文件可能还"新"但数据不够用，
+    或数据还够但文件已"老"——mtime 无法准确反映覆盖范围。
 
-    返回: DataFrame（交易日历）。
+    参数:
+        min_future_days: max(trade_date) 距今天数的最小阈值，低于则远程重拉。
+            默认 90 天，覆盖未来 3 个月的调休安排（远超 1 个季度）。
     """
     if TRADE_CAL_PARQUET.exists():
-        mtime = datetime.fromtimestamp(TRADE_CAL_PARQUET.stat().st_mtime)
-        if (datetime.now() - mtime) < timedelta(days=max_age_days):
-            try:
-                cal = read_parquet_safe(TRADE_CAL_PARQUET)
-            except Exception as e:
-                logger.warning(f"交易日历缓存损坏（{e}），降级到远程更新")
-                cal = None
-            if cal is not None and not cal.empty:
-                logger.info(f"📅 交易日历缓存有效 ({mtime.date()})，跳过远程更新")
+        try:
+            cal = read_parquet_safe(TRADE_CAL_PARQUET)
+        except Exception as e:
+            logger.warning(f"交易日历缓存损坏（{e}），降级到远程更新")
+            cal = None
+        if cal is not None and not cal.empty and 'trade_date' in cal.columns:
+            max_date = cal['trade_date'].max()
+            if hasattr(max_date, 'date'):
+                max_date = max_date.date()
+            future_days = (max_date - datetime.now().date()).days
+            if future_days >= min_future_days:
+                logger.info(f"📅 交易日历缓存有效（覆盖到 {max_date}，距今天 {future_days} 天），跳过远程更新")
                 return cal
+            logger.info(f"📅 交易日历覆盖不够远（距今天仅 {future_days} 天，需 {min_future_days} 天），远程更新中...")
 
-    logger.info(f"📅 交易日历已过期或不存在，远程拉取中...")
     cal = fetch_trade_calendar()
     atomic_write_parquet(cal, TRADE_CAL_PARQUET)
-    logger.info(f"📅 交易日历已更新并落盘: {len(cal)} 行")
+    max_date = cal['trade_date'].max() if not cal.empty else None
+    if hasattr(max_date, 'date'):
+        max_date = max_date.date()
+    future = (max_date - datetime.now().date()).days if max_date else '?'
+    logger.info(f"📅 交易日历已更新并落盘: {len(cal)} 行，覆盖到 {max_date}（距今天 {future} 天）")
     return cal
 
 
