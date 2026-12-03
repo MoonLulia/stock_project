@@ -384,53 +384,47 @@ def fetch_and_save_industry_board_mapping():
 def update_trade_calendar(min_future_days=7):
     """更新本地交易日历 Parquet。
 
-    交易日历变化极慢（国务院每年仅公布 1-2 次调休安排），
-    直接用 Parquet 内 max(trade_date) 距今天数判断——够远就跳过，
-    不够远才远程 fetch（避免无意义请求被新浪风控）。
-
-    参数:
-        min_future_days: max(trade_date) 距今天的最小阈值，低于则触发远程 fetch。
-            默认 7 天。阈值越小越保守（更少白 fetch，但可能最多延迟 N 天发现
-            新公布的调休）；阈值越大越激进（更早 fetch，但可能多打扰 API）。
-            7 是平衡点：比 14 少 2 次无意义请求，最多延迟 7 天发现新数据
-            （实际几乎不会触发——国务院 11 月就公布下一年全年调休，
-            API 覆盖直接跳到 300+ 天，两个阈值都会跳过）。
+    交易日历一年仅变化几次（国务院公布调休），不像行情/日线每天都要拉，
+    所以加了覆盖距离判断：Parquet 内 max(trade_date) 距今天 >= min_future_days
+    就跳过远程请求，避免无意义调用被新浪风控。
     """
-    existing_max = None
-    cal = None
-    if TRADE_CAL_PARQUET.exists():
-        try:
-            cal = read_parquet_safe(TRADE_CAL_PARQUET)
-        except Exception as e:
-            logger.warning(f"交易日历缓存损坏（{e}），远程更新")
-            cal = None
-        if cal is not None and not cal.empty and 'trade_date' in cal.columns:
-            existing_max = cal['trade_date'].max()
-            if hasattr(existing_max, 'date'):
-                existing_max = existing_max.date()
-
     today = datetime.now().date()
-    if existing_max is not None:
-        future_days = (existing_max - today).days
-        if future_days >= min_future_days:
-            logger.info(
-                f"📅 交易日历覆盖足够（到 {existing_max}，距今天 {future_days} 天 >= {min_future_days}），跳过远程"
-            )
-            return cal
+    existing_max = _read_trade_calendar_max()
+
+    if existing_max is not None and (existing_max - today).days >= min_future_days:
+        logger.info(f"📅 交易日历覆盖到 {existing_max}，距今天 {(existing_max - today).days} 天，跳过远程")
+        return read_parquet_safe(TRADE_CAL_PARQUET)
 
     cal = fetch_trade_calendar()
-    fetched_max = cal['trade_date'].max() if not cal.empty else None
+    if cal.empty:
+        logger.warning("交易日历返回空 DataFrame")
+        return cal
+
+    fetched_max = cal['trade_date'].max()
     if hasattr(fetched_max, 'date'):
         fetched_max = fetched_max.date()
 
-    if existing_max is not None and fetched_max is not None and fetched_max <= existing_max:
-        logger.info(
-            f"📅 交易日历 API 无新数据（本地覆盖到 {existing_max}，API 仍到 {fetched_max}），不落盘"
-        )
+    if existing_max is not None and fetched_max <= existing_max:
+        logger.info(f"📅 交易日历无新数据（本地 {existing_max} vs API {fetched_max}），不落盘")
     else:
         atomic_write_parquet(cal, TRADE_CAL_PARQUET)
-        logger.info(f"📅 交易日历已更新并落盘: {len(cal)} 行，覆盖到 {fetched_max}")
+        logger.info(f"📅 交易日历已落盘: {len(cal)} 行，覆盖到 {fetched_max}")
     return cal
+
+
+def _read_trade_calendar_max():
+    """读本地交易日历 Parquet，返回 max(trade_date)；损坏/不存在/缺列返回 None。"""
+    if not TRADE_CAL_PARQUET.exists():
+        return None
+    try:
+        cal = read_parquet_safe(TRADE_CAL_PARQUET)
+    except Exception as e:
+        logger.warning(f"交易日历缓存损坏（{e}），远程更新")
+        return None
+    if cal.empty or 'trade_date' not in cal.columns:
+        return None
+    mx = cal['trade_date'].max()
+    return mx.date() if hasattr(mx, 'date') else mx
 
 
 # ==================== 实时行情元数据 ====================
