@@ -18,7 +18,7 @@ from src.utils.paths import (
     RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV, RUNTIME_CHOSEN_STOCK_CSV,
 )
 from src.utils.storage import atomic_write_csv, read_csv_safe
-from src.data.internal_contracts import CHOSEN_STOCK_COLUMNS
+from src.data.internal_contracts import CHOSEN_STOCK_ORDER
 from src.indicators.indicator_loader import load_and_compute_indicators_realtime
 from src.core import get_trading_strategy_class, get_trading_strategy_names
 from .executor import (
@@ -280,7 +280,7 @@ def choose_stock_action(spot_df, flow_rank_df, enabled_strategies=None, stock_po
     # ==========================================================================
     chosen_df = pd.DataFrame(detected_stocks, columns=['股票代码', '股票名称', '策略名称'])
     chosen_df = chosen_df.sort_values(by=['股票代码', '策略名称']).reset_index(drop=True)
-    assert set(chosen_df.columns) == CHOSEN_STOCK_COLUMNS, f"RUNTIME_CHOSEN_STOCK_CSV 列不匹配: 缺少 {CHOSEN_STOCK_COLUMNS - set(chosen_df.columns)}, 多余 {set(chosen_df.columns) - CHOSEN_STOCK_COLUMNS}"
+    assert set(chosen_df.columns) == set(CHOSEN_STOCK_ORDER), f"RUNTIME_CHOSEN_STOCK_CSV 列不匹配: 缺少 {set(CHOSEN_STOCK_ORDER) - set(chosen_df.columns)}, 多余 {set(chosen_df.columns) - set(CHOSEN_STOCK_ORDER)}"
     atomic_write_csv(chosen_df, RUNTIME_CHOSEN_STOCK_CSV)
     t_write_done = time.time()
 
