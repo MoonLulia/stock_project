@@ -339,7 +339,7 @@ install_patch(fast=True, retry=999999999)
 | 读 CSV（仅 runtime/ 层） | `read_csv_safe` | 文件不存在返回空 DataFrame |
 | 读 Parquet（仅 raw/ 层） | `read_parquet_safe` | 默认 `memory_map=True`（多进程共享物理页，省内存）→ 文件不存在返回空 DataFrame |
 
-stock_spot.parquet 的股票代码列上游 ak.stock_zh_a_spot_em() 已保证 6 位字符串，无需额外 zfill。板块成分股（board_industry_cons）DWD 层手动重构时仍用 zfill(6) 统一代码列格式。
+akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_cons_em` 等）已保证 str 类型 + 6 位长度。**格式契约由 fetcher 层负责**，updater 直接透传不做多余 `str().zfill(6)` 空转。例外：直接 `requests` 爬取的第三方 JSON（如新浪除权除息 `SECURITY_CODE` 字段），可能返回数字类型，需手动 `str().zfill(6)` 兜底。
 
 ### fetcher.py 统一契约（强制）
 
