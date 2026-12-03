@@ -27,8 +27,6 @@ from src.data.akshare_contracts import (
     INDEX_HIST_EN_COLS, BOARD_NAME_CN_COLS, BOARD_CONS_CN_COLS,
 )
 from src.proxy.proxy import default_proxy_manager
-from src.utils.paths import TRADE_CAL_PARQUET
-from src.utils.storage import read_parquet_safe, atomic_write_parquet
 
 logger = logging.getLogger(__name__)
 
@@ -250,23 +248,11 @@ def fetch_stock_cyq(stock_code, adjust):
 # ==================== 交易日历 ====================
 
 def fetch_trade_calendar():
-    """获取交易日历。
-
-    本地 Parquet 缓存 30 天过期才从 akshare 远程更新。
-    交易日历变化极慢（一年仅几个调休日），没必要每次远程拉 8797 行。
+    """拉取交易日历（纯远程获取，不负责落盘缓存）。
 
     契约: 所有异常原样上抛，空 df 原样返回。
     """
-    if TRADE_CAL_PARQUET.exists():
-        mtime = datetime.fromtimestamp(TRADE_CAL_PARQUET.stat().st_mtime)
-        if (datetime.now() - mtime) < timedelta(days=30):
-            cal = read_parquet_safe(TRADE_CAL_PARQUET)
-            if not cal.empty:
-                return cal
-
-    cal = ak.calendar_trade_date_hist_sina()
-    atomic_write_parquet(cal, TRADE_CAL_PARQUET)
-    return cal
+    return ak.calendar_trade_date_hist_sina()
 
 
 # ==================== 龙虎榜 ====================

@@ -16,6 +16,7 @@ from src.data.fetcher import (
     fetch_daily_hist, fetch_fund_flow,
     fetch_etf_spot, fetch_etf_hist, fetch_lof_spot, fetch_lof_hist,
     fetch_index_daily, fetch_board_industry_name, fetch_board_industry_cons,
+    fetch_trade_calendar,
 )
 from src.data.akshare_contracts import (
     STOCK_HIST_CN_COLS, FUND_FLOW_CN_COLS,
@@ -26,7 +27,7 @@ from src.data.akshare_contracts import (
 from src.utils.paths import (
     STOCK_DAILY_DIR, STOCK_FUND_FLOW_DIR,
     STOCK_CYQ_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR, INDEX_DAILY_DIR,
-    STOCK_SPOT_PARQUET
+    STOCK_SPOT_PARQUET, TRADE_CAL_PARQUET
 )
 from src.utils.storage import atomic_write_parquet, read_parquet_safe
 
@@ -371,3 +372,25 @@ def fetch_and_save_industry_board_mapping():
     atomic_write_parquet(board_cons_df_all, BOARD_INDUSTRY_PARQUET)
 
     logger.info(f"🏁 股票-板块映射记录数据的更新程序，执行完毕")
+
+def update_trade_calendar(max_age_days=30):
+    """更新本地交易日历 Parquet。
+
+    交易日历变化极慢（一年仅几个调休日），本地文件未过期时直接返回缓存，
+    过期才远程拉取 + 落盘。
+
+    返回: DataFrame（交易日历）。
+    """
+    if TRADE_CAL_PARQUET.exists():
+        mtime = datetime.fromtimestamp(TRADE_CAL_PARQUET.stat().st_mtime)
+        if (datetime.now() - mtime) < timedelta(days=max_age_days):
+            cal = read_parquet_safe(TRADE_CAL_PARQUET)
+            if not cal.empty:
+                logger.info(f"📅 交易日历缓存有效 ({mtime.date()})，跳过远程更新")
+                return cal
+
+    logger.info(f"📅 交易日历已过期或不存在，远程拉取中...")
+    cal = fetch_trade_calendar()
+    atomic_write_parquet(cal, TRADE_CAL_PARQUET)
+    logger.info(f"📅 交易日历已更新并落盘: {len(cal)} 行")
+    return cal
