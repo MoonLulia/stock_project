@@ -336,13 +336,14 @@ def fetch_and_save_industry_board_mapping():
     import threading
     from concurrent.futures import ThreadPoolExecutor, as_completed
     import pandas as pd
-    from src.utils.paths import BOARD_NAME_PARQUET, BOARD_INDUSTRY_PARQUET
+    from src.utils.paths import BOARD_NAME_PARQUET, BOARD_INDUSTRY_PARQUET, BOARD_CONS_RAW_DIR
     from src.utils.storage import atomic_write_parquet
 
     logger.info(f"🗂️ 行业板块及成分股映射数据的获取程序，开始执行")
     board_name_df = fetch_board_industry_name()
     atomic_write_parquet(board_name_df, BOARD_NAME_PARQUET)
-    logger.info(f"🏁 行业板块及成分股映射数据的获取程序，执行完毕")
+
+    BOARD_CONS_RAW_DIR.mkdir(parents=True, exist_ok=True)
 
     board_row_list = board_name_df.to_dict('records')
     mapping_rows = []
@@ -352,6 +353,9 @@ def fetch_and_save_industry_board_mapping():
         board_code = board_row['板块代码']
         board_name = board_row['板块名称']
         board_cons_df = fetch_board_industry_cons(board_code)
+
+        atomic_write_parquet(board_cons_df.copy(), BOARD_CONS_RAW_DIR / f"{board_code}.parquet")
+
         temp_rows = []
         for _, stock in board_cons_df.iterrows():
             temp_rows.append({
