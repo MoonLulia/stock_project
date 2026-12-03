@@ -46,9 +46,11 @@ def run(config: TradingConfig = None,
     logger.info(f"🚀 股票自动交易程序，执行开始！！！！！")
     logger.info(f"📋 启用策略: {enabled_list if enabled_list is not None else '全部'}")
 
-    # ========== 确保交易日历 Parquet 存在（30 天缓存，过期才远程拉） ==========
+    # ========== 确保交易日历 Parquet 存在 ==========
     # market_rules.is_trading_day() 依赖此 Parquet 判断交易日（覆盖法定节假日 + 调休），
-    # Parquet 不存在会直接 raise RuntimeError——不做静默降级（降级误判比崩溃更危险）
+    # Parquet 不存在会直接 raise RuntimeError——不做静默降级（降级误判比崩溃更危险）。
+    # update_trade_calendar 内部会判断 Parquet 覆盖距离（默认 >= 7 天就跳过远程请求），
+    # 避免无意义 HTTP 请求被新浪风控。
     update_trade_calendar()
 
     # ========== 入口校验：非交易日直接退出，交易日任何时间都允许启动 ==========
