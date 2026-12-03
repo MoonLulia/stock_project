@@ -392,8 +392,12 @@ def update_trade_calendar(max_age_days=30):
     if TRADE_CAL_PARQUET.exists():
         mtime = datetime.fromtimestamp(TRADE_CAL_PARQUET.stat().st_mtime)
         if (datetime.now() - mtime) < timedelta(days=max_age_days):
-            cal = read_parquet_safe(TRADE_CAL_PARQUET)
-            if not cal.empty:
+            try:
+                cal = read_parquet_safe(TRADE_CAL_PARQUET)
+            except Exception as e:
+                logger.warning(f"交易日历缓存损坏（{e}），降级到远程更新")
+                cal = None
+            if cal is not None and not cal.empty:
                 logger.info(f"📅 交易日历缓存有效 ({mtime.date()})，跳过远程更新")
                 return cal
 
