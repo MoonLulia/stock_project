@@ -427,6 +427,9 @@ LHB_CN_COLS = {
 # 指数日线（akshare 原生英文列，不是翻译结果）
 INDEX_HIST_EN_COLS = {'date', 'open', 'close', 'high', 'low', 'volume', 'amount'}
 
+# 指数列表（akshare 原生英文列，不是翻译结果）
+INDEX_INFO_EN_COLS = {'index_code', 'display_name', 'publish_date'}
+
 # 交易日历（fetcher.py 拉取后直接用，无消费端 EN_COLS）
 TRADE_CAL_COLS = {'trade_date'}
 

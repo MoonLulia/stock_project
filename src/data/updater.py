@@ -17,6 +17,8 @@ from src.data.fetcher import (
     fetch_etf_spot, fetch_etf_hist, fetch_lof_spot, fetch_lof_hist,
     fetch_index_daily, fetch_board_industry_name, fetch_board_industry_cons,
     fetch_trade_calendar,
+    fetch_realtime_spot, fetch_hot_rank,
+    fetch_fund_flow_rank, fetch_index_stock_info,
 )
 from src.data.akshare_contracts import (
     STOCK_HIST_CN_COLS, FUND_FLOW_CN_COLS,
@@ -27,7 +29,9 @@ from src.data.akshare_contracts import (
 from src.utils.paths import (
     STOCK_DAILY_DIR, STOCK_FUND_FLOW_DIR,
     STOCK_CYQ_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR, INDEX_DAILY_DIR,
-    STOCK_SPOT_PARQUET, TRADE_CAL_PARQUET
+    STOCK_SPOT_PARQUET, TRADE_CAL_PARQUET,
+    ETF_SPOT_PARQUET, LOF_SPOT_PARQUET,
+    STOCK_FUND_RANK_PARQUET, INDEX_STOCK_INFO_PARQUET, HOT_RANK_PARQUET,
 )
 from src.utils.storage import atomic_write_parquet, read_parquet_safe
 
@@ -398,3 +402,82 @@ def update_trade_calendar(max_age_days=30):
     atomic_write_parquet(cal, TRADE_CAL_PARQUET)
     logger.info(f"📅 交易日历已更新并落盘: {len(cal)} 行")
     return cal
+
+
+# ==================== 实时行情元数据 ====================
+def update_stock_spot():
+    """拉取全 A 股实时行情 → 落盘 STOCK_SPOT_PARQUET → 返回清洗后的 DataFrame。
+
+    这是 scheduler 盘中循环的高频主路径：每轮 fetch + 落盘 + 下游消费，
+    所以 updater 负责 fetch + 落盘 + zfill(6)（统一代码格式），返回 df 给 scheduler。
+
+    返回: 已 zfill(6) 代码列的 DataFrame。
+    """
+    logger.info("📥 A 股实时行情 → 落盘中...")
+    spot_df = fetch_realtime_spot()
+    if spot_df.empty:
+        logger.warning("A 股实时行情返回空 DataFrame")
+        return spot_df
+    spot_df = spot_df.copy()
+    spot_df['代码'] = spot_df['代码'].astype(str).str.zfill(6)
+    atomic_write_parquet(spot_df, STOCK_SPOT_PARQUET)
+    logger.info(f"📥 A 股实时行情已落盘: {len(spot_df)} 只")
+    return spot_df
+
+
+def update_etf_spot():
+    """拉取 ETF 实时行情 → 落盘 ETF_SPOT_PARQUET。"""
+    logger.info("📥 ETF 实时行情 → 落盘中...")
+    df = fetch_etf_spot()
+    if df.empty:
+        logger.warning("ETF 实时行情返回空 DataFrame")
+        return
+    atomic_write_parquet(df, ETF_SPOT_PARQUET)
+    logger.info(f"📥 ETF 实时行情已落盘: {len(df)} 只")
+
+
+def update_lof_spot():
+    """拉取 LOF 实时行情 → 落盘 LOF_SPOT_PARQUET。"""
+    logger.info("📥 LOF 实时行情 → 落盘中...")
+    df = fetch_lof_spot()
+    if df.empty:
+        logger.warning("LOF 实时行情返回空 DataFrame")
+        return
+    atomic_write_parquet(df, LOF_SPOT_PARQUET)
+    logger.info(f"📥 LOF 实时行情已落盘: {len(df)} 只")
+
+
+def update_fund_flow_rank():
+    """拉取个股资金流排名 → 落盘 STOCK_FUND_RANK_PARQUET。
+
+    注意: 上游限流较严，调用前确认不在限流冷却期内。
+    """
+    logger.info("📥 个股资金流排名 → 落盘中...")
+    df = fetch_fund_flow_rank()
+    if df.empty:
+        logger.warning("个股资金流排名返回空 DataFrame")
+        return
+    atomic_write_parquet(df, STOCK_FUND_RANK_PARQUET)
+    logger.info(f"📥 个股资金流排名已落盘: {len(df)} 只")
+
+
+def update_index_stock_info():
+    """拉取指数列表 → 落盘 INDEX_STOCK_INFO_PARQUET。"""
+    logger.info("📥 指数列表 → 落盘中...")
+    df = fetch_index_stock_info()
+    if df.empty:
+        logger.warning("指数列表返回空 DataFrame")
+        return
+    atomic_write_parquet(df, INDEX_STOCK_INFO_PARQUET)
+    logger.info(f"📥 指数列表已落盘: {len(df)} 个")
+
+
+def update_hot_rank():
+    """拉取东方财富人气榜 → 落盘 HOT_RANK_PARQUET。"""
+    logger.info("📥 人气榜 → 落盘中...")
+    df = fetch_hot_rank()
+    if df.empty:
+        logger.warning("人气榜返回空 DataFrame")
+        return
+    atomic_write_parquet(df, HOT_RANK_PARQUET)
+    logger.info(f"📥 人气榜已落盘: {len(df)} 名")

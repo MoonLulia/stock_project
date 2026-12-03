@@ -20,10 +20,10 @@ from src.data.akshare_contracts import (
     check_akshare_cols,
     MINUTE_CN_COLS, SPOT_CN_COLS,
     CYQ_CN_COLS, STOCK_HIST_CN_COLS, LHB_CN_COLS,
-    FUND_FLOW_CN_COLS, HOT_RANK_CN_COLS,
+    FUND_FLOW_CN_COLS, FUND_FLOW_RANK_CN_COLS, HOT_RANK_CN_COLS,
     ETF_HIST_CN_COLS, ETF_SPOT_CN_COLS,
     LOF_HIST_CN_COLS, LOF_SPOT_CN_COLS,
-    INDEX_HIST_EN_COLS, BOARD_NAME_CN_COLS, BOARD_CONS_CN_COLS,
+    INDEX_HIST_EN_COLS, INDEX_INFO_EN_COLS, BOARD_NAME_CN_COLS, BOARD_CONS_CN_COLS,
     TRADE_CAL_COLS,
 )
 from src.proxy.proxy import default_proxy_manager
@@ -259,3 +259,37 @@ def fetch_lhb_detail(start_date, end_date):
     if not result.empty:
         check_akshare_cols(result, LHB_CN_COLS, "stock_lhb_detail_em (龙虎榜)")
     return result
+
+
+# ==================== 个股资金流排名 ====================
+
+def fetch_fund_flow_rank(indicator="今日"):
+    """拉取个股资金流排名（profile="spot"，限流较严）。
+
+    契约: 所有异常原样上抛，空 df 原样返回，调用方自行降级。
+    内部: drop('序号')、drop_duplicates、check_akshare_cols。
+    """
+    default_proxy_manager.set_profile("spot")
+    try:
+        df = ak.stock_fund_flow_individual_rank_em(indicator=indicator)
+        if '序号' in df.columns:
+            df.drop(columns='序号', inplace=True)
+        df.drop_duplicates(inplace=True)
+        if not df.empty:
+            check_akshare_cols(df, FUND_FLOW_RANK_CN_COLS, "stock_fund_flow_individual_rank_em (个股资金流排名)")
+        return df
+    finally:
+        default_proxy_manager.clear_profile()
+
+
+# ==================== 指数列表 ====================
+
+def fetch_index_stock_info():
+    """拉取所有 A 股指数列表（akshare 原生英文列）。
+
+    契约: 所有异常原样上抛，空 df 原样返回，调用方自行降级。
+    """
+    df = ak.index_stock_info()
+    if not df.empty:
+        check_akshare_cols(df, INDEX_INFO_EN_COLS, "index_stock_info (指数列表)")
+    return df
