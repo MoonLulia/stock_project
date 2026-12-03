@@ -4,6 +4,9 @@
 import logging
 from datetime import time, datetime, date
 
+# ---------- 第三方 ----------
+import pandas as pd
+
 # ---------- 本地模块 ----------
 from src.utils.paths import TRADE_CAL_PARQUET
 
@@ -26,7 +29,6 @@ def _load_trade_dates() -> set:
     if _trade_dates_cache is not None:
         return _trade_dates_cache
     try:
-        import pandas as pd
         if not TRADE_CAL_PARQUET.exists():
             logger.warning(f"交易日历 Parquet 不存在（{TRADE_CAL_PARQUET}），回退到 weekday 判断")
             _trade_dates_cache = set()
@@ -65,7 +67,8 @@ def is_trading_day() -> bool:
     result = _is_trading_day_by_calendar(today)
     if result is not None:
         return result
-    return datetime.now().weekday() < 5
+    # 降级：只用 weekday 判断（排除周末，法定节假日/调休可能误判）
+    return today.weekday() < 5
 
 
 def is_trading_time() -> bool:
