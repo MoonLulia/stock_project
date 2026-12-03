@@ -14,7 +14,8 @@ from .fetcher import (
     fetch_board_industry_name,
     fetch_board_industry_cons,
     fetch_stock_cyq,
-    get_stock_lhb_detail,
+    fetch_trade_calendar,
+    fetch_lhb_detail,
 )
 from .loader import (
     load_stock_data,
@@ -46,7 +47,8 @@ __all__ = [
     'fetch_board_industry_name',
     'fetch_board_industry_cons',
     'fetch_stock_cyq',
-    'get_stock_lhb_detail',
+    'fetch_trade_calendar',
+    'fetch_lhb_detail',
     'load_stock_data',
     'load_etf_data',
     'load_lof_data',

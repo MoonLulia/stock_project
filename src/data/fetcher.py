@@ -247,12 +247,15 @@ def fetch_stock_cyq(stock_code, adjust):
             raise
 
 
-# ==================== 工具函数 ====================
+# ==================== 交易日历 ====================
 
-def _get_trade_calendar():
-    """获取交易日历：本地 Parquet 缓存，超过 30 天再从 akshare 更新。
+def fetch_trade_calendar():
+    """获取交易日历。
 
+    本地 Parquet 缓存 30 天过期才从 akshare 远程更新。
     交易日历变化极慢（一年仅几个调休日），没必要每次远程拉 8797 行。
+
+    契约: 所有异常原样上抛，空 df 原样返回。
     """
     if TRADE_CAL_PARQUET.exists():
         mtime = datetime.fromtimestamp(TRADE_CAL_PARQUET.stat().st_mtime)
@@ -268,16 +271,12 @@ def _get_trade_calendar():
 
 # ==================== 龙虎榜 ====================
 
-def get_stock_lhb_detail():
-    """拉取最近一个已过去的交易日的龙虎榜详情。
+def fetch_lhb_detail(start_date, end_date):
+    """拉取指定日期区间的龙虎榜详情。
 
+    参数: start_date / end_date — YYYYMMDD 字符串（由调用方决定查哪段）。
     契约: 所有异常原样上抛，空 df 原样返回，调用方自行降级。
     """
-    trade_cal = _get_trade_calendar()
-    today = datetime.now().date()
-    past_dates = [d for d in trade_cal['trade_date'] if d < today]
-    latest = past_dates[-1].strftime('%Y%m%d')
-
-    result = ak.stock_lhb_detail_em(start_date=latest, end_date=latest)
+    result = ak.stock_lhb_detail_em(start_date=start_date, end_date=end_date)
     check_akshare_cols(result, LHB_CN_COLS, "stock_lhb_detail_em (龙虎榜)")
     return result
