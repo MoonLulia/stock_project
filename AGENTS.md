@@ -465,16 +465,23 @@ install_patch(fast=True, retry=999999999)
 | `market_data/raw/etf_daily_hist/` | ETF 日线行情（1448 文件） |
 | `market_data/raw/lof_daily_hist/` | LOF 日线行情（390 文件） |
 | `market_data/raw/index_daily/` | 指数日线行情（2 文件） |
+| `market_data/raw/board_cons_raw/` | 行业板块成分股 ODS 层（496 文件） |
 
 #### 元数据快照（Parquet，每类一个文件，活跃使用）
 
-| 路径 | 文件 | 写入方 | 读取方 | 更新频率 | 内容 |
-|------|------|--------|--------|---------|------|
-| `market_data/raw/stock_meta/` | `stock_spot.parquet` | `src/trading/scheduler.py`（盘中每轮） | executor.py、updater.py（取股票列表）、engine.py | 盘中每轮 | 全市场 A 股实时行情快照（股票代码/名称/价格/涨跌幅等 ~16 列） |
-| ↑ | `fund_flow_rank.parquet` | `src/trading/scheduler.py`（盘中每轮） | executor.py、engine.py | 盘中每轮 | 个股资金流排名快照 |
-| ↑ | `board_industry_cons.parquet` | `src/data/updater.fetch_and_save_industry_board_mapping()` | pool_resolver.py、stock_pool_resolver.py（板块选股）、config.py | 手动触发（板块数据稳定） | 行业板块成分股（板块名→股票代码列表） |
-| ↑ | `board_industry_names.parquet` | ↑ | 同板块成分 | 同板块成分 | 行业板块名称列表 |
-| ↑ | `index_stock_info.parquet` | scheduler.py | scheduler.py | 盘后 | 指数成分股映射表（业务合成，非单一 API） |
+| 路径 | 文件 | 写入方 | 更新方式 | 内容 |
+|------|------|--------|---------|------|
+| `market_data/raw/stock_meta/` | `stock_spot.parquet` | `scheduler.py` L117 | ✅ 盘中每轮自动 | 全市场 A 股实时行情快照（22 列） |
+| ↑ | `board_industry_cons.parquet` | `updater.fetch_and_save_industry_board_mapping()` | ✅ 每跑 updater 自动 | 行业板块成分股 DWD 层（4 列映射表，合并所有板块） |
+| ↑ | `board_industry_names.parquet` | ↑ | ✅ 每跑 updater 自动 | 行业板块名称列表（13 列上游原样） |
+| ↑ | `hot_rank.parquet` | updater（hot_rank） | ✅ 每跑 updater 自动 | 人气榜前 100 名（6 列） |
+| ↑ | `etf_spot.parquet` | ❌ scheduler L202 被注释 | ⚠️ **手动更新** | ETF 实时行情（37 列，容易被限流） |
+| ↑ | `lof_spot.parquet` | ❌ scheduler L207 被注释 | ⚠️ **手动更新** | LOF 实时行情（14 列） |
+| ↑ | `fund_flow_rank.parquet` | ❌ scheduler L88/L178 被注释 | ⚠️ **手动更新** | 个股资金流排名（14 列，限流严格） |
+| ↑ | `index_stock_info.parquet` | ❌ scheduler L186 被注释 | ⚠️ **手动更新** | 指数列表（3 列，相对静态） |
+
+> **scheduler.py 中被注释的写入行**：因为"过于消耗 IP"而关闭。如果要恢复 ETF/LOF/资金流实盘，先取消对应注释再验证代理配额。
+> 手动更新命令示例：`.venv\Scripts\python.exe -c "import akshare as ak; ..."` 直接拉上游 `ak.*` 存原始数据。
 
 #### 指数成分股（Parquet，每指数一个文件，活跃使用）
 
@@ -547,8 +554,10 @@ install_patch(fast=True, retry=999999999)
 
 ##### akshare_contracts.py 关键约束
 
+- **本地存储原则（铁律）**：所有 raw/ 层 Parquet **严格保留上游原始列和原始数据**——不 rename、不加工、不补列、不删除列。Parquet 是"保真快照"，下游消费端需要什么列/格式由 loader 层 `apply_contract()` 负责翻译和筛选。上游 API 变更时，快照能直接对比出差异。例外：板块成分股有两层落盘，ODS 层 `board_cons_raw/` 严格保真上游 16 列，DWD 层 `board_industry_cons.parquet` 是消费端需要的 4 列映射表（由 updater 手工重构，两层之间由代码连接）
 - **`apply_contract(df, COLUMN_MAP)` 是全项目唯一翻译入口** — 读 Parquet 后必须调，禁止手动 `df.rename()` 或硬编码中文列消费
-- 磁盘 Parquet 严格保留 akshare 原始列名（保真快照），源头变更自动报错（下次运行 apply_contract 发现多余列会被 `df.rename` 静默忽略，需关注日志）
+- 源头层 Parquet 列名风格：**中文**（akshare 原生列名，保真快照）；消费端 DataFrame 列名风格：**英文**（由 `apply_contract()` 翻译）
+- 板块成分股 DWD 层的"股票代码"列是 updater 从上游 `'代码'` rename 来的（不是我们凭空加的），板块代码/名称也是 updater 合并时从函数参数带入的（上游返回里没有板块标识，因为成分股是按板块代码查的）
 - 当前维护 11 组 COLUMN_MAP：
   - 日线行情：`STOCK_COLUMN_MAP`、`ETF_COLUMN_MAP`、`LOF_COLUMN_MAP`
   - 分钟线：`MINUTE_COLUMN_MAP`
@@ -1503,9 +1512,15 @@ finally:
 | `fund_flow_rank.parquet` | 个股资金流排名快照 | `ak.stock_fund_flow_rank_em()` |
 | `etf_spot.parquet` | ETF 实时行情快照 | `ak.fund_etf_spot_em()` |
 | `lof_spot.parquet` | LOF 实时行情快照 | `ak.fund_lof_spot_em()` |
-| `board_industry_cons.parquet` | 行业板块成分股（全行业） | `ak.stock_board_industry_cons_em()` |
+| `board_industry_cons.parquet` | 行业板块成分股 DWD 层（全行业合并表） | `ak.stock_board_industry_cons_em()` |
 | `board_industry_names.parquet` | 行业板块名称列表 | `ak.stock_board_industry_name_em()` |
-| `index_stock_info.parquet` | 指数成分股映射表 | （业务合成，非单一 API） |
+| `index_stock_info.parquet` | 指数列表（732 个指数） | `ak.index_stock_info()` |
+
+板块成分股 ODS 层（`board_cons_raw/`，每板块一个文件）：
+
+| 业务文件名 | 含义 | 上游 API（仅参考） |
+|---|---|---|
+| `{板块代码}.parquet` | 单板块成分股原始 16 列（严格保真） | `ak.stock_board_industry_cons_em(symbol)` |
 
 指数成分股目录（`index_cons/`）下的文件：
 
