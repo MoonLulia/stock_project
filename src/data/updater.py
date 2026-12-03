@@ -334,10 +334,23 @@ def update_index_daily():
     logger.info("🏁 获取股票回测指数行情日频率数据程序执行完毕")
 
 # ==================== 行业板块映射 ====================
+def _fetch_one_board(board_code: str, board_name: str) -> list:
+    board_cons_df = fetch_board_industry_cons(board_code)
+    atomic_write_parquet(board_cons_df.copy(), BOARD_CONS_RAW_DIR / f"{board_code}.parquet")
+    df = board_cons_df[['代码', '名称']].rename(columns={'代码': '股票代码', '名称': '股票名称'})
+    df['板块代码'] = board_code
+    df['板块名称'] = board_name
+    return df.to_dict('records')
+
+
 def update_board_industry_cons():
     """
     获取所有行业板块的实时行情数据及其对应的成分股，
     将 [股票代码, 股票名称, 板块代码, 板块名称] 的映射关系保存为 Parquet。
+
+    并发模型：子线程各自写 ODS 层（BOARD_CONS_RAW_DIR/*.parquet），
+    主线程收集返回值后统一拼 DWD 层（BOARD_INDUSTRY_PARQUET），
+    任一板块异常独立隔离，不影响其他板块。
     """
     logger.info(f"🗂️ 行业板块及成分股映射数据的获取程序，开始执行")
     board_name_df = fetch_board_industry_name()
@@ -346,33 +359,21 @@ def update_board_industry_cons():
     BOARD_CONS_RAW_DIR.mkdir(parents=True, exist_ok=True)
 
     board_row_list = board_name_df.to_dict('records')
-    mapping_rows = []
-    lock = threading.Lock()
-
-    def fetch_board_stocks(board_row):
-        board_code = board_row['板块代码']
-        board_name = board_row['板块名称']
-        board_cons_df = fetch_board_industry_cons(board_code)
-
-        atomic_write_parquet(board_cons_df.copy(), BOARD_CONS_RAW_DIR / f"{board_code}.parquet")
-
-        temp_rows = []
-        for _, stock in board_cons_df.iterrows():
-            temp_rows.append({
-                '股票代码': stock['代码'],
-                '股票名称': stock['名称'],
-                '板块代码': board_code,
-                '板块名称': board_name
-            })
-        with lock:
-            mapping_rows.extend(temp_rows)
+    results = []
 
     with ThreadPoolExecutor(max_workers=15) as executor:
-        futures = {executor.submit(fetch_board_stocks, board_row): board_row for board_row in board_row_list}
+        futures = {
+            executor.submit(_fetch_one_board, row['板块代码'], row['板块名称']): row['板块名称']
+            for row in board_row_list
+        }
         for future in as_completed(futures):
-            future.result()
+            board_name = futures[future]
+            try:
+                results.extend(future.result())
+            except Exception as e:
+                logger.error(f"板块 {board_name} 获取失败: {e}")
 
-    board_cons_df_all = pd.DataFrame(mapping_rows)
+    board_cons_df_all = pd.DataFrame(results)
     atomic_write_parquet(board_cons_df_all, BOARD_INDUSTRY_PARQUET)
 
     logger.info(f"🏁 股票-板块映射记录数据的更新程序，执行完毕")
