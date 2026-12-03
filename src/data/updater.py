@@ -389,7 +389,15 @@ def update_trade_calendar(min_future_days=7):
     就跳过远程请求，避免无意义调用被新浪风控。
     """
     today = datetime.now().date()
-    existing_max = _read_trade_calendar_max()
+    existing_max = None
+    if TRADE_CAL_PARQUET.exists():
+        try:
+            cal = read_parquet_safe(TRADE_CAL_PARQUET)
+            if not cal.empty and 'trade_date' in cal.columns:
+                mx = cal['trade_date'].max()
+                existing_max = mx.date() if hasattr(mx, 'date') else mx
+        except Exception as e:
+            logger.warning(f"交易日历缓存损坏（{e}），远程更新")
 
     if existing_max is not None and (existing_max - today).days >= min_future_days:
         logger.info(f"📅 交易日历覆盖到 {existing_max}，距今天 {(existing_max - today).days} 天，跳过远程")
@@ -410,21 +418,6 @@ def update_trade_calendar(min_future_days=7):
         atomic_write_parquet(cal, TRADE_CAL_PARQUET)
         logger.info(f"📅 交易日历已落盘: {len(cal)} 行，覆盖到 {fetched_max}")
     return cal
-
-
-def _read_trade_calendar_max():
-    """读本地交易日历 Parquet，返回 max(trade_date)；损坏/不存在/缺列返回 None。"""
-    if not TRADE_CAL_PARQUET.exists():
-        return None
-    try:
-        cal = read_parquet_safe(TRADE_CAL_PARQUET)
-    except Exception as e:
-        logger.warning(f"交易日历缓存损坏（{e}），远程更新")
-        return None
-    if cal.empty or 'trade_date' not in cal.columns:
-        return None
-    mx = cal['trade_date'].max()
-    return mx.date() if hasattr(mx, 'date') else mx
 
 
 # ==================== 实时行情元数据 ====================
