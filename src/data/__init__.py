@@ -31,6 +31,7 @@ from .updater import (
     update_stock_cyq,
     update_index_daily,
     fetch_and_save_industry_board_mapping,
+    update_trade_calendar,
 )
 
 __all__ = [
@@ -60,4 +61,5 @@ __all__ = [
     'update_stock_cyq',
     'update_index_daily',
     'fetch_and_save_industry_board_mapping',
+    'update_trade_calendar',
 ]
