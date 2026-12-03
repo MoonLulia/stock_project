@@ -10,6 +10,7 @@ from src.data import (
     update_stock_spot,
     update_stock_daily,
     update_stock_fund_flow,
+    update_trade_calendar,
 )
 from src.data.akshare_contracts import (
     apply_contract, SPOT_COLUMN_MAP, SPOT_EN_COLS,
@@ -45,11 +46,19 @@ def run(config: TradingConfig = None,
     logger.info(f"🚀 股票自动交易程序，执行开始！！！！！")
     logger.info(f"📋 启用策略: {enabled_list if enabled_list is not None else '全部'}")
 
-    # ========== 入口校验：非交易日（周末）直接退出，交易日任何时间都允许启动 ==========
+    # ========== 确保交易日历 Parquet 存在（30 天缓存，过期才远程拉） ==========
+    # market_rules.is_trading_day() 优先查交易日历，覆盖法定节假日 + 调休，
+    # Parquet 不存在时降级为 weekday() 判断（仅排除周末）
+    try:
+        update_trade_calendar()
+    except Exception as e:
+        logger.warning(f"交易日历更新失败（{e}），后续时间判断将降级为 weekday 判断")
+
+    # ========== 入口校验：非交易日直接退出，交易日任何时间都允许启动 ==========
     # 交易日开盘前（如 08:00 启动）会走主循环 else 分支 sleep 等待，到 09:30 自动进入交易
     if not is_trading_day():
         logger.warning("=" * 70)
-        logger.warning(f"⚠️  今天不是交易日（周末），自动交易程序不启动")
+        logger.warning(f"⚠️  今天不是交易日，自动交易程序不启动")
         logger.warning("=" * 70)
         return
 
