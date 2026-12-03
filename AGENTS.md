@@ -554,7 +554,7 @@ install_patch(fast=True, retry=999999999)
 
 ##### akshare_contracts.py 关键约束
 
-- **本地存储原则（铁律）**：所有 raw/ 层 Parquet **严格保留上游原始列和原始数据**——不 rename、不加工、不补列、不删除列。Parquet 是"保真快照"，下游消费端需要什么列/格式由 loader 层 `apply_contract()` 负责翻译和筛选。上游 API 变更时，快照能直接对比出差异。例外：板块成分股有两层落盘，ODS 层 `board_cons_raw/` 严格保真上游 16 列，DWD 层 `board_industry_cons.parquet` 是消费端需要的 4 列映射表（由 updater 手工重构，两层之间由代码连接）
+- **本地存储原则（铁律）**：所有 raw/ 层 Parquet **严格保留上游原始列和原始数据**——不 rename、不加工、不补列、不删除列。Parquet 是"保真快照"，下游消费端需要什么列/格式由 loader 层 `apply_contract()` 负责翻译和筛选。上游 API 变更时，快照能直接对比出差异。**例外 1**：板块成分股有两层落盘，ODS 层 `board_cons_raw/` 严格保真上游 16 列，DWD 层 `board_industry_cons.parquet` 是消费端需要的 4 列映射表（由 updater 手工重构，两层之间由代码连接）。**例外 2**：fetcher 层统一 drop 东方财富 API 的 `序号` 列——这是 akshare 从东方财富 `f1` 字段 rename 来的分页行索引（1,2,3...），不是股票行情数据，每次拉取都变，无持久化价值，全项目无下游消费。所有涉及东方财富 `stock_zh_a_spot_em` / `fund_etf_spot_em` / `fund_lof_spot_em` / `stock_fund_flow_individual_rank_em` 的 fetcher 函数都 drop 此列
 - **`apply_contract(df, COLUMN_MAP)` 是全项目唯一翻译入口** — 读 Parquet 后必须调，禁止手动 `df.rename()` 或硬编码中文列消费
 - 源头层 Parquet 列名风格：**中文**（akshare 原生列名，保真快照）；消费端 DataFrame 列名风格：**英文**（由 `apply_contract()` 翻译）
 - 板块成分股 DWD 层的"股票代码"列是 updater 从上游 `'代码'` rename 来的（不是我们凭空加的），板块代码/名称也是 updater 合并时从函数参数带入的（上游返回里没有板块标识，因为成分股是按板块代码查的）
