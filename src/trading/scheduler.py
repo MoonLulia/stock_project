@@ -115,7 +115,7 @@ def run(config: TradingConfig = None,
             trade_action.send_stock_message_all()
             post_market_position_update()
 
-            # 日线 & 资金流：updater 内部批量拉取 + 落盘，约数分钟
+            # 日线 & 资金流：updater 内部批量拉取 + 落盘，约 30 分钟（收盘后程序会在此卡住）
             update_stock_daily()
             update_stock_fund_flow()
 
