@@ -381,41 +381,78 @@ def fetch_and_save_industry_board_mapping():
 
     logger.info(f"🏁 股票-板块映射记录数据的更新程序，执行完毕")
 
-def update_trade_calendar(min_future_days=90):
+def update_trade_calendar(refresh_interval_days=7):
     """更新本地交易日历 Parquet。
 
-    交易日历变化极慢（一年仅几个调休日），用 Parquet 内 max(trade_date) 距离
-    今天的天数判断是否需要更新——覆盖够远（默认 >= 90 天）才跳过远程请求。
-    不用 mtime 判断过期：新浪公布新调休时文件可能还"新"但数据不够用，
-    或数据还够但文件已"老"——mtime 无法准确反映覆盖范围。
+    交易日历变化极慢（国务院每年仅公布 1-2 次全年调休安排），
+    用 sidecar 元数据（.meta.json）记录上次 fetch 时间 + API 返回的 max_date。
+    距离上次 fetch 还不到 refresh_interval_days（默认 7 天）→ 跳过，
+    避免每次启动都白请求一次（新浪 API 返回范围由官方公布节奏决定，不会天天变）。
+    过期或 sidecar 不存在 → fetch → 对比 max_date → 有变化才落盘。
 
     参数:
-        min_future_days: max(trade_date) 距今天数的最小阈值，低于则远程重拉。
-            默认 90 天，覆盖未来 3 个月的调休安排（远超 1 个季度）。
+        refresh_interval_days: 两次远程 fetch 之间的最小间隔天数，默认 7 天。
+            7 天远小于官方公布新调休的间隔（通常每月甚至每季度一次），
+            保证不会错过新增数据的同时避免无意义请求。
     """
+    import json
+    from pathlib import Path
+
+    meta_path = TRADE_CAL_PARQUET.with_suffix('.meta.json')
+
+    # 1. sidecar 有效 + 未过期 → 直接读 Parquet 返回
+    if meta_path.exists() and TRADE_CAL_PARQUET.exists():
+        try:
+            meta = json.loads(meta_path.read_text(encoding='utf-8'))
+            last_fetch = datetime.fromisoformat(meta['last_fetch'])
+            if (datetime.now() - last_fetch).days < refresh_interval_days:
+                try:
+                    cal = read_parquet_safe(TRADE_CAL_PARQUET)
+                    if not cal.empty:
+                        logger.info(
+                            f"📅 交易日历近期已更新（{last_fetch.date()}，API 覆盖到 {meta.get('api_max', '?')}），跳过远程"
+                        )
+                        return cal
+                except Exception as e:
+                    logger.warning(f"交易日历缓存损坏（{e}），降级到远程更新")
+        except Exception as e:
+            logger.warning(f"sidecar 元数据损坏（{e}），忽略并触发远程更新")
+
+    # 2. 远程 fetch → 对比 → 有变化才落盘
+    cal = fetch_trade_calendar()
+    fetched_max = cal['trade_date'].max() if not cal.empty else None
+    if hasattr(fetched_max, 'date'):
+        fetched_max = fetched_max.date()
+    fetched_max_str = str(fetched_max) if fetched_max else None
+
+    # 对比现有数据的 max_date（如果 Parquet 存在）
+    existing_max = None
     if TRADE_CAL_PARQUET.exists():
         try:
-            cal = read_parquet_safe(TRADE_CAL_PARQUET)
-        except Exception as e:
-            logger.warning(f"交易日历缓存损坏（{e}），降级到远程更新")
-            cal = None
-        if cal is not None and not cal.empty and 'trade_date' in cal.columns:
-            max_date = cal['trade_date'].max()
-            if hasattr(max_date, 'date'):
-                max_date = max_date.date()
-            future_days = (max_date - datetime.now().date()).days
-            if future_days >= min_future_days:
-                logger.info(f"📅 交易日历缓存有效（覆盖到 {max_date}，距今天 {future_days} 天），跳过远程更新")
-                return cal
-            logger.info(f"📅 交易日历覆盖不够远（距今天仅 {future_days} 天，需 {min_future_days} 天），远程更新中...")
+            import pandas as _pd
+            existing = _pd.read_parquet(TRADE_CAL_PARQUET, columns=['trade_date'])
+            if not existing.empty:
+                existing_max = existing['trade_date'].max()
+                if hasattr(existing_max, 'date'):
+                    existing_max = existing_max.date()
+        except Exception:
+            pass
 
-    cal = fetch_trade_calendar()
-    atomic_write_parquet(cal, TRADE_CAL_PARQUET)
-    max_date = cal['trade_date'].max() if not cal.empty else None
-    if hasattr(max_date, 'date'):
-        max_date = max_date.date()
-    future = (max_date - datetime.now().date()).days if max_date else '?'
-    logger.info(f"📅 交易日历已更新并落盘: {len(cal)} 行，覆盖到 {max_date}（距今天 {future} 天）")
+    if existing_max is not None and fetched_max is not None and fetched_max <= existing_max:
+        logger.info(
+            f"📅 交易日历 API 无新数据（本地覆盖到 {existing_max}，API 仍到 {fetched_max}），不落盘"
+        )
+    else:
+        atomic_write_parquet(cal, TRADE_CAL_PARQUET)
+        logger.info(f"📅 交易日历已更新并落盘: {len(cal)} 行，覆盖到 {fetched_max}")
+
+    # 3. 更新 sidecar
+    meta = {
+        'last_fetch': datetime.now().isoformat(),
+        'api_max': fetched_max_str,
+        'row_count': len(cal),
+    }
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding='utf-8')
     return cal
 
 
