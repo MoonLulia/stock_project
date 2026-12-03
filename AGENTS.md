@@ -469,19 +469,19 @@ install_patch(fast=True, retry=999999999)
 
 #### 元数据快照（Parquet，每类一个文件，活跃使用）
 
-| 路径 | 文件 | 写入方 | 更新方式 | 内容 |
-|------|------|--------|---------|------|
-| `market_data/raw/stock_meta/` | `stock_spot.parquet` | `scheduler.py` L117 | ✅ 盘中每轮自动 | 全市场 A 股实时行情快照（22 列） |
-| ↑ | `board_industry_cons.parquet` | `updater.fetch_and_save_industry_board_mapping()` | ✅ 每跑 updater 自动 | 行业板块成分股 DWD 层（4 列映射表，合并所有板块） |
-| ↑ | `board_industry_names.parquet` | ↑ | ✅ 每跑 updater 自动 | 行业板块名称列表（13 列上游原样） |
-| ↑ | `hot_rank.parquet` | updater（hot_rank） | ✅ 每跑 updater 自动 | 人气榜前 100 名（6 列） |
-| ↑ | `etf_spot.parquet` | ❌ scheduler L202 被注释 | ⚠️ **手动更新** | ETF 实时行情（37 列，容易被限流） |
-| ↑ | `lof_spot.parquet` | ❌ scheduler L207 被注释 | ⚠️ **手动更新** | LOF 实时行情（14 列） |
-| ↑ | `fund_flow_rank.parquet` | ❌ scheduler L88/L178 被注释 | ⚠️ **手动更新** | 个股资金流排名（14 列，限流严格） |
-| ↑ | `index_stock_info.parquet` | ❌ scheduler L186 被注释 | ⚠️ **手动更新** | 指数列表（3 列，相对静态） |
+| 路径 | 文件 | 写入方函数 | 触发方式 | 内容 |
+|------|------|-----------|---------|------|
+| `market_data/raw/stock_meta/` | `stock_spot.parquet` | `updater.update_stock_spot()` | ✅ 盘中每轮（scheduler 调） | 全市场 A 股实时行情快照（22 列） |
+| ↑ | `board_industry_cons.parquet` | `updater.fetch_and_save_industry_board_mapping()` | ✅ 手动/盘后 | 行业板块成分股 DWD 层（4 列映射表） |
+| ↑ | `board_industry_names.parquet` | ↑ | ✅ 手动/盘后 | 行业板块名称列表（13 列上游原样） |
+| ↑ | `hot_rank.parquet` | `updater.update_hot_rank()` | ✅ 手动/盘后 | 人气榜前 100 名（6 列） |
+| ↑ | `etf_spot.parquet` | `updater.update_etf_spot()` | ✅ 手动/盘后 | ETF 实时行情（37 列，限流较严） |
+| ↑ | `lof_spot.parquet` | `updater.update_lof_spot()` | ✅ 手动/盘后 | LOF 实时行情（14 列） |
+| ↑ | `fund_flow_rank.parquet` | `updater.update_fund_flow_rank()` | ⚠️ 手动/盘后（限流最严） | 个股资金流排名（14 列） |
+| ↑ | `index_stock_info.parquet` | `updater.update_index_stock_info()` | ✅ 手动/盘后 | 指数列表（3 列，相对静态） |
 
-> **scheduler.py 中被注释的写入行**：因为"过于消耗 IP"而关闭。如果要恢复 ETF/LOF/资金流实盘，先取消对应注释再验证代理配额。
-> 手动更新命令示例：`.venv\Scripts\python.exe -c "import akshare as ak; ..."` 直接拉上游 `ak.*` 存原始数据。
+> **统一原则**：所有 `market_data/` 下的 Parquet/CSV 落盘逻辑**全部归 `updater.py`**。scheduler.py 只负责"盘中循环 + 交易逻辑调度"，调 `updater.update_stock_spot()` 拿 df 用于交易，不直接写 Parquet。
+> ETF/LOF/资金流/指数不在盘中自动刷新——push2 接口限流严格，只在盘后或手动触发时通过 updater 拉取。
 
 #### 指数成分股（Parquet，每指数一个文件，活跃使用）
 
