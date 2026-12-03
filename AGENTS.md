@@ -304,6 +304,26 @@ install_patch(fast=True, retry=999999999)
 
 ## 数据层
 
+### 三层职责总览（改动前先判定归属）
+
+**数据层所有改动必须先判定"我现在做的事属于哪一层"，再在对应文件里动手**。不确定时先搜索现有同类函数在哪个文件里。
+
+| 层 | 文件 | 核心职责 | 禁止 |
+|---|---|---|---|
+| **fetcher** | `src/data/fetcher.py` | 纯远程 API 适配：调 `ak.*`、代理 profile、列名校验 | 落盘缓存、异常捕获、业务推算 |
+| **updater** | `src/data/updater.py` | 调 fetcher + `atomic_write_parquet` 落盘 + 缓存过期策略 | 直接调 `ak.*`、纯远程不拉 |
+| **loader** | `src/data/loader.py` | 纯本地 Parquet/CSV 读取 + 列名翻译 | 远程拉取、落盘 |
+
+**典型判定场景**：
+
+| 需求 | 正确层 | 错误做法 |
+|---|---|---|
+| "远程拉交易日历" | fetcher: `fetch_trade_calendar()` | — |
+| "交易日历本地缓存 30 天过期才远程更" | updater: `update_trade_calendar(max_age_days=30)` | ❌ 在 fetcher 里调 `atomic_write_parquet` |
+| "查最近一个已过去的交易日" | **调用方**（业务逻辑，组装 fetcher 接口的参数） | ❌ 在 fetcher 里做日期推算 |
+| "读本地 stock_daily_hist 拼行情" | loader: `load_stock_data()` | ❌ 在 loader 里远程补拉缺失日期 |
+| "每只股票日线增量追加" | updater: `update_stock_daily()` | ❌ 在 fetcher 里调 `to_parquet` |
+
 ### 读写工具链（强制使用）
 
 **位置**：`src/utils/storage.py`。所有数据文件读写**禁止直接调 `pd.read_csv` / `df.to_parquet`**，必须走 storage 提供的原子读写函数——否则 Windows Defender / 并发 mmap 锁会导致半写文件损坏（已有多次记录）。
