@@ -12,7 +12,8 @@
 特殊情况：
   - STOCK 日线有两个消费端 EN_COLS（纯行情 DAILY_STOCK_EN_COLS + 合并资金流 STOCK_MERGED_EN_COLS）
   - FUND_FLOW_CN_COLS 只有源头层（资金流合并进 STOCK_MERGED，没有独立消费端）
-  - BOARD_CONS_CN_COLS 与 BOARD_CONS_COLUMN_MAP 不是 1:1（updater.py 中间有重构层）
+  - BOARD_CONS 有两层落盘：ODS 层（board_cons_raw/，保真存上游 16 列，BOARD_CONS_CN_COLS 对应）
+    + DWD 层（board_industry_cons.parquet，updater.py 重构为 4 列映射表，BOARD_CONS_COLUMN_MAP/EN_COLS 对应）
   - INDEX_HIST_EN_COLS 是 akshare 原生英文列，不是翻译结果，放源头层
   - LHB_CN_COLS / TRADE_CAL_COLS 只有源头校验，下游不消费
 ====================================================================
@@ -362,11 +363,14 @@ BOARD_NAME_EN_COLS = {
 }
 
 # ================================================================
-#  十一、板块成分股（注意：源头列与消费端列不是 1:1）
+#  十一、板块成分股（两层落盘）
 # ================================================================
-# BOARD_CONS_CN_COLS 是 akshare 原始返回（16列，代码用 '代码'/'名称'），
-# BOARD_CONS_COLUMN_MAP 是 updater.py 手工重构后落盘的 Parquet（4列，代码用 '股票代码'/'股票名称'）。
-# 两个契约描述的是数据管道的不同阶段，中间有重构层。
+# ODS 层（board_cons_raw/）：严格保真，按板块代码分文件存上游 16 列，
+#   BOARD_CONS_CN_COLS 直接对应。identity 靠文件名（BK1427.parquet 等）。
+# DWD 层（board_industry_cons.parquet）：updater.py 手工重构后的 4 列映射表，
+#   从所有板块合并 + 提取 [股票代码, 股票名称, 板块代码, 板块名称]，
+#   供股票池解析等消费场景直接用。BOARD_CONS_COLUMN_MAP / EN_COLS 对应这层。
+# 两层之间由 updater.py fetch_and_save_industry_board_mapping 里的重构代码连接。
 
 BOARD_CONS_CN_COLS = {
     '序号', '代码', '名称', '最新价', '涨跌幅', '涨跌额',
