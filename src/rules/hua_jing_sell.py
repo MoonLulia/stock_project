@@ -85,8 +85,7 @@ def check_hua_jing_sell_30min(stock_code):
         min_df = fetch_minute_hist(stock_code, period='30', days=31)
         if min_df.empty:
             return False, None, "化境卖出（30分钟）：30分钟行情缺失"
-        min_df = apply_contract(min_df, MINUTE_COLUMN_MAP, sort_by='时间',
-                               expected_en_cols=MINUTE_EN_COLS, sort_by_cn=True)
+        min_df = apply_contract(min_df, MINUTE_COLUMN_MAP, MINUTE_EN_COLS, sort_by='time')
 
         min_df = compute_indicators_minute(min_df, indicator_keys=['kdj', 'lwr'])
 
