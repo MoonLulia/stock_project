@@ -381,18 +381,20 @@ def fetch_and_save_industry_board_mapping():
 
     logger.info(f"🏁 股票-板块映射记录数据的更新程序，执行完毕")
 
-def update_trade_calendar(min_future_days=14):
+def update_trade_calendar(min_future_days=7):
     """更新本地交易日历 Parquet。
 
     交易日历变化极慢（国务院每年仅公布 1-2 次调休安排），
-    直接用 Parquet 内 max(trade_date) 距今天数判断——够远（默认 >= 14 天）就跳过，
-    不够远才远程 fetch（API 不可能比官方公布更频繁地扩展覆盖范围）。
+    直接用 Parquet 内 max(trade_date) 距今天数判断——够远就跳过，
+    不够远才远程 fetch（避免无意义请求被新浪风控）。
 
     参数:
         min_future_days: max(trade_date) 距今天的最小阈值，低于则触发远程 fetch。
-            默认 14 天。新浪 API 通常返回未来 1 个月以上的交易日，
-            14 天足够跳过绝大多数无意义请求，同时保证新公布的调休能在
-            覆盖范围缩窄前被拉取到。
+            默认 7 天。阈值越小越保守（更少白 fetch，但可能最多延迟 N 天发现
+            新公布的调休）；阈值越大越激进（更早 fetch，但可能多打扰 API）。
+            7 是平衡点：比 14 少 2 次无意义请求，最多延迟 7 天发现新数据
+            （实际几乎不会触发——国务院 11 月就公布下一年全年调休，
+            API 覆盖直接跳到 300+ 天，两个阈值都会跳过）。
     """
     existing_max = None
     cal = None
