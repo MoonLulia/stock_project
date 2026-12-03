@@ -28,7 +28,7 @@ def _start_dashboard():
     from src.dashboard.trade_dashboard import run_trade_dashboard
     dash_thread = threading.Thread(target=run_trade_dashboard, daemon=True)
     dash_thread.start()
-    print(f"Dashboard 已启动，访问 http://127.0.0.1:5000")
+    logger.info("📊 Dashboard 已启动，访问 http://127.0.0.1:5000")
 
 
 # ==================== 主入口 ====================
