@@ -19,56 +19,49 @@ TRADING_WINDOWS = (
 )
 
 # 交易日历 Parquet 的 trade_date 列是 datetime.date 对象（object dtype）
-# 懒加载 + 降级：Parquet 不存在时回退到 weekday 判断（覆盖周末，但法定节假日和调休会误判）
+# 懒加载内存缓存：第一次调用 is_trading_day() 时读 Parquet，后续 O(1) 查表
+# 前提：调用方必须先确保 Parquet 存在（scheduler 入口前调 update_trade_calendar()）
 _trade_dates_cache: set | None = None
 
 
 def _load_trade_dates() -> set:
-    """从本地交易日历 Parquet 加载交易日集合，失败时返回空集合。"""
+    """从本地交易日历 Parquet 加载交易日集合。
+
+    Parquet 必须提前准备好（由调用方负责，如 scheduler 入口前调 update_trade_calendar()）。
+    不存在 / 为空 / 格式错 → 直接 raise RuntimeError，静默降级产生的错误判断
+    （如春节周一空转一天）比程序崩溃更危险。
+    """
     global _trade_dates_cache
     if _trade_dates_cache is not None:
         return _trade_dates_cache
-    try:
-        if not TRADE_CAL_PARQUET.exists():
-            logger.warning(f"交易日历 Parquet 不存在（{TRADE_CAL_PARQUET}），回退到 weekday 判断")
-            _trade_dates_cache = set()
-            return _trade_dates_cache
-        df = pd.read_parquet(TRADE_CAL_PARQUET)
-        if df.empty or 'trade_date' not in df.columns:
-            logger.warning("交易日历 Parquet 为空或缺 trade_date 列，回退到 weekday 判断")
-            _trade_dates_cache = set()
-            return _trade_dates_cache
-        _trade_dates_cache = set(df['trade_date'].tolist())
-        logger.info(f"📅 交易日历已加载: {len(_trade_dates_cache)} 个交易日")
-    except Exception as e:
-        logger.warning(f"交易日历加载失败（{e}），回退到 weekday 判断")
-        _trade_dates_cache = set()
+
+    if not TRADE_CAL_PARQUET.exists():
+        raise RuntimeError(
+            f"交易日历 Parquet 不存在: {TRADE_CAL_PARQUET}\n"
+            f"调用方必须在使用 is_trading_day() 之前先调 update_trade_calendar() 准备数据"
+        )
+
+    df = pd.read_parquet(TRADE_CAL_PARQUET)
+    if df.empty or 'trade_date' not in df.columns:
+        raise RuntimeError(
+            f"交易日历 Parquet 格式异常: {TRADE_CAL_PARQUET}\n"
+            f"空 df 或缺 trade_date 列，请重新跑 update_trade_calendar()"
+        )
+
+    _trade_dates_cache = set(df['trade_date'].tolist())
+    logger.info(f"📅 交易日历已加载: {len(_trade_dates_cache)} 个交易日")
     return _trade_dates_cache
 
 
-def _is_trading_day_by_calendar(today: date) -> bool | None:
-    """用交易日历判断今天是不是交易日。
-
-    返回: True=交易日 / False=非交易日 / None=Parquet 不可用（调用方降级 weekday）
-    """
-    trade_dates = _load_trade_dates()
-    if not trade_dates:
-        return None
-    return today in trade_dates
-
-
 def is_trading_day() -> bool:
-    """今天是不是A股交易日。
+    """今天是不是A股交易日（优先查本地交易日历 Parquet）
 
-    优先查本地交易日历 Parquet（覆盖法定节假日 + 调休），
-    Parquet 不可用时降级为 weekday() < 5（只排除周末，法定节假日/调休可能误判）。
+    Parquet 必须提前准备好，不存在时直接 raise RuntimeError，不做降级。
+    降级静默产生错误判断（如春节周一空转一天）比程序崩溃更危险。
     """
     today = datetime.now().date()
-    result = _is_trading_day_by_calendar(today)
-    if result is not None:
-        return result
-    # 降级：只用 weekday 判断（排除周末，法定节假日/调休可能误判）
-    return today.weekday() < 5
+    trade_dates = _load_trade_dates()
+    return today in trade_dates
 
 
 def is_trading_time() -> bool:

@@ -47,12 +47,9 @@ def run(config: TradingConfig = None,
     logger.info(f"📋 启用策略: {enabled_list if enabled_list is not None else '全部'}")
 
     # ========== 确保交易日历 Parquet 存在（30 天缓存，过期才远程拉） ==========
-    # market_rules.is_trading_day() 优先查交易日历，覆盖法定节假日 + 调休，
-    # Parquet 不存在时降级为 weekday() 判断（仅排除周末）
-    try:
-        update_trade_calendar()
-    except Exception as e:
-        logger.warning(f"交易日历更新失败（{e}），后续时间判断将降级为 weekday 判断")
+    # market_rules.is_trading_day() 依赖此 Parquet 判断交易日（覆盖法定节假日 + 调休），
+    # Parquet 不存在会直接 raise RuntimeError——不做静默降级（降级误判比崩溃更危险）
+    update_trade_calendar()
 
     # ========== 入口校验：非交易日直接退出，交易日任何时间都允许启动 ==========
     # 交易日开盘前（如 08:00 启动）会走主循环 else 分支 sleep 等待，到 09:30 自动进入交易
