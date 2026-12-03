@@ -388,7 +388,7 @@ install_patch(fast=True, retry=999999999)
 
 #### proxy profile / 重试策略 ≠ 契约
 
-`default_proxy_manager.set_profile("spot" / "hist" / "fund")` 和 `fetch_stock_cyq` 内部的 3 次重试是**反爬压力的内部实现**，不属于对外暴露的异常契约。调用方不需要感知 profile 存在，只需要按 3 条铁律对待 fetcher 的返回值和异常。
+`default_proxy_manager.set_profile("spot" / "hist" / "fund")` 是反爬压力的内部实现，不属于对外暴露的异常契约。调用方不需要感知 profile 存在，只需要按 3 条铁律对待 fetcher 的返回值和异常。
 
 ### 数据源
 
