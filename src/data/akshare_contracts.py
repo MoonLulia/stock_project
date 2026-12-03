@@ -370,7 +370,7 @@ BOARD_NAME_EN_COLS = {
 # DWD 层（board_industry_cons.parquet）：updater.py 手工重构后的 4 列映射表，
 #   从所有板块合并 + 提取 [股票代码, 股票名称, 板块代码, 板块名称]，
 #   供股票池解析等消费场景直接用。BOARD_CONS_COLUMN_MAP / EN_COLS 对应这层。
-# 两层之间由 updater.py fetch_and_save_industry_board_mapping 里的重构代码连接。
+# 两层之间由 updater.py update_board_industry_cons 里的重构代码连接。
 
 BOARD_CONS_CN_COLS = {
     '序号', '代码', '名称', '最新价', '涨跌幅', '涨跌额',

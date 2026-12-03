@@ -472,7 +472,7 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 | 路径 | 文件 | 写入方函数 | 触发方式 | 内容 |
 |------|------|-----------|---------|------|
 | `market_data/raw/stock_meta/` | `stock_spot.parquet` | `updater.update_stock_spot()` | ✅ 盘中每轮（scheduler 调） | 全市场 A 股实时行情快照（22 列） |
-| ↑ | `board_industry_cons.parquet` | `updater.fetch_and_save_industry_board_mapping()` | ✅ 手动/盘后 | 行业板块成分股 DWD 层（4 列映射表） |
+| ↑ | `board_industry_cons.parquet` | `updater.update_board_industry_cons()` | ✅ 手动/盘后 | 行业板块成分股 DWD 层（4 列映射表） |
 | ↑ | `board_industry_names.parquet` | ↑ | ✅ 手动/盘后 | 行业板块名称列表（13 列上游原样） |
 | ↑ | `hot_rank.parquet` | `updater.update_hot_rank()` | ✅ 手动/盘后 | 人气榜前 100 名（6 列） |
 | ↑ | `etf_spot.parquet` | `updater.update_etf_spot()` | ✅ 手动/盘后 | ETF 实时行情（37 列，限流较严） |
