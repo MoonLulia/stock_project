@@ -298,7 +298,7 @@ install_patch(fast=True, retry=999999999)
 - **不同 RunCommand 之间**：每次新命令从项目根目录重新开始，上一次的 cd 完全不生效
 - 实用建议：绝大多数命令**不需要 cd**（直接写相对路径就行）；如果非要 cd，cd 完立刻把所有要跑的命令串在**同一个** RunCommand 里执行完
 
-**实盘程序可以提前启动**：交易日任何时间（08:00、09:00、午休、收盘后）都允许启动——开盘前会自动 sleep 等待 09:30，收盘后会走数据更新分支然后退出。非交易日（周末）启动直接退出。入口校验用 `is_trading_day()`（只看星期），不看具体时间。
+**实盘程序可以提前启动**：交易日任何时间（08:00、09:00、午休、收盘后）都允许启动——开盘前会自动 sleep 等待 09:30，收盘后会走数据更新分支然后退出。非交易日（周末/法定节假日/调休）启动直接退出。入口校验用 `is_trading_day()`（查 trade_calendar Parquet，覆盖法定节假日+调休），不看具体时间。
 
 ---
 
@@ -319,7 +319,7 @@ install_patch(fast=True, retry=999999999)
 | 需求 | 正确层 | 错误做法 |
 |---|---|---|
 | "远程拉交易日历" | fetcher: `fetch_trade_calendar()` | — |
-| "交易日历本地缓存 30 天过期才远程更" | updater: `update_trade_calendar(max_age_days=30)` | ❌ 在 fetcher 里调 `atomic_write_parquet` |
+| "交易日历本地缓存覆盖距离 >=7 天则跳过远程" | updater: `update_trade_calendar(min_future_days=7)` | ❌ 在 fetcher 里调 `atomic_write_parquet` |
 | "查最近一个已过去的交易日" | **调用方**（业务逻辑，组装 fetcher 接口的参数） | ❌ 在 fetcher 里做日期推算 |
 | "读本地 stock_daily_hist 拼行情" | loader: `load_stock_data()` | ❌ 在 loader 里远程补拉缺失日期 |
 | "每只股票日线增量追加" | updater: `update_stock_daily()` | ❌ 在 fetcher 里调 `to_parquet` |
@@ -339,7 +339,7 @@ install_patch(fast=True, retry=999999999)
 | 读 CSV（仅 runtime/ 层） | `read_csv_safe` | 文件不存在返回空 DataFrame |
 | 读 Parquet（仅 raw/ 层） | `read_parquet_safe` | 默认 `memory_map=True`（多进程共享物理页，省内存）→ 文件不存在返回空 DataFrame |
 
-股票代码的 6 位 zfill 在数据写入 Parquet 时就已保证（`updater.py` 写 `'代码'` 列时 `str(zfill(6))`），读的时候直接用不需要再处理。
+stock_spot.parquet 的股票代码列上游 ak.stock_zh_a_spot_em() 已保证 6 位字符串，无需额外 zfill。板块成分股（board_industry_cons）DWD 层手动重构时仍用 zfill(6) 统一代码列格式。
 
 ### fetcher.py 统一契约（强制）
 
@@ -1121,7 +1121,7 @@ stock_trade.py
   │       │   所有时段判断委托 market_rules.py 的 should_run_trading() / is_close_of_day()
   │       │
   │       ├── should_run_trading()=True（09:30~14:57 盘中）
-  │       │   ├── ak.stock_zh_a_spot_em() + 删序号 + 去重 ← 拉全量实时行情（A 股全部）
+  │       │   ├── update_stock_spot()           ← 拉全量实时行情（A 股全部）→ fetcher 剥序号列 → 落盘 STOCK_SPOT_PARQUET
   │       │   ├── sell_stock_action()             ← 先卖：持仓卖出检查（一字板不卖 → 化境卖出30min）
   │       │   ├── choose_stock_action()           ← 选股：stock_pool_resolver 白名单(Step 1) + limit.apply_pre_filter_funnel(9步粗筛) → multiprocessing.Pool(28 硬上限常驻进程池 → worker_pool._chunk_worker_global 并行 detect_signal)
   │       │   ├── buy_stock_action()              ← 后买：should_buy 确认 → TradeAction.buy_stock()（pywinauto → 通达信 GUI）
@@ -1142,7 +1142,7 @@ stock_trade.py
 
 ```
 scheduler.py 盘中持续轮询（交易时段）
-  ├─ ak.stock_zh_a_spot_em() + 删序号 + 去重 ← 拉全量实时行情（同一份 DataFrame）
+  ├─ update_stock_spot() → fetcher 剥序号列 → 落盘 STOCK_SPOT_PARQUET ← 拉全量实时行情（同一份 DataFrame）
   │
   ├─ sell_stock_action()                ← 先卖
   │     读持仓 CSV → 逐支加载日线 ind（从同一份 spot_df 合成今日数据）
