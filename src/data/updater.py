@@ -406,20 +406,18 @@ def update_trade_calendar(max_age_days=30):
 
 # ==================== 实时行情元数据 ====================
 def update_stock_spot():
-    """拉取全 A 股实时行情 → 落盘 STOCK_SPOT_PARQUET → 返回清洗后的 DataFrame。
+    """拉取全 A 股实时行情 → 落盘 STOCK_SPOT_PARQUET → 返回 DataFrame。
 
-    这是 scheduler 盘中循环的高频主路径：每轮 fetch + 落盘 + 下游消费，
-    所以 updater 负责 fetch + 落盘 + zfill(6)（统一代码格式），返回 df 给 scheduler。
+    这是 scheduler 盘中循环的高频主路径：每轮 fetch + 落盘 + 下游消费。
+    上游 ak.stock_zh_a_spot_em() 返回的代码列已经是 6 位字符串，无需额外处理。
 
-    返回: 已 zfill(6) 代码列的 DataFrame。
+    返回: 上游原样 DataFrame（中文列）。
     """
     logger.info("📥 A 股实时行情 → 落盘中...")
     spot_df = fetch_realtime_spot()
     if spot_df.empty:
         logger.warning("A 股实时行情返回空 DataFrame")
         return spot_df
-    spot_df = spot_df.copy()
-    spot_df['代码'] = spot_df['代码'].astype(str).str.zfill(6)
     atomic_write_parquet(spot_df, STOCK_SPOT_PARQUET)
     logger.info(f"📥 A 股实时行情已落盘: {len(spot_df)} 只")
     return spot_df
