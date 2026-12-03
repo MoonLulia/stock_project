@@ -378,6 +378,8 @@ def _fetch_one_board(board_code: str, board_name: str) -> list:
     df['板块名称'] = board_name
     return df.to_dict('records')
 
+
+# ==================== 交易日历 ====================
 def update_trade_calendar(min_future_days=7):
     """更新本地交易日历 Parquet。
 
