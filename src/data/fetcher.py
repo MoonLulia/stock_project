@@ -9,7 +9,6 @@ proxy profile / 重试策略按反爬压力独立配置，不算契约（调用�
 """
 
 # ---------- 标准库 ----------
-import time
 from datetime import datetime, timedelta
 import logging
 
@@ -228,22 +227,15 @@ def fetch_stock_cyq(stock_code, adjust):
     """拉取单只股票的筹码分布（近 90 个交易日）。
 
     契约: 所有异常原样上抛，空 df 原样返回，调用方自行降级。
-    重试耗尽后 raise。
     """
-    try_time = 0
-    while True:
-        if try_time < 3:
-            try:
-                df = ak.stock_cyq_em(symbol=stock_code, adjust=adjust)
-                check_akshare_cols(df, CYQ_CN_COLS, "stock_cyq_em (筹码分布)")
-                return df
-            except Exception as e:
-                logger.warning(f"获取股票{stock_code}筹码分布错误,正在重试... {e}")
-                try_time += 1
-                time.sleep(15)
-        else:
-            logger.error(f"获取股票{stock_code}筹码分布失败超过3次")
-            raise
+    default_proxy_manager.set_profile("hist")
+    try:
+        df = ak.stock_cyq_em(symbol=stock_code, adjust=adjust)
+        if not df.empty:
+            check_akshare_cols(df, CYQ_CN_COLS, "stock_cyq_em (筹码分布)")
+        return df
+    finally:
+        default_proxy_manager.clear_profile()
 
 
 # ==================== 交易日历 ====================
@@ -268,5 +260,6 @@ def fetch_lhb_detail(start_date, end_date):
     契约: 所有异常原样上抛，空 df 原样返回，调用方自行降级。
     """
     result = ak.stock_lhb_detail_em(start_date=start_date, end_date=end_date)
-    check_akshare_cols(result, LHB_CN_COLS, "stock_lhb_detail_em (龙虎榜)")
+    if not result.empty:
+        check_akshare_cols(result, LHB_CN_COLS, "stock_lhb_detail_em (龙虎榜)")
     return result
