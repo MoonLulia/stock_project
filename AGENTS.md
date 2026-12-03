@@ -345,7 +345,23 @@ install_patch(fast=True, retry=999999999)
 
 **位置**：`src/data/fetcher.py`。**核心职责**——akshare API 适配隔离层：所有对外数据获取调用必须走这里，调用方禁止直接 `import akshare`。上游 API 改名时仅需修改此处。
 
-**fetcher 只做三件事**：
+#### 写 fetcher 函数前必须过的 checklist（强制）
+
+**每次写/改 fetcher 函数，先在脑子里过这 4 项，缺任何一项都不算完成**。这是事前约束，不是事后检查。
+
+| # | 检查项 | 具体动作 |
+|---|--------|----------|
+| 1 | 明确 akshare 接口 | 这个函数对应哪个 `ak.*` 函数？写下来 |
+| 2 | 定义源头契约常量 | `akshare_contracts.py` 里有没有这个接口的 `_CN_COLS` / `_EN_COLS`？没有就先加（远程拉一次实测列名） |
+| 3 | 三铁律实现 | ① 无 try/except 捕获异常 ② 空 df 原样返回 ③ `if not df.empty: check_akshare_cols(...)` |
+| 4 | 禁止项确认 | 函数体内有没有 `atomic_write_parquet`、`to_parquet`、日期推算、异常降级、`return None`？有就砍掉 |
+
+**我之前踩的坑**：
+- 重构 `fetch_trade_calendar`：只过了 1 号（明确接口），没过 2 号（缺 TRADE_CAL_COLS）+ 3 号（漏列名校验）
+- `get_stock_lhb_detail`：没过 4 号（加了日期推算、之前还加了 atomic_write_parquet）
+- 批量补契约那次：多个函数漏 2 号和 3 号
+
+#### fetcher 只做三件事
 1. 调用对应的 `ak.*` 函数
 2. 设置/清理代理 profile（反爬压力独立配置）
 3. 列名校验：`if not df.empty: check_akshare_cols(df, 常量, "描述")`
