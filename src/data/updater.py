@@ -334,15 +334,6 @@ def update_index_daily():
     logger.info("🏁 获取股票回测指数行情日频率数据程序执行完毕")
 
 # ==================== 行业板块映射 ====================
-def _fetch_one_board(board_code: str, board_name: str) -> list:
-    board_cons_df = fetch_board_industry_cons(board_code)
-    atomic_write_parquet(board_cons_df.copy(), BOARD_CONS_RAW_DIR / f"{board_code}.parquet")
-    df = board_cons_df[['代码', '名称']].rename(columns={'代码': '股票代码', '名称': '股票名称'})
-    df['板块代码'] = board_code
-    df['板块名称'] = board_name
-    return df.to_dict('records')
-
-
 def update_board_industry_cons():
     """
     获取所有行业板块的实时行情数据及其对应的成分股，
@@ -377,6 +368,15 @@ def update_board_industry_cons():
     atomic_write_parquet(board_cons_df_all, BOARD_INDUSTRY_PARQUET)
 
     logger.info(f"🏁 股票-板块映射记录数据的更新程序，执行完毕")
+
+
+def _fetch_one_board(board_code: str, board_name: str) -> list:
+    board_cons_df = fetch_board_industry_cons(board_code)
+    atomic_write_parquet(board_cons_df.copy(), BOARD_CONS_RAW_DIR / f"{board_code}.parquet")
+    df = board_cons_df[['代码', '名称']].rename(columns={'代码': '股票代码', '名称': '股票名称'})
+    df['板块代码'] = board_code
+    df['板块名称'] = board_name
+    return df.to_dict('records')
 
 def update_trade_calendar(min_future_days=7):
     """更新本地交易日历 Parquet。
