@@ -69,6 +69,10 @@ def run(config: TradingConfig = None,
         if should_run_trading():
             logger.info(f"⏰ 交易时段：行情获取 → 卖出 → 选股 → 买入")
 
+            # 个股资金流排名暂时不盘中获取（push2 限流太严，过于消耗 IP），
+            # 固定传 None 给 sell/choose/buy；需要时由 updater 在盘后或手动触发
+            flow_rank_df = None
+
             t0 = time.time()
             try:
                 spot_df = update_stock_spot()
@@ -90,12 +94,13 @@ def run(config: TradingConfig = None,
                 f"耗时 {fetch_sec:.1f}秒"
             )
 
-            sell_stock_action(spot_df, None)
+            # 交易顺序：先卖（释放资金）→ 再选股（用释放的资金）→ 最后买入
+            sell_stock_action(spot_df, flow_rank_df)
             choose_stock_action(
-                spot_df, None,
+                spot_df, flow_rank_df,
                 enabled_list, stock_pool_config=config.stock_pool
             )
-            buy_stock_action(spot_df, None)
+            buy_stock_action(spot_df, flow_rank_df)
 
             # 盘中不 sleep：跑完一轮立即启动下一轮，行情数据不会等你
 
@@ -103,21 +108,24 @@ def run(config: TradingConfig = None,
             # 收盘后：跑一次数据更新 + 预计算
             logger.info("🌙 收盘时段：执行数据更新与预计算")
 
+            # 销毁 worker 池，释放线程资源
             destroy_resident_pool(graceful=True)
 
+            # 收盘后持仓消息推送 + 通达信持仓同步
             trade_action.send_stock_message_all()
             post_market_position_update()
 
-            # 更新当天的股票基本行情日频率数据
+            # 日线 & 资金流：updater 内部批量拉取 + 落盘，约数分钟
             update_stock_daily()
-            # 更新当天的股票资金流日频率数据
             update_stock_fund_flow()
 
-            # 预计算股票指标，方便后续回测使用（同步执行，约2-3分钟）
+            # 预计算技术指标（同步执行，约 2-3 分钟）
             precompute_all()
 
             logger.info(f"🏁 股票自动交易程序，执行完毕！！！！！")
             break
 
         else:
+            # 非交易时段（盘前等待 / 午间休市 / 已收盘后循环终止前的短暂窗口）
+            # 轮询间隔 5 秒足够，不需要高精度
             time.sleep(_IDLE_POLL_SECONDS)
