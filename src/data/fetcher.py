@@ -248,15 +248,15 @@ def fetch_stock_cyq(stock_code, adjust):
 # ==================== 龙虎榜 ====================
 
 def get_stock_lhb_detail():
-    """拉取最近两个已过去的交易日的龙虎榜详情。
+    """拉取最近一个已过去的交易日的龙虎榜详情。
 
     契约: 所有异常原样上抛，空 df 原样返回，调用方自行降级。
     """
     trade_cal = ak.calendar_trade_date_hist_sina()
-    past_dates = trade_cal['trade_date'][trade_cal['trade_date'].dt.date < datetime.now().date()]
-    start_date = past_dates.iloc[-2].strftime('%Y%m%d')
-    end_date = past_dates.iloc[-1].strftime('%Y%m%d')
+    today = datetime.now().date()
+    past_dates = [d for d in trade_cal['trade_date'] if d < today]
+    latest = past_dates[-1].strftime('%Y%m%d')
 
-    result = ak.stock_lhb_detail_em(start_date=start_date, end_date=end_date)
+    result = ak.stock_lhb_detail_em(start_date=latest, end_date=latest)
     check_akshare_cols(result, LHB_CN_COLS, "stock_lhb_detail_em (龙虎榜)")
     return result
