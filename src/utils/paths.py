@@ -29,6 +29,7 @@ LOF_SPOT_PARQUET = META_DIR / "lof_spot.parquet"
 BOARD_INDUSTRY_PARQUET = META_DIR / "board_industry_cons.parquet"
 BOARD_NAME_PARQUET = META_DIR / "board_industry_names.parquet"
 INDEX_STOCK_INFO_PARQUET = META_DIR / "index_stock_info.parquet"
+TRADE_CAL_PARQUET = META_DIR / "trade_calendar.parquet"
 
 # -------- 指数成分股（Parquet） --------
 INDEX_CONS_DIR = MARKET_DATA_RAW_DIR / "index_cons"
