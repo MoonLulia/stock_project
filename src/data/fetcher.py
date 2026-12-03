@@ -37,14 +37,13 @@ def fetch_realtime_spot():
     """拉取全 A 股实时行情（profile="spot"）。
 
     契约: 所有异常原样上抛，空 df 原样返回，调用方自行降级。
-    内部: drop('序号')、drop_duplicates、check_akshare_cols。
+    内部: drop('序号')（东方财富分页索引，非股票属性）、check_akshare_cols。
     """
     default_proxy_manager.set_profile("spot")
     try:
         df = ak.stock_zh_a_spot_em()
         if '序号' in df.columns:
             df.drop(columns='序号', inplace=True)
-        df.drop_duplicates(inplace=True)
         if not df.empty:
             check_akshare_cols(df, SPOT_CN_COLS, "stock_zh_a_spot_em (实时行情)")
         return df
@@ -131,12 +130,11 @@ def fetch_hot_rank():
 # ==================== ETF / LOF ====================
 
 def fetch_etf_spot():
-    """拉取 ETF 实时行情（含 drop_duplicates）。
+    """拉取 ETF 实时行情。
 
     契约: 所有异常原样上抛，空 df 原样返回，调用方自行降级。
     """
     df = ak.fund_etf_spot_em()
-    df.drop_duplicates(inplace=True)
     if not df.empty:
         check_akshare_cols(df, ETF_SPOT_CN_COLS, "fund_etf_spot_em (ETF 实时)")
     return df
@@ -157,12 +155,11 @@ def fetch_etf_hist(symbol, start_date, end_date, period='daily', adjust='qfq'):
 
 
 def fetch_lof_spot():
-    """拉取 LOF 实时行情（含 drop_duplicates）。
+    """拉取 LOF 实时行情。
 
     契约: 所有异常原样上抛，空 df 原样返回，调用方自行降级。
     """
     df = ak.fund_lof_spot_em()
-    df.drop_duplicates(inplace=True)
     if not df.empty:
         check_akshare_cols(df, LOF_SPOT_CN_COLS, "fund_lof_spot_em (LOF 实时)")
     return df
@@ -267,14 +264,13 @@ def fetch_fund_flow_rank(indicator="今日"):
     """拉取个股资金流排名（profile="spot"，限流较严）。
 
     契约: 所有异常原样上抛，空 df 原样返回，调用方自行降级。
-    内部: drop('序号')、drop_duplicates、check_akshare_cols。
+    内部: drop('序号')（东方财富分页索引，非股票属性）、check_akshare_cols。
     """
     default_proxy_manager.set_profile("spot")
     try:
         df = ak.stock_fund_flow_individual_rank_em(indicator=indicator)
         if '序号' in df.columns:
             df.drop(columns='序号', inplace=True)
-        df.drop_duplicates(inplace=True)
         if not df.empty:
             check_akshare_cols(df, FUND_FLOW_RANK_CN_COLS, "stock_fund_flow_individual_rank_em (个股资金流排名)")
         return df
