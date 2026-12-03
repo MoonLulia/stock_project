@@ -37,6 +37,8 @@ LOF_HIST_CN_COLS = {
 
 INDEX_HIST_EN_COLS = {'date', 'open', 'close', 'high', 'low', 'volume', 'amount'}
 
+TRADE_CAL_COLS = {'trade_date'}
+
 CYQ_CN_COLS = {
     '日期', '获利比例', '平均成本',
     '90成本-低', '90成本-高', '90集中度',

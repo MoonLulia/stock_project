@@ -25,6 +25,7 @@ from src.data.akshare_contracts import (
     ETF_HIST_CN_COLS, ETF_SPOT_CN_COLS,
     LOF_HIST_CN_COLS, LOF_SPOT_CN_COLS,
     INDEX_HIST_EN_COLS, BOARD_NAME_CN_COLS, BOARD_CONS_CN_COLS,
+    TRADE_CAL_COLS,
 )
 from src.proxy.proxy import default_proxy_manager
 
@@ -252,7 +253,10 @@ def fetch_trade_calendar():
 
     契约: 所有异常原样上抛，空 df 原样返回。
     """
-    return ak.calendar_trade_date_hist_sina()
+    cal = ak.calendar_trade_date_hist_sina()
+    if not cal.empty:
+        check_akshare_cols(cal, TRADE_CAL_COLS, "calendar_trade_date_hist_sina (交易日历)")
+    return cal
 
 
 # ==================== 龙虎榜 ====================
