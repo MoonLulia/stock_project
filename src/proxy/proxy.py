@@ -514,8 +514,12 @@ def install_patch(
                         continue
 
             raise RuntimeError(
-                f"所有代理耗尽，无法访问 {url}。"
-                f"请检查代理 API 余额或 hook_domains 配置。"
+                f"retry={retry} 次请求全部失败，无法访问 {url}。"
+                f"如果 retry < ProxyManager 换代理阈值，说明系统还没来得及换代理就提前放弃了。"
+                f"当前代理状态: "
+                f"slot={proxy_manager.current_slot.server if proxy_manager.current_slot else 'None'}, "
+                f"failures={proxy_manager.current_slot.consecutive_failures if proxy_manager.current_slot else 0}, "
+                f"threshold={proxy_manager._resolve_threshold()}"
             )
 
     def patched_get(url, params=None, **kwargs):
