@@ -15,7 +15,7 @@ from src.utils.stock_code import coerce_code
 from src.data.akshare_contracts import (
     apply_contract,
     BOARD_CONS_COLUMN_MAP, BOARD_CONS_EN_COLS,
-    FUND_FLOW_RANK_COLUMN_MAP, FUND_FLOW_RANK_EN_COLS,
+    HOT_RANK_COLUMN_MAP, HOT_RANK_EN_COLS,
 )
 
 logger = logging.getLogger(__name__)
@@ -92,11 +92,11 @@ def _resolve_hot_rank() -> List[str]:
     except Exception as e:
         logger.error(f"人气榜拉取异常（{type(e).__name__}）: {e}")
         return []
-    if df is None or len(df) == 0:
-        logger.error(f"人气榜返回异常: {type(df)}, columns={df.columns.tolist() if df is not None else 'None'}")
+    if df.empty:
+        logger.error(f"人气榜返回空 DataFrame")
         return []
 
-    df = apply_contract(df, FUND_FLOW_RANK_COLUMN_MAP, expected_en_cols=FUND_FLOW_RANK_EN_COLS)
+    df = apply_contract(df, HOT_RANK_COLUMN_MAP, expected_en_cols=HOT_RANK_EN_COLS)
     if 'stock_code' not in df.columns:
         logger.error(f"人气榜翻译后缺 stock_code 列，实际列: {df.columns.tolist()}")
         return []

@@ -101,6 +101,16 @@ HOT_RANK_CN_COLS = {
     '当前排名', '代码', '股票名称', '最新价', '涨跌额', '涨跌幅',
 }
 
+HOT_RANK_COLUMN_MAP = {
+    '当前排名': 'rank', '代码': 'stock_code', '股票名称': 'stock_name',
+    '最新价': 'last_price', '涨跌额': 'price_change_amount', '涨跌幅': 'price_change_pct',
+}
+
+HOT_RANK_EN_COLS = {
+    'rank', 'stock_code', 'stock_name',
+    'last_price', 'price_change_amount', 'price_change_pct',
+}
+
 ETF_SPOT_CN_COLS = {
     '代码', '名称', '最新价', 'IOPV实时估值', '基金折价率',
     '涨跌额', '涨跌幅', '成交量', '成交额',
