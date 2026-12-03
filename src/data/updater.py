@@ -332,7 +332,7 @@ def update_index_daily():
     logger.info("🏁 获取股票回测指数行情日频率数据程序执行完毕")
 
 # ==================== 行业板块映射 ====================
-def fetch_and_save_industry_board_mapping():
+def update_board_industry_cons():
     """
     获取所有行业板块的实时行情数据及其对应的成分股，
     将 [股票代码, 股票名称, 板块代码, 板块名称] 的映射关系保存为 Parquet。
