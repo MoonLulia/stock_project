@@ -228,14 +228,10 @@ def fetch_stock_cyq(stock_code, adjust):
 
     契约: 所有异常原样上抛，空 df 原样返回，调用方自行降级。
     """
-    default_proxy_manager.set_profile("hist")
-    try:
-        df = ak.stock_cyq_em(symbol=stock_code, adjust=adjust)
-        if not df.empty:
-            check_akshare_cols(df, CYQ_CN_COLS, "stock_cyq_em (筹码分布)")
-        return df
-    finally:
-        default_proxy_manager.clear_profile()
+    df = ak.stock_cyq_em(symbol=stock_code, adjust=adjust)
+    if not df.empty:
+        check_akshare_cols(df, CYQ_CN_COLS, "stock_cyq_em (筹码分布)")
+    return df
 
 
 # ==================== 交易日历 ====================
