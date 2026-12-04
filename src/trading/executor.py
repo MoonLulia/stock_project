@@ -172,12 +172,14 @@ class TradeAction:
     def start_trade_app(self, _retry_count=0):
         """启动通达信交易程序，等待自动登录完成进入主界面才算成功。
 
-        正常流程：connect/start → 窗口句柄 → 强制激活 → 自动登录 → 主界面加载
-        判定主界面就绪的标志：login_account.png（重新登录按钮）出现
-        因为只有自动登录完成、完全进入主界面后才会有这个按钮。
+        核心策略：永远先杀后启，不 connect 已有进程。
+        原因：connect 到已有进程时，它可能带着各种遗留状态（登录对话框挡在主窗口前、
+        主窗口被隐藏等），maximize() 对这种状态没用。先杀后启保证每次都是全新实例、
+        自动登录流程干净无干扰。
 
-        异常流程（账号数据丢失）：通达信停在登录界面不自动登录
-        → login_account.png 永远不会出现 → 30s 超时 → kill + 重启（最多 3 次）
+        正常流程：kill 旧进程 → start 新实例 → 等窗口句柄 → 强制激活 → 等自动登录 → 主界面
+        判定主界面就绪：login_account.png（主界面"重新登录"按钮）出现
+        因为只有自动登录完成、完全进入主交易界面后才会有这个按钮。
 
         Args:
             _retry_count: 内部递归计数，上限 3 次
@@ -189,17 +191,14 @@ class TradeAction:
             raise RuntimeError(f"通达信启动失败，已重试 {max_retries} 次仍无法进入主界面")
 
         try:
-            # 优先 connect 已运行的实例
+            # ── 永远先杀后启，不 connect 已有进程 ──
+            # connect 到已有进程会继承它的脏状态（登录对话框挡住主窗口等）
             if self._is_xiadan_running():
-                try:
-                    self.app = Application(backend='win32').connect(path=trade_app_path)
-                except Exception:
-                    logger.warning("xiadan.exe 进程存在但 connect 失败，可能是僵尸进程，杀了重来")
-                    self._kill_xiadan()
-                    self.app = Application(backend='win32').start(trade_app_path)
-            else:
-                # 进程根本没跑 → 真正 start
-                self.app = Application(backend='win32').start(trade_app_path)
+                logger.info("检测到已有通达信进程，先退出再重启（确保干净状态）")
+                self._kill_xiadan()
+
+            # ── 全新启动 ──
+            self.app = Application(backend='win32').start(trade_app_path)
 
             self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
 
@@ -208,8 +207,7 @@ class TradeAction:
             self.trade_window.wait('exists', timeout=30)
 
             # ── 拿到句柄后强制激活窗口 ──
-            # 注意顺序：先 set_focus → 再 maximize → 最后 ShowWindow(SW_SHOW) 兜底
-            # 实测 set_focus() 会把 visible 又弄没，maximize + ShowWindow 才可靠
+            # 先 set_focus → 再 maximize → 最后 ShowWindow(SW_SHOW) 兜底
             try: self.trade_window.set_focus()
             except Exception: pass
             try: self.trade_window.maximize()
@@ -225,7 +223,6 @@ class TradeAction:
             # ── 关键：等待自动登录完成、主界面加载 ──
             # login_account.png 是主界面上的"重新登录"按钮
             # 只有通达信完全自动登录成功、进入主交易界面后才会出现
-            # 如果账号数据丢了，通达信停在登录界面，这个按钮永远不会出现
             start = time.time()
             login_btn = None
             while time.time() - start < 30:
@@ -238,7 +235,7 @@ class TradeAction:
                         logger.info(f"通达信主界面就绪,耗时 {time.time() - start:.1f}s")
                         break
                 except pg.ImageNotFoundException:
-                    pass  # 还没加载好，继续等
+                    pass
             if not login_btn:
                 diag_path = Path(f"_ths_timeout_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
                 try:
