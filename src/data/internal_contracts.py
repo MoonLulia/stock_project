@@ -25,38 +25,21 @@
 ====================================================================
 """
 
-# ==================== 4 个运行时 CSV 的列定义 ====================
-# 每个常量是一个 list，顺序即 CSV 列顺序；完整性校验时用 set() 转集合比较
+# ==================== 4 个运行时 CSV 的 schema 定义 ====================
+# Python 3.7+ dict 保持插入顺序，一个 dict 同时承担：
+#   ① 列完整性校验 — set(df.columns) == set(SCHEMA.keys())
+#   ② dtype 约束   — read_runtime_csv(..., dtype=SCHEMA)
+#   ③ 写入顺序     — atomic_write_csv(df, path, columns=list(SCHEMA.keys()))
 
 # account_data.csv — 账户资金快照（自定义格式，手动维护）
-ACCOUNT_ORDER = [
-    '账户类型',
-    '可用余额',
-    '总资产',
-]
-ACCOUNT_DTYPE = {
+ACCOUNT_SCHEMA = {
     '账户类型': str,
     '可用余额': float,
     '总资产': float,
 }
 
 # position_data.csv — 当前持仓明细
-POSITION_ORDER = [
-    '股票代码',
-    '股票名称',
-    '账户类型',
-    '策略名称',
-    '买入日期',
-    '买入价格',
-    '买入理由',
-    '买入数量',
-    '持仓天数',
-    '今日买入状态',
-    '今日卖出状态',
-    '今日加仓状态',
-    '预期卖出价格',
-]
-POSITION_DTYPE = {
+POSITION_SCHEMA = {
     '股票代码': str,
     '股票名称': str,
     '账户类型': str,
@@ -73,19 +56,7 @@ POSITION_DTYPE = {
 }
 
 # trade_log.csv — 完整交易流水（买入/卖出/加仓 三种动作共用一个表）
-TRADE_LOG_ORDER = [
-    '股票代码',
-    '股票名称',
-    '账户类型',
-    '策略名称',
-    '交易类型',
-    '交易日期',
-    '交易时间',
-    '交易价格',
-    '交易数量',
-    '交易理由',
-]
-TRADE_LOG_DTYPE = {
+TRADE_LOG_SCHEMA = {
     '股票代码': str,
     '股票名称': str,
     '账户类型': str,
@@ -99,12 +70,7 @@ TRADE_LOG_DTYPE = {
 }
 
 # chosen_stock.csv — 本轮选股结果（engine.py worker 进程池输出，executor.py 消费）
-CHOSEN_STOCK_ORDER = [
-    '股票代码',
-    '股票名称',
-    '策略名称',
-]
-CHOSEN_STOCK_DTYPE = {
+CHOSEN_STOCK_SCHEMA = {
     '股票代码': str,
     '股票名称': str,
     '策略名称': str,
