@@ -3,6 +3,7 @@
 # ---------- 标准库 ----------
 import time
 import logging
+import subprocess
 from io import BytesIO
 from datetime import datetime
 
@@ -113,12 +114,39 @@ class TradeAction:
                 pg.rightClick(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "trade_app_icon_small.png"), confidence=0.9))
                 time.sleep(1)
 
-                # 点击退出应用
+                # 点击退出应用（托盘优雅退出，确保账户数据写盘）
                 pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "exit_trade_app.png"), confidence=0.8))
-                time.sleep(1)
 
             except Exception as e:
-                logger.warning(f"托盘退出通达信失败,直接重启 ({type(e).__name__}: {e})")
+                logger.warning(f"托盘退出通达信失败,尝试硬杀进程 ({type(e).__name__}: {e})")
+                # 托盘退出也失败 → taskkill 硬杀（最后手段，可能丢数据但比卡死好）
+                try:
+                    subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
+                except Exception:
+                    pass
+
+            # ── 关键：等 xiadan.exe 进程真的退干净再拉新实例 ──
+            # 否则新实例启动时旧进程还在写账户配置文件，会导致数据损坏丢失
+            start = time.time()
+            while time.time() - start < 20:
+                try:
+                    result = subprocess.run(
+                        ['tasklist', '/FI', 'IMAGENAME eq xiadan.exe'],
+                        capture_output=True, text=True, timeout=3
+                    )
+                    if 'xiadan.exe' not in result.stdout:
+                        logger.info(f"通达信进程已退出,耗时 {time.time() - start:.1f}s")
+                        break
+                except Exception:
+                    pass
+                time.sleep(1)
+            else:
+                logger.warning("等待通达信进程退出超时,强制结束")
+                try:
+                    subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
+                except Exception:
+                    pass
+                time.sleep(2)
 
             # 重启交易程序
             self.start_trade_app()
