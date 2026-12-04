@@ -35,6 +35,7 @@ from src.indicators.indicator_loader import load_and_compute_indicators_realtime
 from src.core import get_trading_strategy_class
 from src.data.akshare_contracts import apply_contract, SPOT_COLUMN_MAP, SPOT_EN_COLS
 from src.data.internal_contracts import POSITION_ORDER, TRADE_LOG_ORDER, ACCOUNT_ORDER
+from src.utils.stock_code import coerce_code
 
 logger = logging.getLogger(__name__)
 
@@ -728,7 +729,7 @@ class TradeAction:
 
         # 解析股票数据（带类型转换）
         for index, row in trade_log_df.iterrows():
-            stock_code = str(row['股票代码']).zfill(6)
+            stock_code = coerce_code(row['股票代码'])
             stock_name = str(row['股票名称'])
             account_type = str(row['账户类型'])
             strategy_name = str(row['策略名称'])
