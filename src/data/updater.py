@@ -1,4 +1,4 @@
-﻿"""数据更新器：负责批量增量更新本地数据文件。"""
+"""数据更新器：负责批量增量更新本地数据文件。"""
 
 # ---------- 标准库 ----------
 import logging
@@ -20,12 +20,6 @@ from src.data.fetcher import (
     fetch_trade_calendar,
     fetch_realtime_spot, fetch_hot_rank,
     fetch_fund_flow_rank, fetch_index_stock_info,
-)
-from src.data.akshare_contracts import (
-    STOCK_HIST_CN_COLS, FUND_FLOW_CN_COLS,
-    ETF_HIST_CN_COLS, LOF_HIST_CN_COLS,
-    INDEX_HIST_EN_COLS, CYQ_CN_COLS,
-    BOARD_NAME_CN_COLS, BOARD_CONS_CN_COLS,
 )
 from src.utils.paths import (
     STOCK_DAILY_DIR, STOCK_FUND_FLOW_DIR,

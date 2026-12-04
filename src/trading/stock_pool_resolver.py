@@ -1,4 +1,4 @@
-﻿"""实盘专用股票池解析器（独立于回测层，不 import 回测模块）：支持全市场/板块名/自定义列表/动态人气榜四种模式。"""
+"""实盘专用股票池解析器（独立于回测层，不 import 回测模块）：支持全市场/板块名/自定义列表/动态人气榜四种模式。"""
 
 # ---------- 标准库 ----------
 import logging
@@ -14,8 +14,8 @@ from src.utils.paths import BOARD_INDUSTRY_PARQUET
 from src.utils.stock_code import coerce_code
 from src.data.akshare_contracts import (
     apply_contract,
-    BOARD_CONS_COLUMN_MAP, BOARD_CONS_EN_COLS,
-    HOT_RANK_COLUMN_MAP, HOT_RANK_EN_COLS,
+    BOARD_CONS_SCHEMA,
+    HOT_RANK_SCHEMA,
 )
 
 logger = logging.getLogger(__name__)
@@ -96,7 +96,7 @@ def _resolve_hot_rank() -> List[str]:
         logger.error(f"人气榜返回空 DataFrame")
         return []
 
-    df = apply_contract(df, HOT_RANK_COLUMN_MAP, expected_en_cols=HOT_RANK_EN_COLS)
+    df = apply_contract(df, HOT_RANK_SCHEMA, expected_en_cols=set(HOT_RANK_SCHEMA.values()))
     if 'stock_code' not in df.columns:
         logger.error(f"人气榜翻译后缺 stock_code 列，实际列: {df.columns.tolist()}")
         return []
@@ -109,7 +109,7 @@ def _resolve_board_stocks(board_name: str) -> List[str]:
     """从板块成分表 CSV 解析指定板块的成分股代码列表（静态，无需 akshare）。"""
     try:
         board_df = read_parquet_safe(BOARD_INDUSTRY_PARQUET)
-        board_df = apply_contract(board_df, BOARD_CONS_COLUMN_MAP, expected_en_cols=BOARD_CONS_EN_COLS)
+        board_df = apply_contract(board_df, BOARD_CONS_SCHEMA, expected_en_cols=set(BOARD_CONS_SCHEMA.values()))
         if board_df.empty or 'board_name' not in board_df.columns or 'stock_code' not in board_df.columns:
             logger.error(
                 f"板块成分表列缺失，期望 ['board_name', 'stock_code']，"

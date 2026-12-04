@@ -1,4 +1,4 @@
-﻿"""实盘执行器：买卖指令执行 + 券商接口对接。"""
+"""实盘执行器：买卖指令执行 + 券商接口对接。"""
 
 # ---------- 标准库 ----------
 import time
@@ -33,7 +33,7 @@ from src.rules.fees import (
 from src.utils.storage import atomic_write_csv, read_parquet_safe, read_runtime_csv
 from src.indicators.indicator_loader import load_and_compute_indicators_realtime
 from src.core import get_trading_strategy_class
-from src.data.akshare_contracts import apply_contract, SPOT_COLUMN_MAP, SPOT_EN_COLS
+from src.data.akshare_contracts import apply_contract, SPOT_SCHEMA
 from src.data.internal_contracts import POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA
 from src.utils.stock_code import coerce_code
 
@@ -700,7 +700,7 @@ class TradeAction:
     def send_trade_log(self):
         # 执行股票实时行情数据获取操作（本地读取）
         spot_df = read_parquet_safe(STOCK_SPOT_PARQUET)
-        spot_df = apply_contract(spot_df, SPOT_COLUMN_MAP, expected_en_cols=SPOT_EN_COLS).set_index('stock_code', drop=False)
+        spot_df = apply_contract(spot_df, SPOT_SCHEMA, expected_en_cols=set(SPOT_SCHEMA.values())).set_index('stock_code', drop=False)
 
         # 资金流数据不获取
         flow_rank_df = None

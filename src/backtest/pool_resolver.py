@@ -1,4 +1,4 @@
-﻿"""股票池解析器：根据配置解析待回测的股票代码列表，支持全市场/板块名/自定义列表三种模式。"""
+"""股票池解析器：根据配置解析待回测的股票代码列表，支持全市场/板块名/自定义列表三种模式。"""
 
 # ---------- 标准库 ----------
 import logging
@@ -11,7 +11,7 @@ import pandas as pd
 from src.utils.storage import read_parquet_safe
 from src.utils.paths import BOARD_INDUSTRY_PARQUET
 from src.data.akshare_contracts import (
-    apply_contract, BOARD_CONS_COLUMN_MAP, BOARD_CONS_EN_COLS,
+    apply_contract, BOARD_CONS_SCHEMA,
 )
 
 logger = logging.getLogger(__name__)
@@ -77,7 +77,7 @@ class StockPoolResolver:
         """
         try:
             board_df = read_parquet_safe(BOARD_INDUSTRY_PARQUET)
-            board_df = apply_contract(board_df, BOARD_CONS_COLUMN_MAP, expected_en_cols=BOARD_CONS_EN_COLS)
+            board_df = apply_contract(board_df, BOARD_CONS_SCHEMA, expected_en_cols=set(BOARD_CONS_SCHEMA.values()))
             if 'board_name' not in board_df.columns or 'stock_code' not in board_df.columns:
                 logger.error(
                     f"板块成分表列缺失，期望 ['board_name', 'stock_code']，"

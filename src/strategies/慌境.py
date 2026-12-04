@@ -1,4 +1,4 @@
-﻿# ---------- 标准库 ----------
+# ---------- 标准库 ----------
 import logging
 
 # ---------- 第三方库 ----------
@@ -196,13 +196,13 @@ class HuangJingStrategy(BaseStrategy):
 
         try:
             from src.data.fetcher import fetch_minute_hist
-            from src.data.akshare_contracts import apply_contract, MINUTE_COLUMN_MAP, MINUTE_EN_COLS
+            from src.data.akshare_contracts import apply_contract, MINUTE_SCHEMA
             from src.indicators.indicator_core import compute_indicators_minute
 
             min_df = fetch_minute_hist(stock_code, period='30', days=31)
             if min_df.empty:
                 return False, "数据缺失: 30分钟行情"
-            min_df = apply_contract(min_df, MINUTE_COLUMN_MAP, MINUTE_EN_COLS, sort_by='time')
+            min_df = apply_contract(min_df, MINUTE_SCHEMA, sort_by='time')
 
             min_df = compute_indicators_minute(min_df, indicator_keys=['ma', 'kdj', 'lwr', 'rsi'])
 

@@ -15,10 +15,8 @@ from src.utils.storage import (
 )
 from src.data.akshare_contracts import (
     apply_contract,
-    STOCK_MERGED_EN_COLS, DAILY_STOCK_EN_COLS, ETF_HIST_EN_COLS, LOF_HIST_EN_COLS,
-    STOCK_COLUMN_MAP, ETF_COLUMN_MAP, LOF_COLUMN_MAP,
-    SPOT_COLUMN_MAP, FUND_FLOW_RANK_COLUMN_MAP,
-    ETF_SPOT_COLUMN_MAP, LOF_SPOT_COLUMN_MAP,
+    STOCK_HIST_SCHEMA, FUND_FLOW_SCHEMA,
+    ETF_HIST_SCHEMA, LOF_HIST_SCHEMA,
 )
 
 logger = logging.getLogger(__name__)
@@ -45,12 +43,14 @@ def load_stock_data(stock_code, update_with_today_data=False,
             df = pd.merge(hist_df, flow_df, on='日期', how='left')
         else:
             df = hist_df
-        expected_cols = STOCK_MERGED_EN_COLS
+        column_map = {**STOCK_HIST_SCHEMA, **FUND_FLOW_SCHEMA}
+        expected_cols = set(STOCK_HIST_SCHEMA.values()) | (set(FUND_FLOW_SCHEMA.values()) - {'close_price', 'price_change_pct'})
     else:
         df = hist_df
-        expected_cols = DAILY_STOCK_EN_COLS
+        column_map = STOCK_HIST_SCHEMA
+        expected_cols = set(STOCK_HIST_SCHEMA.values())
 
-    df = apply_contract(df, STOCK_COLUMN_MAP, sort_by='date', expected_en_cols=expected_cols)
+    df = apply_contract(df, column_map, sort_by='date', expected_en_cols=expected_cols)
     df['date'] = pd.to_datetime(df['date'])
     df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
 
@@ -122,7 +122,7 @@ def load_etf_data(stock_code, update_with_today_data=False, etf_spot_df=None):
         df = read_parquet_safe(ETF_DAILY_DIR / f"{stock_code}.parquet")
         if df.empty:
             return None
-        df = apply_contract(df, ETF_COLUMN_MAP, sort_by='date', expected_en_cols=ETF_HIST_EN_COLS)
+        df = apply_contract(df, ETF_HIST_SCHEMA, sort_by='date', expected_en_cols=set(ETF_HIST_SCHEMA.values()))
         df['date'] = pd.to_datetime(df['date'])
         df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
 
@@ -168,7 +168,7 @@ def load_lof_data(stock_code, update_with_today_data=False, lof_spot_df=None):
         df = read_parquet_safe(LOF_DAILY_DIR / f"{stock_code}.parquet")
         if df.empty:
             return None
-        df = apply_contract(df, LOF_COLUMN_MAP, sort_by='date', expected_en_cols=LOF_HIST_EN_COLS)
+        df = apply_contract(df, LOF_HIST_SCHEMA, sort_by='date', expected_en_cols=set(LOF_HIST_SCHEMA.values()))
         df['date'] = pd.to_datetime(df['date'])
         df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
 

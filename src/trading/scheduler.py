@@ -1,4 +1,4 @@
-﻿"""交易调度器：定时任务调度 + 交易时段控制。"""
+"""交易调度器：定时任务调度 + 交易时段控制。"""
 
 # ---------- 标准库 ----------
 import time
@@ -13,7 +13,7 @@ from src.data import (
     update_trade_calendar,
 )
 from src.data.akshare_contracts import (
-    apply_contract, SPOT_COLUMN_MAP, SPOT_EN_COLS,
+    apply_contract, SPOT_SCHEMA,
 )
 from src.proxy.akshare_src.func import OutsideTradingWindowError
 from src.trading.executor import TradeAction, post_market_position_update
@@ -95,7 +95,7 @@ def run(config: TradingConfig = None,
                 continue
 
             raw_count = len(spot_df)
-            spot_df = apply_contract(spot_df, SPOT_COLUMN_MAP, expected_en_cols=SPOT_EN_COLS).set_index('stock_code', drop=False)
+            spot_df = apply_contract(spot_df, SPOT_SCHEMA, expected_en_cols=set(SPOT_SCHEMA.values())).set_index('stock_code', drop=False)
             fetch_sec = time.time() - t0
             logger.info(
                 f"📥 行情获取 & 落盘完毕：原始 {raw_count} 只，"

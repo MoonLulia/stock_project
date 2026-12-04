@@ -1,4 +1,4 @@
-﻿"""akshare 接口统一入口：所有对外数据获取调用必须走这里，调用方不直接 import akshare。
+"""akshare 接口统一入口：所有对外数据获取调用必须走这里，调用方不直接 import akshare。
 
 统一契约（3 条铁律）：
   1. 所有异常原样上抛——不 catch、不降级、不 return None
@@ -18,11 +18,12 @@ import akshare as ak
 # ---------- 本地模块 ----------
 from src.data.akshare_contracts import (
     check_akshare_cols,
-    MINUTE_CN_COLS, SPOT_CN_COLS,
-    CYQ_CN_COLS, STOCK_HIST_CN_COLS, LHB_CN_COLS,
-    FUND_FLOW_CN_COLS, FUND_FLOW_RANK_CN_COLS, HOT_RANK_CN_COLS,
-    ETF_HIST_CN_COLS, ETF_SPOT_CN_COLS,
-    LOF_HIST_CN_COLS, LOF_SPOT_CN_COLS,
+    STOCK_HIST_SCHEMA, FUND_FLOW_SCHEMA,
+    MINUTE_SCHEMA, SPOT_SCHEMA,
+    CYQ_SCHEMA, LHB_CN_COLS,
+    FUND_FLOW_RANK_SCHEMA, HOT_RANK_SCHEMA,
+    ETF_HIST_SCHEMA, ETF_SPOT_SCHEMA,
+    LOF_HIST_SCHEMA, LOF_SPOT_SCHEMA,
     INDEX_HIST_EN_COLS, INDEX_INFO_EN_COLS, BOARD_NAME_CN_COLS, BOARD_CONS_CN_COLS,
     TRADE_CAL_COLS,
 )
@@ -45,7 +46,7 @@ def fetch_realtime_spot():
         if '序号' in df.columns:
             df.drop(columns='序号', inplace=True)
         if not df.empty:
-            check_akshare_cols(df, SPOT_CN_COLS, "stock_zh_a_spot_em (实时行情)")
+            check_akshare_cols(df, set(SPOT_SCHEMA.keys()), "stock_zh_a_spot_em (实时行情)")
         return df
     finally:
         default_proxy_manager.clear_profile()
@@ -65,7 +66,7 @@ def fetch_daily_hist(symbol, start_date, end_date, period='daily', adjust='qfq')
             end_date=end_date, period=period, adjust=adjust,
         )
         if not df.empty:
-            check_akshare_cols(df, STOCK_HIST_CN_COLS, f"stock_zh_a_hist_em ({symbol})")
+            check_akshare_cols(df, set(STOCK_HIST_SCHEMA.keys()), f"stock_zh_a_hist_em ({symbol})")
         return df
     finally:
         default_proxy_manager.clear_profile()
@@ -93,7 +94,7 @@ def fetch_minute_hist(symbol, period='30', days=31):
         adjust='qfq',
     )
     if not df.empty:
-        check_akshare_cols(df, MINUTE_CN_COLS, f"stock_zh_a_hist_min_em ({symbol})")
+        check_akshare_cols(df, set(MINUTE_SCHEMA.keys()), f"stock_zh_a_hist_min_em ({symbol})")
     return df
 
 
@@ -108,7 +109,7 @@ def fetch_fund_flow(stock, market):
     try:
         df = ak.stock_fund_flow_individual_hist_em(symbol=stock, market=market)
         if not df.empty:
-            check_akshare_cols(df, FUND_FLOW_CN_COLS, f"stock_fund_flow_individual_hist_em ({stock})")
+            check_akshare_cols(df, set(FUND_FLOW_SCHEMA.keys()), f"stock_fund_flow_individual_hist_em ({stock})")
         return df
     finally:
         default_proxy_manager.clear_profile()
@@ -123,7 +124,7 @@ def fetch_hot_rank():
     """
     df = ak.stock_hot_rank_em()
     if not df.empty:
-        check_akshare_cols(df, HOT_RANK_CN_COLS, "stock_hot_rank_em (人气榜)")
+        check_akshare_cols(df, set(HOT_RANK_SCHEMA.keys()), "stock_hot_rank_em (人气榜)")
     return df
 
 
@@ -136,7 +137,7 @@ def fetch_etf_spot():
     """
     df = ak.fund_etf_spot_em()
     if not df.empty:
-        check_akshare_cols(df, ETF_SPOT_CN_COLS, "fund_etf_spot_em (ETF 实时)")
+        check_akshare_cols(df, ETF_set(SPOT_SCHEMA.keys()), "fund_etf_spot_em (ETF 实时)")
     return df
 
 
@@ -150,7 +151,7 @@ def fetch_etf_hist(symbol, start_date, end_date, period='daily', adjust='qfq'):
         end_date=end_date, period=period, adjust=adjust,
     )
     if not df.empty:
-        check_akshare_cols(df, ETF_HIST_CN_COLS, f"fund_etf_hist_em ({symbol})")
+        check_akshare_cols(df, set(ETF_HIST_SCHEMA.keys()), f"fund_etf_hist_em ({symbol})")
     return df
 
 
@@ -161,7 +162,7 @@ def fetch_lof_spot():
     """
     df = ak.fund_lof_spot_em()
     if not df.empty:
-        check_akshare_cols(df, LOF_SPOT_CN_COLS, "fund_lof_spot_em (LOF 实时)")
+        check_akshare_cols(df, LOF_set(SPOT_SCHEMA.keys()), "fund_lof_spot_em (LOF 实时)")
     return df
 
 
@@ -175,7 +176,7 @@ def fetch_lof_hist(symbol, start_date, end_date, period='daily', adjust='qfq'):
         end_date=end_date, period=period, adjust=adjust,
     )
     if not df.empty:
-        check_akshare_cols(df, LOF_HIST_CN_COLS, f"fund_lof_hist_em ({symbol})")
+        check_akshare_cols(df, set(LOF_HIST_SCHEMA.keys()), f"fund_lof_hist_em ({symbol})")
     return df
 
 
@@ -227,7 +228,7 @@ def fetch_stock_cyq(stock_code, adjust):
     """
     df = ak.stock_cyq_em(symbol=stock_code, adjust=adjust)
     if not df.empty:
-        check_akshare_cols(df, CYQ_CN_COLS, "stock_cyq_em (筹码分布)")
+        check_akshare_cols(df, set(CYQ_SCHEMA.keys()), "stock_cyq_em (筹码分布)")
     return df
 
 
@@ -272,7 +273,7 @@ def fetch_fund_flow_rank(indicator="今日"):
         if '序号' in df.columns:
             df.drop(columns='序号', inplace=True)
         if not df.empty:
-            check_akshare_cols(df, FUND_FLOW_RANK_CN_COLS, "stock_fund_flow_individual_rank_em (个股资金流排名)")
+            check_akshare_cols(df, set(FUND_FLOW_RANK_SCHEMA.keys()), "stock_fund_flow_individual_rank_em (个股资金流排名)")
         return df
     finally:
         default_proxy_manager.clear_profile()
