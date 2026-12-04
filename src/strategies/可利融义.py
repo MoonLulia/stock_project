@@ -79,6 +79,12 @@ class KeLiRongYiStrategy(BaseStrategy):
         except Exception:
             return False
 
+    def _fmt_date(self, ind, idx):
+        try:
+            return str(ind.date.iloc[idx])
+        except Exception:
+            return f"idx={idx}"
+
     # ==================== 实盘接口 ====================
     def detect_signal(self, ind, i: int) -> Optional[Dict[str, Any]]:
         try:
@@ -89,16 +95,11 @@ class KeLiRongYiStrategy(BaseStrategy):
             jl_cur = self._compute_jl_sum(ind, i)
             r1 = self._safe_get(ind, 'rsi1', i)
             r3 = self._safe_get(ind, 'rsi3', i)
-            j_cur = self._safe_get(ind, 'kdj_j', i)
-            l1_cur = self._safe_get(ind, 'lwr1', i)
 
             if any(v is None for v in [jl_prev, jl_cur, r1, r3]):
                 return None
 
-            jl_cross_up = jl_prev < 100 and jl_cur > 100
-            r1_gt_r3 = r1 > r3
-
-            if not (jl_cross_up and r1_gt_r3):
+            if not (jl_prev < 100 and jl_cur > 100 and r1 > r3):
                 return None
 
             cur_price = ind.close_price[i]
@@ -107,12 +108,6 @@ class KeLiRongYiStrategy(BaseStrategy):
             return {
                 'buy_price': cur_price,
                 'stock_code': stock_code,
-                'jl_prev': jl_prev,
-                'jl_cur': jl_cur,
-                'r1': r1,
-                'r3': r3,
-                'j_cur': j_cur,
-                'l1_cur': l1_cur,
             }
         except Exception:
             return None
@@ -124,15 +119,52 @@ class KeLiRongYiStrategy(BaseStrategy):
         if not self._after_deadline(current_time):
             return False, f"未到时间窗口: 当前{current_time.hour}:{current_time.minute:02d}, 需要≥14:45"
 
-        cur_price = signal.get('buy_price')
-        jl_prev = signal.get('jl_prev')
-        jl_cur = signal.get('jl_cur')
-        r1 = signal.get('r1')
-        r3 = signal.get('r3')
+        if i < 1:
+            return False, "数据不足: i<1"
+
+        jl_prev = self._compute_jl_sum(ind, i - 1)
+        jl_cur = self._compute_jl_sum(ind, i)
+        r1 = self._safe_get(ind, 'rsi1', i)
+        r3 = self._safe_get(ind, 'rsi3', i)
+        cur_price = self._safe_get(ind, 'close_price', i)
+        date_prev = self._fmt_date(ind, i - 1)
+        date_cur = self._fmt_date(ind, i)
+        j_prev = self._safe_get(ind, 'kdj_j', i - 1)
+        l1_prev = self._safe_get(ind, 'lwr1', i - 1)
+        j_cur = self._safe_get(ind, 'kdj_j', i)
+        l1_cur = self._safe_get(ind, 'lwr1', i)
+
+        missing = []
+        if jl_prev is None:
+            missing.append("J+L1前日")
+        if jl_cur is None:
+            missing.append("J+L1今日")
+        if r1 is None:
+            missing.append("RSI_R1")
+        if r3 is None:
+            missing.append("RSI_R3")
+        if missing:
+            return False, "数据缺失: " + ",".join(missing)
+
+        c1 = jl_prev < 100 and jl_cur > 100
+        c2 = r1 > r3
+
+        jl_line = (
+            f"J+L1上穿100: {date_prev} J={j_prev:.2f}+L1={l1_prev:.2f}=({jl_prev:.2f}<100)"
+            f" → {date_cur} J={j_cur:.2f}+L1={l1_cur:.2f}=({jl_cur:.2f}>100)"
+        )
+        r1r3_line = f"R1>R3: R1={r1:.2f}>R3={r3:.2f}"
+
+        if not (c1 and c2):
+            return (
+                False,
+                f"基准日线={date_cur}；{jl_line}→{'✓' if c1 else '✗'}；{r1r3_line}→{'✓' if c2 else '✗'}",
+            )
 
         reason_parts = ["【可利融义买入】"]
-        reason_parts.append(f"J+L1上穿100: n-1={jl_prev:.2f}<100 → n={jl_cur:.2f}>100✓")
-        reason_parts.append(f"R1>R3: R1={r1:.2f}>R3={r3:.2f}✓")
+        reason_parts.append(f"基准日线={date_cur}")
+        reason_parts.append(f"{jl_line}✓")
+        reason_parts.append(f"{r1r3_line}✓")
         if cur_price is not None:
             reason_parts.append(f"现价={cur_price:.2f}")
         return True, "；".join(reason_parts)
@@ -144,17 +176,20 @@ class KeLiRongYiStrategy(BaseStrategy):
         jl_cur = self._compute_jl_sum(ind, i)
         r1 = self._safe_get(ind, 'rsi1', i)
         r3 = self._safe_get(ind, 'rsi3', i)
+        date_cur = self._fmt_date(ind, i)
 
         reasons = []
         if jl_cur is not None and jl_cur < 100:
-            reasons.append(f"J+L1={jl_cur:.2f}<100")
+            j = self._safe_get(ind, 'kdj_j', i)
+            l1 = self._safe_get(ind, 'lwr1', i)
+            reasons.append(f"J+L1={j:.2f}+{l1:.2f}={jl_cur:.2f}<100")
         if r1 is not None and r3 is not None and r1 < r3:
             reasons.append(f"R1={r1:.2f}<R3={r3:.2f}")
 
         if reasons:
             cur_price = ind.close_price[i]
             sell_price = cur_price if cur_price is not None else position.get('buy_price')
-            reason_str = "【可利融义卖出】" + "；".join(reasons)
+            reason_str = f"【可利融义卖出】基准日线={date_cur}；" + "；".join(reasons)
             return {'sell_price': sell_price, 'reason': reason_str}
 
         return None
