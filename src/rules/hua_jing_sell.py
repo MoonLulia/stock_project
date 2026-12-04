@@ -1,4 +1,4 @@
-﻿"""化境卖出规则：KDJ J<K 且 LWR L1>L2。
+"""化境卖出规则：KDJ J<K 且 LWR L1>L2。
 
 本模块提供两个入口：
 - check_hua_jing_sell_30min(code) → 实盘30分钟K线实时版，akshare拉K线→算指标→判定
@@ -76,7 +76,7 @@ def check_hua_jing_sell_30min(stock_code):
 
     try:
         from src.data.fetcher import fetch_minute_hist
-        from src.data.akshare_contracts import apply_contract, MINUTE_COLUMN_MAP, MINUTE_EN_COLS
+        from src.data.akshare_contracts import apply_contract, MINUTE_SCHEMA
         from src.indicators.indicator_core import compute_indicators_minute
     except Exception as e:
         return False, None, f"化境卖出（30分钟）：依赖导入异常{type(e).__name__}: {e}"
@@ -85,7 +85,7 @@ def check_hua_jing_sell_30min(stock_code):
         min_df = fetch_minute_hist(stock_code, period='30', days=31)
         if min_df.empty:
             return False, None, "化境卖出（30分钟）：30分钟行情缺失"
-        min_df = apply_contract(min_df, MINUTE_COLUMN_MAP, MINUTE_EN_COLS, sort_by='time')
+        min_df = apply_contract(min_df, MINUTE_SCHEMA, sort_by='time')
 
         min_df = compute_indicators_minute(min_df, indicator_keys=['kdj', 'lwr'])
 

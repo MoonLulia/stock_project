@@ -1,4 +1,4 @@
-﻿"""回测引擎：编排数据加载→股票池解析→批量回测→结果汇总的完整流程，具体回测逻辑委托给 StockBacktestWorker。"""
+"""回测引擎：编排数据加载→股票池解析→批量回测→结果汇总的完整流程，具体回测逻辑委托给 StockBacktestWorker。"""
 
 # ---------- 标准库 ----------
 import logging
@@ -12,8 +12,8 @@ from src.utils.paths import (
 from src.utils.storage import read_parquet_safe
 from src.rules.stock_filters import apply_standard_filters
 from src.data.akshare_contracts import (
-    apply_contract, SPOT_COLUMN_MAP, SPOT_EN_COLS,
-    FUND_FLOW_RANK_COLUMN_MAP, FUND_FLOW_RANK_EN_COLS,
+    apply_contract, SPOT_SCHEMA,
+    FUND_FLOW_RANK_SCHEMA,
 )
 from src.strategies import get_backtest_strategy_names, get_backtest_strategy_class
 from .pool_resolver import StockPoolResolver
@@ -85,8 +85,8 @@ class StockStrategyBacktester:
         spot_df = read_parquet_safe(STOCK_SPOT_PARQUET)
         flow_rank_df = read_parquet_safe(STOCK_FUND_RANK_PARQUET)
 
-        spot_df = apply_contract(spot_df, SPOT_COLUMN_MAP, expected_en_cols=SPOT_EN_COLS)
-        flow_rank_df = apply_contract(flow_rank_df, FUND_FLOW_RANK_COLUMN_MAP, expected_en_cols=FUND_FLOW_RANK_EN_COLS)
+        spot_df = apply_contract(spot_df, SPOT_SCHEMA, expected_en_cols=set(SPOT_SCHEMA.values()))
+        flow_rank_df = apply_contract(flow_rank_df, FUND_FLOW_RANK_SCHEMA, expected_en_cols=set(FUND_FLOW_RANK_SCHEMA.values()))
 
         # 2. 数据清洗
         spot_df = apply_standard_filters(spot_df)
