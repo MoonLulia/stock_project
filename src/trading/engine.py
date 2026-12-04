@@ -18,7 +18,7 @@ from src.utils.paths import (
     RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV, RUNTIME_CHOSEN_STOCK_CSV,
 )
 from src.utils.storage import atomic_write_csv, read_csv_safe
-from src.data.internal_contracts import CHOSEN_STOCK_ORDER
+from src.data.internal_contracts import CHOSEN_STOCK_ORDER, CHOSEN_STOCK_DTYPE, POSITION_DTYPE
 from src.utils.stock_code import coerce_code
 from src.indicators.indicator_loader import load_and_compute_indicators_realtime
 from src.core import get_trading_strategy_class, get_trading_strategy_names
@@ -337,7 +337,7 @@ def buy_stock_action(spot_df, flow_rank_df):
     t0 = time.time()
     logger.info("📈 股票交易自动买入程序，开始执行")
 
-    chosen_stock_df = read_csv_safe(RUNTIME_CHOSEN_STOCK_CSV)
+    chosen_stock_df = read_csv_safe(RUNTIME_CHOSEN_STOCK_CSV, dtype=CHOSEN_STOCK_DTYPE)
     success_count = 0
     should_buy_reject_count = 0
     limit_up_skip_count = 0
@@ -348,8 +348,8 @@ def buy_stock_action(spot_df, flow_rank_df):
 
     for _, row in chosen_stock_df.iterrows():
         stock_code = coerce_code(row['股票代码'])
-        stock_name = str(row['股票名称'])
-        strategy_name = str(row['策略名称'])
+        stock_name = row['股票名称']
+        strategy_name = row['策略名称']
 
         # 基于下单时刻的最新行情 重算指标（铁律①：OBV 全量重算）
         update_with_today_data = True
@@ -493,7 +493,7 @@ def sell_stock_action(spot_df, flow_rank_df):
     t0 = time.time()
     logger.info("📉 股票交易自动卖出程序，开始执行")
 
-    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV)
+    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_DTYPE)
     success_count = 0
     one_coin_up_skip_count = 0
     hua_jing_sell_count = 0
@@ -502,17 +502,17 @@ def sell_stock_action(spot_df, flow_rank_df):
 
     for index, row in position_df.iterrows():
         stock_code = coerce_code(row['股票代码'])
-        stock_name = str(row['股票名称'])
-        account_type = str(row['账户类型'])
-        strategy_name = str(row['策略名称'])
-        buy_date = str(row['买入日期'])
-        buy_price = float(row['买入价格'])
-        buy_quantity = int(float(row['买入数量']))
-        position_days = int(row['持仓天数'])
-        today_buy_status = int(row['今日买入状态'])
-        today_sell_status = int(row['今日卖出状态'])
-        today_add_position_status = int(row['今日加仓状态'])
-        expect_sell_price = float(row['预期卖出价格'])
+        stock_name = row['股票名称']
+        account_type = row['账户类型']
+        strategy_name = row['策略名称']
+        buy_date = row['买入日期']
+        buy_price = row['买入价格']
+        buy_quantity = row['买入数量']
+        position_days = row['持仓天数']
+        today_buy_status = row['今日买入状态']
+        today_sell_status = row['今日卖出状态']
+        today_add_position_status = row['今日加仓状态']
+        expect_sell_price = row['预期卖出价格']
 
         # T+1 / 重复卖出 过滤（A股今日买 → 明日才能卖）
         if today_buy_status == 1:

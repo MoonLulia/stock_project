@@ -34,6 +34,11 @@ ACCOUNT_ORDER = [
     '可用余额',
     '总资产',
 ]
+ACCOUNT_DTYPE = {
+    '账户类型': str,
+    '可用余额': float,
+    '总资产': float,
+}
 
 # position_data.csv — 当前持仓明细
 POSITION_ORDER = [
@@ -51,6 +56,21 @@ POSITION_ORDER = [
     '今日加仓状态',
     '预期卖出价格',
 ]
+POSITION_DTYPE = {
+    '股票代码': str,
+    '股票名称': str,
+    '账户类型': str,
+    '策略名称': str,
+    '买入日期': str,
+    '买入价格': float,
+    '买入理由': str,
+    '买入数量': int,
+    '持仓天数': int,
+    '今日买入状态': int,
+    '今日卖出状态': int,
+    '今日加仓状态': int,
+    '预期卖出价格': float,
+}
 
 # trade_log.csv — 完整交易流水（买入/卖出/加仓 三种动作共用一个表）
 TRADE_LOG_ORDER = [
@@ -65,6 +85,18 @@ TRADE_LOG_ORDER = [
     '交易数量',
     '交易理由',
 ]
+TRADE_LOG_DTYPE = {
+    '股票代码': str,
+    '股票名称': str,
+    '账户类型': str,
+    '策略名称': str,
+    '交易类型': str,
+    '交易日期': str,
+    '交易时间': str,
+    '交易价格': float,
+    '交易数量': int,
+    '交易理由': str,
+}
 
 # chosen_stock.csv — 本轮选股结果（engine.py worker 进程池输出，executor.py 消费）
 CHOSEN_STOCK_ORDER = [
@@ -72,3 +104,8 @@ CHOSEN_STOCK_ORDER = [
     '股票名称',
     '策略名称',
 ]
+CHOSEN_STOCK_DTYPE = {
+    '股票代码': str,
+    '股票名称': str,
+    '策略名称': str,
+}
