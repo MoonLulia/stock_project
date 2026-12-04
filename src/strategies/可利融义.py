@@ -81,8 +81,7 @@ class KeLiRongYiStrategy(BaseStrategy):
 
     def _fmt_date(self, ind, idx):
         try:
-            d = ind.date.iloc[idx]
-            return f"{d.month}月{d.day}日"
+            return str(ind.date.iloc[idx])
         except Exception:
             return f"idx={idx}"
 
