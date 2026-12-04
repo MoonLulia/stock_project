@@ -368,44 +368,6 @@ class TradeAction:
             break
 
 
-    def exit_wrong_window(self):
-        """关闭意外弹出的窗口"""
-
-        try:
-            # 每次循环重新开始时等待1秒
-            time.sleep(1)
-            # 登录界面
-            self.sign_in_window = self.app.window(title=u"", class_name="#32770", found_index=0)
-            # 设置焦点(跳转到当前页面)
-            self.sign_in_window.set_focus()
-            # 关闭界面
-            self.sign_in_window.close()
-
-            # 每次循环重新开始时等待1秒
-            time.sleep(1)
-            # 登录界面
-            self.sign_in_window = self.app.window(title=u"", class_name="#32770", found_index=0)
-            # 设置焦点(跳转到当前页面)
-            self.sign_in_window.set_focus()
-            # 关闭界面
-            self.sign_in_window.close()
-
-        except Exception as e:
-            logger.warning(f"跳出意外窗口失败(第一层),重试中... ({type(e).__name__})")
-            try:
-                # 初始化交易程序
-                self.start_trade_app()
-                # 每次循环重新开始时等待1秒
-                time.sleep(1)
-                # 关闭界面
-                self.trade_window.close()
-
-            except Exception as e2:
-                logger.warning(f"跳出意外窗口失败(第二层),重试中... ({type(e2).__name__})")
-                # 退出意外出现的弹窗
-                self.exit_wrong_window()
-
-
     def exit_begin_failed_window(self):
         """关闭意外跳出的Begin failed!窗口"""
 
@@ -464,9 +426,6 @@ class TradeAction:
 
         except Exception as e:
             logger.warning(f"执行买入操作失败,重试中... ({type(e).__name__}: {e})")
-            # # 退出意外出现的弹窗
-            # self.exit_wrong_window()
-
             # 初始化交易程序（包含自动重启）
             self.start_trade_app()
 
@@ -486,9 +445,6 @@ class TradeAction:
 
         except Exception as e:
             logger.warning(f"执行卖出操作失败,重试中... ({type(e).__name__}: {e})")
-            # # 退出意外出现的弹窗
-            # self.exit_wrong_window()
-
             # 初始化交易程序（包含自动重启）
             self.start_trade_app()
 
