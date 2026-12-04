@@ -303,6 +303,10 @@ class TradeAction:
             except Exception as e:
                 logger.warning(f"选择股票账户失败,重试中... ({type(e).__name__})")
 
+                # 试着打开账户列表
+                time.sleep(1)
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
+
 
     def exit_wrong_window(self):
         """关闭意外弹出的窗口"""
