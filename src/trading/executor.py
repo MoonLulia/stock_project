@@ -137,62 +137,62 @@ class TradeAction:
             适合严格控制买入股数的回测或人工复核场景。
         价格无需手动设置：通达信输入股票代码后 Edit2 会自动刷新为当前实时价。
         """
+        while True:
+            try:
+                # 买入股票操作
+                self.app["网上股票交易系统5.0"].click_input()
+                self.app["网上股票交易系统5.0"].click_input()
+                self.app["网上股票交易系统5.0"].click_input()
 
-        # 买入股票操作
-        self.app["网上股票交易系统5.0"].click_input()
-        self.app["网上股票交易系统5.0"].click_input()
-        self.app["网上股票交易系统5.0"].click_input()
+                time.sleep(1)
 
-        time.sleep(1)
+                # 买入界面快捷切换
+                self.app["网上股票交易系统5.0"].type_keys('{F1}')
+                self.app["网上股票交易系统5.0"].type_keys('{F1}')
+                self.app["网上股票交易系统5.0"].type_keys('{F1}')
 
-        # 买入界面快捷切换
-        self.app["网上股票交易系统5.0"].type_keys('{F1}')
-        self.app["网上股票交易系统5.0"].type_keys('{F1}')
-        self.app["网上股票交易系统5.0"].type_keys('{F1}')
+                time.sleep(1)
 
-        time.sleep(1)
+                # 检查是否出现Begin failed!窗口
+                if self.exit_begin_failed_window():
+                    continue  # 弹窗已关，重走下单流程
 
-        # 检查是否出现Begin failed!窗口
-        if self.exit_begin_failed_window():
-            # 确认关闭Begin failed!窗口，重新执行当前操作
-            self.buy_stock_action(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
-            # 执行成功后直接返回，避免重复执行
-            return
+                # 检查是否出现一键打新窗口
+                if self.exit_ipo_subscription_window():
+                    continue  # 弹窗已关，重走下单流程
 
-        # 检查是否出现一键打新窗口
-        if self.exit_ipo_subscription_window():
-            # 确认关闭一键打新窗口，重新执行当前操作
-            self.buy_stock_action(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
-            # 执行成功后直接返回，避免重复执行
-            return
+                # 输入目标操作股票代码
+                self.app["网上股票交易系统5.0"]["Edit"].click_input()
+                self.app["网上股票交易系统5.0"]["Edit"].click_input()
+                self.app["网上股票交易系统5.0"]["Edit"].click_input()
+                self.app["网上股票交易系统5.0"].type_keys(stock_code)
 
-        # 输入目标操作股票代码
-        self.app["网上股票交易系统5.0"]["Edit"].click_input()
-        self.app["网上股票交易系统5.0"]["Edit"].click_input()
-        self.app["网上股票交易系统5.0"]["Edit"].click_input()
-        self.app["网上股票交易系统5.0"].type_keys(stock_code)
+                time.sleep(5)
 
-        time.sleep(5)
+                if use_ratio_button:
+                    # ===== 方式A：点击UI仓位比例按钮（默认方式，按实时价格计算可买数量）=====
+                    self.app["网上股票交易系统5.0"][buy_ratio].click_input()
+                    self.app["网上股票交易系统5.0"][buy_ratio].click_input()
+                    self.app["网上股票交易系统5.0"][buy_ratio].click_input()
+                else:
+                    # ===== 方式B：直接输入具体买入数量（代码保留，方便切换）=====
+                    self.app["网上股票交易系统5.0"]["Edit3"].click_input()
+                    # 连续发送退格键（例如10次，确保清空）
+                    for _ in range(10):
+                        self.app["网上股票交易系统5.0"]["Edit3"].type_keys('{BACKSPACE}')
+                    # 输入新数量（int → str，pywinauto type_keys 要求字符串）
+                    self.app["网上股票交易系统5.0"].type_keys(str(buy_quantity))
 
-        if use_ratio_button:
-            # ===== 方式A：点击UI仓位比例按钮（默认方式，按实时价格计算可买数量）=====
-            self.app["网上股票交易系统5.0"][buy_ratio].click_input()
-            self.app["网上股票交易系统5.0"][buy_ratio].click_input()
-            self.app["网上股票交易系统5.0"][buy_ratio].click_input()
-        else:
-            # ===== 方式B：直接输入具体买入数量（代码保留，方便切换）=====
-            self.app["网上股票交易系统5.0"]["Edit3"].click_input()
-            # 连续发送退格键（例如10次，确保清空）
-            for _ in range(10):
-                self.app["网上股票交易系统5.0"]["Edit3"].type_keys('{BACKSPACE}')
-            # 输入新数量（int → str，pywinauto type_keys 要求字符串）
-            self.app["网上股票交易系统5.0"].type_keys(str(buy_quantity))
+                time.sleep(1)
 
-        time.sleep(1)
-
-        self.app["网上股票交易系统5.0"]["买入"].click_input()
-        self.app["网上股票交易系统5.0"]["买入"].click_input()
-        self.app["网上股票交易系统5.0"]["买入"].click_input()
+                self.app["网上股票交易系统5.0"]["买入"].click_input()
+                self.app["网上股票交易系统5.0"]["买入"].click_input()
+                self.app["网上股票交易系统5.0"]["买入"].click_input()
+                break  # 下单全流程无异常 → 成功，跳出循环
+            except Exception as e:
+                logger.warning(f"买入下单pywinauto控件操作异常,重启通达信重走流程... ({type(e).__name__}: {e})")
+                self.start_trade_app()
+                self.select_account_action(account_type)
 
 
     def sell_stock_action(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
@@ -208,62 +208,62 @@ class TradeAction:
             适合严格已知准确持仓数量、或需要精确控制卖出股数的场景。
         价格无需手动设置：通达信输入股票代码后 Edit2 会自动刷新为当前实时价。
         """
+        while True:
+            try:
+                # 卖出股票操作
+                self.app["网上股票交易系统5.0"].click_input()
+                self.app["网上股票交易系统5.0"].click_input()
+                self.app["网上股票交易系统5.0"].click_input()
 
-        # 卖出股票操作
-        self.app["网上股票交易系统5.0"].click_input()
-        self.app["网上股票交易系统5.0"].click_input()
-        self.app["网上股票交易系统5.0"].click_input()
+                time.sleep(1)
 
-        time.sleep(1)
+                # 卖出界面快捷切换
+                self.app["网上股票交易系统5.0"].type_keys('{F2}')
+                self.app["网上股票交易系统5.0"].type_keys('{F2}')
+                self.app["网上股票交易系统5.0"].type_keys('{F2}')
 
-        # 卖出界面快捷切换
-        self.app["网上股票交易系统5.0"].type_keys('{F2}')
-        self.app["网上股票交易系统5.0"].type_keys('{F2}')
-        self.app["网上股票交易系统5.0"].type_keys('{F2}')
+                time.sleep(1)
 
-        time.sleep(1)
+                # 检查是否出现Begin failed!窗口
+                if self.exit_begin_failed_window():
+                    continue  # 弹窗已关，重走下单流程
 
-        # 检查是否出现Begin failed!窗口
-        if self.exit_begin_failed_window():
-            # 确认关闭Begin failed!窗口，重新执行当前操作
-            self.sell_stock_action(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
-            # 执行成功后直接返回，避免重复执行
-            return
+                # 检查是否出现一键打新窗口
+                if self.exit_ipo_subscription_window():
+                    continue  # 弹窗已关，重走下单流程
 
-        # 检查是否出现一键打新窗口
-        if self.exit_ipo_subscription_window():
-            # 确认关闭一键打新窗口，重新执行当前操作
-            self.sell_stock_action(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
-            # 执行成功后直接返回，避免重复执行
-            return
+                # 输入目标操作股票代码
+                self.app["网上股票交易系统5.0"]["Edit"].click_input()
+                self.app["网上股票交易系统5.0"]["Edit"].click_input()
+                self.app["网上股票交易系统5.0"]["Edit"].click_input()
+                self.app["网上股票交易系统5.0"].type_keys(stock_code)
 
-        # 输入目标操作股票代码
-        self.app["网上股票交易系统5.0"]["Edit"].click_input()
-        self.app["网上股票交易系统5.0"]["Edit"].click_input()
-        self.app["网上股票交易系统5.0"]["Edit"].click_input()
-        self.app["网上股票交易系统5.0"].type_keys(stock_code)
+                time.sleep(5)
 
-        time.sleep(5)
+                if use_ratio_button:
+                    # ===== 方式A：点击UI仓位比例按钮（默认方式，保证全仓卖出不留尾巴）=====
+                    self.app["网上股票交易系统5.0"][sell_ratio].click_input()
+                    self.app["网上股票交易系统5.0"][sell_ratio].click_input()
+                    self.app["网上股票交易系统5.0"][sell_ratio].click_input()
+                else:
+                    # ===== 方式B：直接输入具体卖出数量（代码保留，方便切换）=====
+                    self.app["网上股票交易系统5.0"]["Edit3"].click_input()
+                    # 连续发送退格键（例如10次，确保清空）
+                    for _ in range(10):
+                        self.app["网上股票交易系统5.0"]["Edit3"].type_keys('{BACKSPACE}')
+                    # 输入新数量（int → str，pywinauto type_keys 要求字符串）
+                    self.app["网上股票交易系统5.0"].type_keys(str(sell_quantity))
 
-        if use_ratio_button:
-            # ===== 方式A：点击UI仓位比例按钮（默认方式，保证全仓卖出不留尾巴）=====
-            self.app["网上股票交易系统5.0"][sell_ratio].click_input()
-            self.app["网上股票交易系统5.0"][sell_ratio].click_input()
-            self.app["网上股票交易系统5.0"][sell_ratio].click_input()
-        else:
-            # ===== 方式B：直接输入具体卖出数量（代码保留，方便切换）=====
-            self.app["网上股票交易系统5.0"]["Edit3"].click_input()
-            # 连续发送退格键（例如10次，确保清空）
-            for _ in range(10):
-                self.app["网上股票交易系统5.0"]["Edit3"].type_keys('{BACKSPACE}')
-            # 输入新数量（int → str，pywinauto type_keys 要求字符串）
-            self.app["网上股票交易系统5.0"].type_keys(str(sell_quantity))
+                time.sleep(1)
 
-        time.sleep(1)
-
-        self.app["网上股票交易系统5.0"]["卖出"].click_input()
-        self.app["网上股票交易系统5.0"]["卖出"].click_input()
-        self.app["网上股票交易系统5.0"]["卖出"].click_input()
+                self.app["网上股票交易系统5.0"]["卖出"].click_input()
+                self.app["网上股票交易系统5.0"]["卖出"].click_input()
+                self.app["网上股票交易系统5.0"]["卖出"].click_input()
+                break  # 下单全流程无异常 → 成功，跳出循环
+            except Exception as e:
+                logger.warning(f"卖出下单pywinauto控件操作异常,重启通达信重走流程... ({type(e).__name__}: {e})")
+                self.start_trade_app()
+                self.select_account_action(account_type)
 
 
     def select_account_action(self, account_type):
@@ -402,41 +402,17 @@ class TradeAction:
 
 
     def stock_buy_action(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
-        """带异常重试的买入（底层两种方式都保留，use_ratio_button 控制，默认UI比例按钮）"""
-        try:
-            # 初始化交易程序
-            self.start_trade_app()
-            # 执行选择股票账户
-            self.select_account_action(account_type)
-            # 购买股票动作（透传 use_ratio_button 选择下单方式）
-            self.buy_stock_action(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
-
-        except Exception as e:
-            logger.warning(f"执行买入操作失败,重试中... ({type(e).__name__}: {e})")
-            # 初始化交易程序（包含自动重启）
-            self.start_trade_app()
-
-            # 执行买入股票程序
-            self.stock_buy_action(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
+        """买入流程编排：启动 → 选账户 → 下单（每步内部都有自己的异常兜底）"""
+        self.start_trade_app()
+        self.select_account_action(account_type)
+        self.buy_stock_action(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
 
 
     def stock_sell_action(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
-        """带异常重试的卖出（底层两种方式都保留，use_ratio_button 控制）"""
-        try:
-            # 初始化交易程序
-            self.start_trade_app()
-            # 执行选择股票账户
-            self.select_account_action(account_type)
-            # 卖出股票动作（透传 use_ratio_button 选择下单方式）
-            self.sell_stock_action(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
-
-        except Exception as e:
-            logger.warning(f"执行卖出操作失败,重试中... ({type(e).__name__}: {e})")
-            # 初始化交易程序（包含自动重启）
-            self.start_trade_app()
-
-            # 执行卖出股票程序
-            self.stock_sell_action(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
+        """卖出流程编排：启动 → 选账户 → 下单（每步内部都有自己的异常兜底）"""
+        self.start_trade_app()
+        self.select_account_action(account_type)
+        self.sell_stock_action(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
 
     # ===== 微信消息模块 =====
     def start_message_app(self):
