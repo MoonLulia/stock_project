@@ -247,7 +247,7 @@ class TradeAction:
                 while time.time() - start < 30:
                     time.sleep(1)
                     try:
-                        order_btn = pg.locateCenterOnScreen(
+                        order_btn = pg.locateOnScreen(
                             str(ASSETS_GUI_TRADE_DIR / "order_button.png"), confidence=0.8
                         )
                         break
