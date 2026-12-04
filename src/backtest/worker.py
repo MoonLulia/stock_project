@@ -1,4 +1,4 @@
-"""单股回测 Worker：封装单只股票的完整回测逻辑（数据加载→日循环→绩效计算），可作为 callable 传入 ProcessPoolExecutor 并行执行。"""
+﻿"""单股回测 Worker：封装单只股票的完整回测逻辑（数据加载→日循环→绩效计算），可作为 callable 传入 ProcessPoolExecutor 并行执行。"""
 
 # ---------- 标准库 ----------
 import logging

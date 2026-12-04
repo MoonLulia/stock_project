@@ -1,4 +1,4 @@
-"""数据源访问层：fetcher.py 从 akshare 抓取数据，loader.py 读本地 parquet 缓存，updater.py 更新缓存文件。"""
+﻿"""数据源访问层：fetcher.py 从 akshare 抓取数据，loader.py 读本地 parquet 缓存，updater.py 更新缓存文件。"""
 
 from .fetcher import (
     fetch_realtime_spot,

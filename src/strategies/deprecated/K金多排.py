@@ -1,4 +1,4 @@
-"""
+﻿"""
 @file: src/strategies/deprecated/K金多排.py
 @description:
     K金多排策略(回测 + 实盘)

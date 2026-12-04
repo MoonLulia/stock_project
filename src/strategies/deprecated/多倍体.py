@@ -1,4 +1,4 @@
-"""
+﻿"""
 @file: src/strategies/deprecated/多倍体.py
 @description:
     多倍体策略(回测 + 实盘)

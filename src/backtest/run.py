@@ -1,4 +1,4 @@
-"""回测包级入口：编排 engine → report → dashboard 全流水线。入口脚本只需 import run() 并传 BacktestConfig。"""
+﻿"""回测包级入口：编排 engine → report → dashboard 全流水线。入口脚本只需 import run() 并传 BacktestConfig。"""
 
 # ---------- 标准库 ----------
 import logging

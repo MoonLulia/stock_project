@@ -1,4 +1,4 @@
-"""
+﻿"""
 @file: src/strategies/deprecated/三天收敛.py
 @description:
     三天收敛策略(回测 + 实盘)
