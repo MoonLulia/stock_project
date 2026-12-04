@@ -102,26 +102,24 @@ class TradeAction:
             try:
                 # 先尝试通过点击任务栏的图标启动股票交易程序
                 pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "trade_app_icon.png"), confidence=0.8))
-
                 time.sleep(1)
 
                 # 点击右下角的三角箭头，展开更多选项
                 pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "upper_triangle_arrow.png"), confidence=0.8))
-
                 time.sleep(1)
 
                 # 在展开的更多选项中右键较小的交易程序图标
                 pg.rightClick(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "trade_app_icon_small.png"), confidence=0.8))
-
                 time.sleep(1)
 
                 # 点击退出应用
                 pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "exit_trade_app.png"), confidence=0.8))
-
                 time.sleep(1)
+
             except Exception as e:
                 logger.warning(f"托盘退出通达信失败,直接重启 ({type(e).__name__}: {e})")
 
+            # 重启交易程序
             self.start_trade_app()
 
 
