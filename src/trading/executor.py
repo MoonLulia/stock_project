@@ -265,10 +265,20 @@ class TradeAction:
                             str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
                         ):
                             logger.info(f"通达信交易界面就绪，耗时 {time.time() - start:.1f}s")
-                            # 连接到新启动的 xiadan 进程
+                            # connect + 激活新窗口到全屏最前
+                            import win32gui
                             try:
                                 self.app = Application(backend='win32').connect(path=str(THS_EXE_PATH))
                                 self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
+                                self.trade_window.wait('exists', timeout=10)
+                                try: self.trade_window.set_focus()
+                                except Exception: pass
+                                time.sleep(0.3)
+                                try: self.trade_window.maximize()
+                                except Exception: pass
+                                time.sleep(0.3)
+                                try: win32gui.ShowWindow(self.trade_window.handle, win32con.SW_SHOW)
+                                except Exception: pass
                             except Exception:
                                 pass
                             return
