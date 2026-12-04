@@ -37,7 +37,7 @@ class KeLiRongYiStrategy(BaseStrategy):
 
     # ==================== 实盘交易参数 ====================
     allowed_accounts = ["模拟炒股账户A"]
-    max_positions_per_account = 3
+    max_positions_per_account = 1
     default_buy_ratio = "1/2"
     default_sell_ratio = "1/1"
 
