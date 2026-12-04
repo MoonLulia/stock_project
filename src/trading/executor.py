@@ -20,7 +20,7 @@ from pywinauto import Application
 from src.indicators.indicator_core import get_indicator_namespace
 from src.utils.paths import (
     RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV, RUNTIME_CHOSEN_STOCK_CSV,
-    STOCK_SPOT_PARQUET, STOCK_FUND_RANK_PARQUET, THS_EXE_PATH,
+    STOCK_SPOT_PARQUET, STOCK_FUND_RANK_PARQUET,
     ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, SCREENSHOT_DIR
 )
 from src.rules.fees import (
@@ -138,7 +138,7 @@ class TradeAction:
         """connect + set_focus + maximize + ShowWindow，确保交易窗口全屏置顶。
         所有路径最终都会调这个，保证截图/点击坐标基于全屏。"""
         import win32gui
-        self.app = Application(backend='win32').connect(path=str(THS_EXE_PATH))
+        self.app = Application(backend='win32').connect(path='xiadan.exe')
         self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
         self.trade_window.wait('exists', timeout=10)
         try: self.trade_window.set_focus()
