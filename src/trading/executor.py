@@ -169,12 +169,14 @@ class TradeAction:
         self._wait_xiadan_exit()
 
     def start_trade_app(self, _retry_count=0):
-        """启动通达信交易程序。
+        """启动通达信交易程序，等待自动登录完成进入主界面才算成功。
 
-        核心逻辑：
-        1. connect 已运行实例（速度最快），进程不存在才 start
-        2. 窗口句柄存在 → maximize()/set_focus() 强制激活（解决 IsWindowVisible=False 问题）
-        3. 窗口句柄都没有 → 进程卡死，kill + 重启（最多 3 次）
+        正常流程：connect/start → 窗口句柄 → 强制激活 → 自动登录 → 主界面加载
+        判定主界面就绪的标志：login_account.png（重新登录按钮）出现
+        因为只有自动登录完成、完全进入主界面后才会有这个按钮。
+
+        异常流程（账号数据丢失）：通达信停在登录界面不自动登录
+        → login_account.png 永远不会出现 → 30s 超时 → kill + 重启（最多 3 次）
 
         Args:
             _retry_count: 内部递归计数，上限 3 次
@@ -183,7 +185,7 @@ class TradeAction:
         max_retries = 3
 
         if _retry_count >= max_retries:
-            raise RuntimeError(f"通达信启动失败，已重试 {max_retries} 次仍无法进入正常状态")
+            raise RuntimeError(f"通达信启动失败，已重试 {max_retries} 次仍无法进入主界面")
 
         try:
             # 优先 connect 已运行的实例
@@ -202,12 +204,11 @@ class TradeAction:
 
             # ── 只等窗口句柄，不等 visible ──
             # 通达信新启动时 IsWindowVisible() 会返回 False（句柄有了但自己没调 ShowWindow）
-            # 等 visible 会白等 60s 超时 → 重启 → 同样卡死 → 无限递归！
             self.trade_window.wait('exists', timeout=30)
 
             # ── 拿到句柄后强制激活窗口 ──
-            # 注意顺序：maximize() 后 visible=True，但 set_focus() 会把 visible 又弄没！
-            # 所以先 set_focus → 再 maximize → 最后 ShowWindow(SW_SHOW) 兜底
+            # 注意顺序：先 set_focus → 再 maximize → 最后 ShowWindow(SW_SHOW) 兜底
+            # 实测 set_focus() 会把 visible 又弄没，maximize + ShowWindow 才可靠
             try: self.trade_window.set_focus()
             except Exception: pass
             try: self.trade_window.maximize()
@@ -217,9 +218,25 @@ class TradeAction:
             except Exception: pass
             time.sleep(0.3)
 
-            # 验证激活是否成功
             if not self.trade_window.is_visible():
-                raise RuntimeError("窗口句柄存在但 maximize 后仍不可见，进程可能卡死")
+                raise RuntimeError("窗口句柄存在但 maximize 后仍不可见")
+
+            # ── 关键：等待自动登录完成、主界面加载 ──
+            # login_account.png 是主界面上的"重新登录"按钮
+            # 只有通达信完全自动登录成功、进入主交易界面后才会出现
+            # 如果账号数据丢了，通达信停在登录界面，这个按钮永远不会出现
+            start = time.time()
+            login_btn = None
+            while time.time() - start < 30:
+                time.sleep(1)
+                login_btn = pg.locateOnScreen(
+                    str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
+                )
+                if login_btn:
+                    logger.info(f"通达信主界面就绪,耗时 {time.time() - start:.1f}s")
+                    break
+            if not login_btn:
+                raise RuntimeError("等待主界面加载超时，通达信可能卡在登录界面（账号数据丢失？）")
 
         except Exception as e:
             logger.warning(f"启动股票交易程序错误({_retry_count+1}/{max_retries}),正在重试... ({type(e).__name__}: {e})")
@@ -230,59 +247,41 @@ class TradeAction:
     # ── 导航层 ── 账户切换，依赖基础设施层，被动作层和编排层依赖
 
     def select_account_action(self, account_type):
-        """切换股票账户
+        """切换股票账户（start_trade_app 已保证通达信在主界面）
 
-        正常流程（有账号数据）：
-        start_trade_app 重启 → 通达信在主界面（已自动登录）
-        → 第一段点 login_account.png 进入登录界面
-        → 第二段点 select_account.png 打开账户列表
-        → 第三段点 account_xxx.png 登录目标账户
+        三段流程：
+        第一段：主界面 → 点 login_account.png 进入登录界面
+        第二段：登录界面 → 点 select_account.png 打开账户下拉列表
+        第三段：账户列表 → 点 account_xxx.png 登录目标账户
 
-        异常流程（账号数据丢失/网络延迟）：
-        start_trade_app 重启 → 通达信停在登录界面（没自动登录）
-        → 第一段跳过（直接检测到 select_account.png）
-        → 第二段 → 第三段
-
-        超时策略：任何一步等 30s 还找不到图片 → start_trade_app 重启
-        → 拉全新实例 → 重走大循环（第一段自动检测当前界面）
+        超时重启策略：任何一步等 30s 还找不到图片
+        → start_trade_app 重启（杀干净 + 拉全新实例 + 等自动登录完成）
+        → 重走大循环。
+        第三段是二级菜单（列表可能意外关了），只需重开列表，不重启通达信。
         """
 
-        # ── 大循环：任何一步超时重启后，回这里重走完整流程 ──
+        # ── 大循环：任何一步超时重启后，回这里重走完整三段流程 ──
         while True:
-            # ── 第一段：检测当前界面 → 决定走哪条路径 ──
-            # 关键点：不假设通达信在哪个界面！
-            # - 找到 login_account.png → 在主界面（已自动登录），点它进登录界面
-            # - 找到 select_account.png → 已经在登录界面（数据丢了/首次启动），跳过本段
-            # - 两个都找不到 → 等加载，30s 超时则重启
+            # ── 第一段：主界面 → 登录界面 ──
+            # start_trade_app 刚验证过 login_account.png 存在，正常情况下这里立刻能找到
             first_fail = None
-            skip_to_second = False  # True 表示已经在登录界面，跳过第一段点击
             while True:
-                time.sleep(1)
-                login_found = pg.locateOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8)
-                select_found = pg.locateOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8)
-
-                if login_found:
-                    # 主界面 → 点"重新登录"进入登录界面
-                    pg.click(login_found)
+                try:
+                    time.sleep(1)
+                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8))
                     break
-                elif select_found:
-                    # 已经在登录界面了 → 跳过点击，直接进第二段
-                    logger.info("检测到已在登录界面，跳过第一段点击")
-                    skip_to_second = True
-                    break
-                else:
+                except Exception as e:
                     if first_fail is None:
                         first_fail = time.time()
                     elapsed = time.time() - first_fail
                     if elapsed > 30:
-                        logger.warning(f"等待界面加载超时({elapsed:.1f}s),重启通达信...")
+                        logger.warning(f"等待登录按钮超时({elapsed:.1f}s),重启通达信...")
                         first_fail = None
-                        self.start_trade_app()  # 杀干净 + 拉全新实例
+                        self.start_trade_app()
                     else:
-                        logger.warning(f"等待界面加载中... ({elapsed:.1f}s)")
+                        logger.warning(f"点击重新登录按钮失败,重试中... ({elapsed:.1f}s)")
 
             # ── 第二段：登录界面 → 打开账户列表 ──
-            # 来源：第一段点击了 login_account → 或 skip_to_second=True 已在登录界面
             first_fail = None
             need_restart = False
             while True:
@@ -324,7 +323,7 @@ class TradeAction:
                     time.sleep(1)
                     pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
 
-            # 三段全部成功 → 账户切换完成，跳出大循环，函数返回
+            # 三段全部成功 → 账户切换完成
             break
 
 
