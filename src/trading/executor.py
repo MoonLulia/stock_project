@@ -245,7 +245,7 @@ class TradeAction:
                 # 等同花顺主程序加载出 order_button（交易按钮）
                 start = time.time()
                 order_btn = None
-                while time.time() - start < 60:
+                while time.time() - start < 30:
                     time.sleep(1)
                     try:
                         order_btn = pg.locateCenterOnScreen(
