@@ -155,12 +155,12 @@ class TradeAction:
     def _kill_xiadan(self):
         """退出通达信：优先托盘优雅退出（数据完整），失败则 taskkill 硬杀。
         确保进程完全消失才返回，避免下次启动时账户配置文件写入冲突。"""
-        # ① 托盘优雅退出（四步：展开托盘 → 点三角箭头 → 右键交易图标 → 点退出）
+        # ① 托盘优雅退出（先拉出通达信托盘图标，再右键退出）
         try:
-            # 点击任务栏右下角托盘图标，展开隐藏图标区
+            # 点托盘图标区 → 让通达信的小图标出现在托盘里（否则右键找不到目标）
             pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "trade_app_icon.png"), confidence=0.9))
             time.sleep(1)
-            # 点击托盘里的小三角箭头，展开更多图标
+            # 点三角箭头，展开隐藏的托盘图标
             pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "upper_triangle_arrow.png"), confidence=0.8))
             time.sleep(1)
             # 找到展开区里的通达信小图标，右键弹出菜单
