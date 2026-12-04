@@ -90,7 +90,13 @@ class TradeAction:
             # 等待程序开启（正常启动 10-15s, connect 已运行实例 <0.1s）
             self.trade_window.wait('visible', timeout=60)
             # 确保窗口就绪（未最小化、最大化、有焦点）
-            self._ensure_trade_window_ready()
+            try: self.trade_window.unminimize()
+            except Exception: pass
+            try: self.trade_window.maximize()
+            except Exception: pass
+            try: self.trade_window.set_focus()
+            except Exception: pass
+            time.sleep(0.3)
         except Exception as e:
             logger.warning(f"启动股票交易程序错误,正在重试... ({type(e).__name__}: {e})")
 
@@ -116,24 +122,6 @@ class TradeAction:
 
             # 重启交易程序
             self.start_trade_app()
-
-
-    def _ensure_trade_window_ready(self):
-        """确保通达信主窗口处于操作就绪状态（未最小化、最大化、有焦点）
-
-        - 内部所有异常都 try/except 吞掉，永不向外抛
-        - 只在 self.trade_window 已存在时生效
-        - pywinauto 控件操作和 pyautogui 像素操作都依赖这个前置条件
-        """
-        if not hasattr(self, 'trade_window'):
-            return
-        try: self.trade_window.unminimize()
-        except Exception: pass
-        try: self.trade_window.maximize()
-        except Exception: pass
-        try: self.trade_window.set_focus()
-        except Exception: pass
-        time.sleep(0.3)
 
 
     def buy_stock_action(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
@@ -299,7 +287,6 @@ class TradeAction:
             # 超时重启后，start_trade_app 拉全新实例 → 新实例一定弹登录界面
             first_fail = None  # 记录第一次失败的时间戳，用于计算累计等待
             while True:
-                self._ensure_trade_window_ready()
                 try:
                     time.sleep(1)
                     pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8))
