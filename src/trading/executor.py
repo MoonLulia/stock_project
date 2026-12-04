@@ -281,48 +281,58 @@ class TradeAction:
     def select_account_action(self, account_type):
         """切换股票账户"""
 
-        # 切换股票账户操作
-        while True:
-            self._ensure_trade_window_ready()
-            try:
-                # 点击重新登录按钮
-                time.sleep(1)
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8))
-                break
-            except Exception as e:
-                logger.warning(f"点击重新登录按钮失败,重启通达信... ({type(e).__name__})")
-                # 主界面上找不到登录按钮 → 说明当前进程状态有问题（已登录实例 / 半卡死）
-                # 让 start_trade_app 托盘退出杀干净 + 拉全新实例 → 新启动一定弹登录界面
-                self.start_trade_app()
+        # 切换股票账户操作（三段流程：主界面→登录界面→账户列表→选账户）
+        while True:  # 大循环：任何一步失败后重启通达信，回到第一步重走
+            # ── 第一段：主界面 → 登录界面 ──
+            while True:
+                self._ensure_trade_window_ready()
+                try:
+                    # 点击重新登录按钮
+                    time.sleep(1)
+                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8))
+                    break
+                except Exception as e:
+                    logger.warning(f"点击重新登录按钮失败,重启通达信... ({type(e).__name__})")
+                    # 主界面上找不到登录按钮 → 说明当前进程状态有问题（已登录实例 / 半卡死）
+                    # 让 start_trade_app 托盘退出杀干净 + 拉全新实例 → 新启动一定弹登录界面
+                    self.start_trade_app()
 
-        while True:
-            try:
-                # 打开账户列表
-                time.sleep(1)
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
-                break
-            except Exception as e:
-                logger.warning(f"打开账户列表失败,重试中... ({type(e).__name__})")
+            # ── 第二段：登录界面 → 打开账户列表 ──
+            while True:
+                try:
+                    # 打开账户列表
+                    time.sleep(1)
+                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
+                    break
+                except Exception as e:
+                    logger.warning(f"打开账户列表失败,重启通达信回主界面重走流程... ({type(e).__name__})")
+                    # 登录界面上找不到下拉按钮 → 登录界面没正确显示
+                    # 重启通达信回主界面 → break 出第二段 → 回到大循环开头 → 重走第一段
+                    self.start_trade_app()
+                    break
 
-        while True:
-            try:
-                # 选择对应的股票账户
-                time.sleep(1)
-                if account_type == "信达证券账户A":
-                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_xdzq_a.png"), confidence=0.95))
-                elif account_type == "信达证券账户B":
-                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_xdzq_b.png"), confidence=0.95))
-                elif account_type == "南京证券账户A":
-                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_njzq_a.png"), confidence=0.95))
-                elif account_type == "模拟炒股账户A":
-                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_simulate_a.png"), confidence=0.95))
-                break
-            except Exception as e:
-                logger.warning(f"选择股票账户失败,重试中... ({type(e).__name__})")
+            # ── 第三段：账户列表 → 选择目标账户 ──
+            while True:
+                try:
+                    # 选择对应的股票账户
+                    time.sleep(1)
+                    if account_type == "信达证券账户A":
+                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_xdzq_a.png"), confidence=0.95))
+                    elif account_type == "信达证券账户B":
+                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_xdzq_b.png"), confidence=0.95))
+                    elif account_type == "南京证券账户A":
+                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_njzq_a.png"), confidence=0.95))
+                    elif account_type == "模拟炒股账户A":
+                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_simulate_a.png"), confidence=0.95))
+                    break
+                except Exception as e:
+                    logger.warning(f"选择股票账户失败,重试中... ({type(e).__name__})")
 
-                # 试着打开账户列表
-                time.sleep(1)
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
+                    # 试着打开账户列表（账户列表可能意外关了，重开即可，不用重启通达信）
+                    time.sleep(1)
+                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
+
+            break  # 三段全部成功，跳出大循环
 
 
     def exit_wrong_window(self):
