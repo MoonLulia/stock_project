@@ -879,6 +879,44 @@ return ok, c1, c2, c3, c4, c5, diff, s   # 每条条件无论成败都保留
 
 如果未来确实需要分钟线回测，必须等有能提供"几年级分钟线历史"的数据源（如通达信本地、tushare付费、聚宽），否则别在这条路上浪费时间。
 
+#### 日线指标策略：强制 14:45 时间窗口（实盘）
+
+**铁律：实盘接口 `should_buy` 和 `should_sell` 必须校验当前时间 ≥ 14:45**，禁止日线指标策略在 14:45 之前产生任何买入或卖出动作。
+
+**根因**：日线指标（KDJ、LWR、RSI、MACD 等）基于当日收盘价计算。14:45 之前，当日收盘价尚未收敛（盘中最后 15 分钟仍可能剧烈波动，尤其是尾盘拉升/砸盘的股票），用盘中价算出来的日线指标和收盘后算出来的可能差几个百分点，条件判断完全不可靠。必须等价格基本收敛后再做决策。
+
+**实现规范**：
+
+```python
+# 策略类中写一个静态方法（可复用）
+@staticmethod
+def _after_deadline(current_time, dead_hour=14, dead_minute=45):
+    if current_time is None:
+        return False
+    try:
+        return (current_time.hour, current_time.minute) >= (dead_hour, dead_minute)
+    except Exception:
+        return False
+
+# should_buy 开头：
+def should_buy(self, ind, i, signal, current_time):
+    if not self._after_deadline(current_time):
+        return False, f"未到时间窗口: 当前{current_time.hour}:{current_time.minute:02d}, 需要≥14:45"
+    # ... 后续条件校验
+
+# should_sell 开头：
+def should_sell(self, ind, i, position, current_time):
+    if not self._after_deadline(current_time):
+        return None
+    # ... 后续条件校验
+```
+
+**对回测的影响**：回测接口（`buy_signal` / `sell_signal`）**不受影响**——回测引擎以日线收盘价建模交易，天然是收盘后判定，没有时间概念。时间窗口约束只在实盘接口生效。
+
+**CLIENT_RULES 必须诚实标注**：策略文档中必须写明"时间窗口：≥ 14:45"，禁止省略。如果策略同时使用日线和分钟线指标，则以日线为下限——只要有日线指标参与判定，就必须遵守 14:45 窗口。
+
+**唯一例外**：策略完全不使用日线指标（纯分钟线，如慌境策略），时间窗口由策略自身需求决定（慌境就用 10:00/10:30/11:00/14:30 等），不受此铁律约束。
+
 #### 卖出信号：策略自定义 vs 引擎层化境卖出
 
 **设计原则**：策略自定义卖出是合理设计——每条策略可根据自身特点定义个性化卖出条件（如某策略适合盘中 9% 止盈，另一条适合次日 10:00 强平），回测/实盘各自独立实现，互不干扰。
