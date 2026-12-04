@@ -326,7 +326,9 @@ class TradeAction:
             while True:
                 try:
                     time.sleep(1)
-                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
+                    box = pg.locateOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8)
+                    pg.click(box)
+                    pg.moveTo(box.left - 50, box.top + box.height // 2)
                     break
                 except Exception as e:
                     if first_fail is None:
@@ -361,7 +363,9 @@ class TradeAction:
                     logger.warning(f"选择股票账户失败,重试中... ({type(e).__name__})")
                     time.sleep(1)
                     try:
-                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
+                        box = pg.locateOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8)
+                        pg.click(box)
+                        pg.moveTo(box.left - 50, box.top + box.height // 2)
                     except Exception:
                         pass
 
