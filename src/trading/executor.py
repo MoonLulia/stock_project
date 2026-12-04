@@ -219,10 +219,12 @@ class TradeAction:
                     self._kill_xiadan()
 
                 # ── ③：点任务栏图标启动同花顺主程序 → 进入交易界面 ──
-                ths_icon = pg.locateCenterOnScreen(
+                ths_box = pg.locateOnScreen(
                     str(ASSETS_GUI_TRADE_DIR / "ths_icon.png"), confidence=0.8
                 )
-                pg.click(ths_icon)
+                pg.click(ths_box)
+                # 鼠标移开任务栏图标，避免下次循环 locateOnScreen 被自己挡住
+                pg.moveTo(ths_box.left - 30, ths_box.top + ths_box.height // 2)
                 logger.info("已点击同花顺任务栏图标，等待主程序窗口激活...")
 
                 # connect 同花顺主程序，确保窗口最大化在前台（order_button 才会出现在屏幕上）
@@ -257,6 +259,8 @@ class TradeAction:
 
                 # 点击「交易」按钮 → 直接进入交易界面
                 pg.click(order_btn)
+                # 鼠标移开交易按钮，避免交易界面加载期间被挡
+                pg.moveTo(order_btn.left - 30, order_btn.top + order_btn.height // 2)
                 logger.info("已点击交易按钮，等待交易界面加载...")
 
                 # 等交易界面的 login_account.png 出现
