@@ -61,8 +61,6 @@ ASSETS_GUI_MESSAGE_DIR = ASSETS_BUTTON_PICTURE_DIR / "message_app"
 ASSETS_GUI_BACKTEST_DIR = ASSETS_BUTTON_PICTURE_DIR / "backtest"
 
 # -------- 通达信执行文件 --------
-# THS_EXE_PATH = Path(r"D:\MG\Apps\THS\xiadan.exe")
-
 THS_EXE_PATH = Path(r"C:\同花顺软件\同花顺\xiadan.exe")
 
 
