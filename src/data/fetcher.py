@@ -137,7 +137,7 @@ def fetch_etf_spot():
     """
     df = ak.fund_etf_spot_em()
     if not df.empty:
-        check_akshare_cols(df, ETF_set(SPOT_SCHEMA.keys()), "fund_etf_spot_em (ETF 实时)")
+        check_akshare_cols(df, set(ETF_SPOT_SCHEMA.keys()), "fund_etf_spot_em (ETF 实时)")
     return df
 
 
@@ -162,7 +162,7 @@ def fetch_lof_spot():
     """
     df = ak.fund_lof_spot_em()
     if not df.empty:
-        check_akshare_cols(df, LOF_set(SPOT_SCHEMA.keys()), "fund_lof_spot_em (LOF 实时)")
+        check_akshare_cols(df, set(LOF_SPOT_SCHEMA.keys()), "fund_lof_spot_em (LOF 实时)")
     return df
 
 
