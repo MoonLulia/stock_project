@@ -19,6 +19,7 @@ from src.utils.paths import (
 )
 from src.utils.storage import atomic_write_csv, read_csv_safe
 from src.data.internal_contracts import CHOSEN_STOCK_ORDER
+from src.utils.stock_code import coerce_code
 from src.indicators.indicator_loader import load_and_compute_indicators_realtime
 from src.core import get_trading_strategy_class, get_trading_strategy_names
 from .executor import (
@@ -346,7 +347,7 @@ def buy_stock_action(spot_df, flow_rank_df):
     executor_guard_skip_count = 0
 
     for _, row in chosen_stock_df.iterrows():
-        stock_code = str(row['股票代码']).zfill(6)
+        stock_code = coerce_code(row['股票代码'])
         stock_name = str(row['股票名称'])
         strategy_name = str(row['策略名称'])
 
@@ -500,7 +501,7 @@ def sell_stock_action(spot_df, flow_rank_df):
     limit_down_skip_count = 0
 
     for index, row in position_df.iterrows():
-        stock_code = str(row['股票代码']).zfill(6)
+        stock_code = coerce_code(row['股票代码'])
         stock_name = str(row['股票名称'])
         account_type = str(row['账户类型'])
         strategy_name = str(row['策略名称'])

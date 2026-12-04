@@ -36,6 +36,7 @@ from src.utils.paths import (
     BOARD_NAME_PARQUET, BOARD_INDUSTRY_PARQUET, BOARD_CONS_RAW_DIR,
 )
 from src.utils.storage import atomic_write_parquet, read_parquet_safe
+from src.utils.stock_code import coerce_code
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ def get_ex_dividend_stock_codes():
             continue
         code = str(raw).strip()
         if code:
-            codes.add(code.strip().zfill(6))
+            codes.add(coerce_code(code))
     return codes
 
 # ==================== 股票回测基本行情日频率 ====================
