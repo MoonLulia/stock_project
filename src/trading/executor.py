@@ -293,7 +293,6 @@ class TradeAction:
                 logger.warning(f"点击重新登录按钮失败,重试中... ({type(e).__name__})")
 
         while True:
-            self._ensure_trade_window_ready()
             try:
                 # 打开账户列表
                 time.sleep(1)
@@ -303,7 +302,6 @@ class TradeAction:
                 logger.warning(f"打开账户列表失败,重试中... ({type(e).__name__})")
 
         while True:
-            self._ensure_trade_window_ready()
             try:
                 # 选择对应的股票账户
                 time.sleep(1)
