@@ -89,13 +89,8 @@ class TradeAction:
             self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
             # 等待程序开启（正常启动 10-15s, connect 已运行实例 <0.1s）
             self.trade_window.wait('visible', timeout=60)
-            # 设置焦点(跳转到当前页面)
-            self.trade_window.set_focus()
-            # 将"网上股票交易系统5.0"全屏化（已最大化时可能抛异常，忽略即可）
-            try:
-                self.trade_window.maximize()
-            except Exception:
-                pass
+            # 确保窗口就绪（未最小化、最大化、有焦点）
+            self._ensure_trade_window_ready()
         except Exception as e:
             logger.warning(f"启动股票交易程序错误,正在重试... ({type(e).__name__}: {e})")
 
@@ -121,6 +116,24 @@ class TradeAction:
 
             # 重启交易程序
             self.start_trade_app()
+
+
+    def _ensure_trade_window_ready(self):
+        """确保通达信主窗口处于操作就绪状态（未最小化、最大化、有焦点）
+
+        - 内部所有异常都 try/except 吞掉，永不向外抛
+        - 只在 self.trade_window 已存在时生效
+        - pywinauto 控件操作和 pyautogui 像素操作都依赖这个前置条件
+        """
+        if not hasattr(self, 'trade_window'):
+            return
+        try: self.trade_window.unminimize()
+        except Exception: pass
+        try: self.trade_window.maximize()
+        except Exception: pass
+        try: self.trade_window.set_focus()
+        except Exception: pass
+        time.sleep(0.3)
 
 
     def buy_stock_action(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
@@ -270,6 +283,7 @@ class TradeAction:
 
         # 切换股票账户操作
         while True:
+            self._ensure_trade_window_ready()
             try:
                 # 点击重新登录按钮
                 time.sleep(1)
@@ -279,6 +293,7 @@ class TradeAction:
                 logger.warning(f"点击重新登录按钮失败,重试中... ({type(e).__name__})")
 
         while True:
+            self._ensure_trade_window_ready()
             try:
                 # 打开账户列表
                 time.sleep(1)
@@ -288,6 +303,7 @@ class TradeAction:
                 logger.warning(f"打开账户列表失败,重试中... ({type(e).__name__})")
 
         while True:
+            self._ensure_trade_window_ready()
             try:
                 # 选择对应的股票账户
                 time.sleep(1)
