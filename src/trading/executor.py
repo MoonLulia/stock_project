@@ -176,7 +176,7 @@ class TradeAction:
         ① login_account.png 已在屏幕上 → 直接返回
         ② xiadan 进程在跑 → connect + 激活主窗口到最前 → 再测 login_account.png
            （处理交易界面被同花顺主程序盖住、被最小化等情况）
-        ③ 还是不行 → 点 ths_app.png 启动同花顺 → 等 order_button.png →
+        ③ 还是不行 → 点 ths_icon.png 启动同花顺 → 等 order_button.png →
            点击进入交易界面
 
         用同花顺主程序间接打开交易端，避免直接启动 xiadan.exe 导致账号数据丢失。
@@ -235,7 +235,7 @@ class TradeAction:
 
                 # ── ③：点任务栏图标启动同花顺主程序 → 进入交易界面 ──
                 ths_icon = pg.locateCenterOnScreen(
-                    str(ASSETS_GUI_TRADE_DIR / "ths_app.png"), confidence=0.8
+                    str(ASSETS_GUI_TRADE_DIR / "ths_icon.png"), confidence=0.8
                 )
                 pg.click(ths_icon)
                 logger.info("已点击同花顺任务栏图标，等待主程序登录...")
