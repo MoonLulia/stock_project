@@ -379,7 +379,7 @@ class TradeAction:
 
     # ── 动作层 ── 下单操作，依赖上面所有层，被编排层依赖
 
-    def buy_stock_action(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
+    def _do_buy_order(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
         """执行买入操作
 
         【两种下单方式（代码都保留，未来切换方便）】
@@ -450,7 +450,7 @@ class TradeAction:
                 self.select_account_action(account_type)
 
 
-    def sell_stock_action(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
+    def _do_sell_order(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
         """执行卖出操作
 
         【两种下单方式（代码都保留，未来切换方便）】
@@ -523,18 +523,18 @@ class TradeAction:
 
     # ── 编排层 ── 最顶层入口，组合上面所有层，外部策略代码直接调用
 
-    def stock_buy_action(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
+    def execute_buy(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
         """买入流程编排：启动 → 选账户 → 下单（每步内部都有自己的异常兜底）"""
         self.start_trade_app()
         self.select_account_action(account_type)
-        self.buy_stock_action(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
+        self._do_buy_order(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
 
 
-    def stock_sell_action(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
+    def execute_sell(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
         """卖出流程编排：启动 → 选账户 → 下单（每步内部都有自己的异常兜底）"""
         self.start_trade_app()
         self.select_account_action(account_type)
-        self.sell_stock_action(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
+        self._do_sell_order(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
 
 
     # ==================== 微信消息模块 ====================
@@ -982,7 +982,7 @@ def execute_buy_action_and_update_records(
         # trade_action.send_current_trade_message(stock_code, stock_name, account_type, scheme_name, "买入", buy_reason, buy_price, buy_quantity, buy_time)
 
         # 执行买入操作
-        trade_action.stock_buy_action(stock_code, account_type, buy_ratio, buy_quantity)
+        trade_action.execute_buy(stock_code, account_type, buy_ratio, buy_quantity)
 
 
 
@@ -1118,7 +1118,7 @@ def execute_sell_action_and_update_records(
     # trade_action.send_current_trade_message(stock_code, stock_name, account_type, strategy_name, "卖出", sell_reason, sell_price, sell_quantity, sell_time)
 
     # 执行卖出操作
-    trade_action.stock_sell_action(stock_code, account_type, sell_ratio, sell_quantity)
+    trade_action.execute_sell(stock_code, account_type, sell_ratio, sell_quantity)
 
 
 
@@ -1234,7 +1234,7 @@ def execute_add_position_action_and_update_records(
 
     # 执行买入操作（调用现有的买入动作）
     buy_ratio = "1/1"   # 实际操作中按实际数量买入
-    trade_action.stock_buy_action(stock_code, account_type, buy_ratio, add_position_quantity)
+    trade_action.execute_buy(stock_code, account_type, buy_ratio, add_position_quantity)
 
 
 
