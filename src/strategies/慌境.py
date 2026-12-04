@@ -249,7 +249,6 @@ class HuangJingStrategy(BaseStrategy):
 
             if not result['ok']:
                 reasons = []
-                reasons.append(f"基准30分钟K线={base_kline_time}")
                 reasons.append(_cross_line("A60死叉比", 'dead_cross_idx', 'dead_cross_a5',
                                             a60_dead_ratio, '1.028', result['a60_dead_ok']))
                 reasons.append(_cross_line("A60金叉比", 'golden_cross_idx', 'golden_cross_a5',
@@ -262,7 +261,6 @@ class HuangJingStrategy(BaseStrategy):
 
             cur_price = ind.close_price[i]
             reason_parts = ["【慌境买入】"]
-            reason_parts.append(f"基准30分钟K线={base_kline_time}")
             reason_parts.append(_cross_line("A60死叉比", 'dead_cross_idx', 'dead_cross_a5',
                                             a60_dead_ratio, '1.028', result['a60_dead_ok']))
             reason_parts.append(_cross_line("A60金叉比", 'golden_cross_idx', 'golden_cross_a5',
