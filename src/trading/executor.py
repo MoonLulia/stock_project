@@ -452,7 +452,9 @@ class TradeAction:
         self.select_account_action(account_type)
         self.sell_stock_action(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
 
-    # ===== 微信消息模块 =====
+
+    # ==================== 微信消息模块 ====================
+
     def start_message_app(self):
         while True:
             try:
@@ -780,7 +782,7 @@ class TradeAction:
         logger.info(f"🏁 股票交易程序执行结果自动汇报程序，执行完毕")
 
 
-# ==================== 交易记录更新辅助函数 ====================
+# ==================== 交易记录更新模块 ====================
 
 def execute_buy_action_and_update_records(
         stock_code, stock_name, strategy_name, account_types,
