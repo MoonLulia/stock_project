@@ -135,24 +135,10 @@ class TradeAction:
         except Exception:
             return False
 
-    def _wait_xiadan_exit(self, timeout=20):
-        """等待 xiadan.exe 进程真的退干净，超时则硬杀再等 2s"""
-        start = time.time()
-        while time.time() - start < timeout:
-            if not self._is_xiadan_running():
-                logger.info(f"通达信进程已退出,耗时 {time.time() - start:.1f}s")
-                return True
-            time.sleep(1)
-        logger.warning("等待通达信进程退出超时,强制结束")
-        try:
-            subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
-        except Exception:
-            pass
-        time.sleep(2)
-        return not self._is_xiadan_running()
-
     def _kill_xiadan(self):
-        """退出通达信：优先托盘优雅退出（数据完整），失败则 taskkill 硬杀"""
+        """退出通达信：优先托盘优雅退出（数据完整），失败则 taskkill 硬杀。
+        确保进程完全消失才返回，避免下次启动时账户配置文件写入冲突。"""
+        # ① 托盘优雅退出
         try:
             pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "trade_app_icon.png"), confidence=0.9))
             time.sleep(1)
@@ -167,7 +153,17 @@ class TradeAction:
                 subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
             except Exception:
                 pass
-        self._wait_xiadan_exit()
+
+        # ② 等进程真的退干净（否则下次启动可能写坏账户配置）
+        start = time.time()
+        while time.time() - start < 20:
+            if not self._is_xiadan_running():
+                logger.info(f"通达信进程已退出,耗时 {time.time() - start:.1f}s")
+                return
+            time.sleep(1)
+        logger.warning("等待通达信进程退出超时,强制结束")
+        subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
+        time.sleep(2)
 
     def start_trade_app(self):
         """启动通达信并确保进入主交易界面。
