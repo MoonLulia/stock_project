@@ -73,6 +73,56 @@ def _get_trading_strategy_max_positions(strategy_name: str) -> int:
 class TradeAction:
     """交易软件自动化操作类"""
 
+    # ── 工具层 ── 最底层工具函数，被所有人调用，自身不依赖任何其他 TradeAction 方法
+
+    def exit_begin_failed_window(self):
+        """关闭意外跳出的Begin failed!窗口"""
+
+        try:
+            # 寻找Begin failed!窗口是否出现
+            begin_failed_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "begin_failed.png"), confidence=0.8)
+            # 当找到后进行下一步操作
+            if begin_failed_pos is not None:
+                # 点击登录账号按钮右边的空白区域，尝试将确认按钮变白
+                login_account_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8)
+                if login_account_pos is not None:
+                    pg.click(login_account_pos[0] + 100, login_account_pos[1])
+                    pg.click(login_account_pos[0] + 100, login_account_pos[1])
+                    pg.click(login_account_pos[0] + 100, login_account_pos[1])
+                # 点击确认按钮以关闭Begin failed!窗口
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "begin_failed_confirm.png"), confidence=0.8))
+                # 确认关闭Begin failed!窗口，重新执行当前操作，返回True
+                return True
+            # 没有找到Begin failed!窗口，返回False
+            return False
+
+        except Exception:
+            # 找不到或出错就认为没出现Begin failed!窗口，返回False
+            return False
+
+
+    def exit_ipo_subscription_window(self):
+        """关闭意外跳出的一键打新窗口"""
+
+        try:
+            # 寻找一键打新窗口是否出现
+            ipo_subscription_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "ipo_subscription.png"), confidence=0.8)
+            # 当找到后进行下一步操作
+            if ipo_subscription_pos is not None:
+                # 点击退出按钮以关闭一键打新窗口
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "ipo_subscription_exit.png"), confidence=0.8))
+                # 确认关闭一键打新窗口，重新执行当前操作，返回True
+                return True
+            # 没有找到一键打新窗口，返回False
+            return False
+
+        except Exception:
+            # 找不到或出错就认为没出现一键打新窗口，返回False
+            return False
+
+
+    # ── 基础设施层 ── 启动/重启通达信，被导航层和动作层依赖
+
     def start_trade_app(self):
         """启动通达信交易程序"""
         try:
@@ -151,6 +201,99 @@ class TradeAction:
             # 重启交易程序
             self.start_trade_app()
 
+
+    # ── 导航层 ── 账户切换，依赖基础设施层，被动作层和编排层依赖
+
+    def select_account_action(self, account_type):
+        """切换股票账户
+
+        依赖链：start_trade_app 重启后通达信在主界面
+        第一段：主界面上点 login_account.png → 进入登录界面
+        第二段：登录界面上点 select_account.png → 打开账户下拉列表
+        第三段：账户列表上点 account_xxx.png → 登录目标账户
+
+        超时策略：第一二段找不到图片时先等加载（30s），
+        超时判定为进程状态问题 → start_trade_app 重启 →
+        重启后通达信回到主界面 → 继续 while 大循环重走第一段。
+        第三段是二级菜单（列表可能意外关了），只需重开列表，不重启通达信。
+        """
+
+        # ── 大循环：任何一步超时重启后，回这里重走完整三段流程 ──
+        while True:
+            # ── 第一段：主界面 → 登录界面 ──
+            # 操作对象：通达信主界面（标题"网上股票交易系统5.0"）
+            # 超时重启后，start_trade_app 拉全新实例 → 新实例一定弹登录界面
+            first_fail = None  # 记录第一次失败的时间戳，用于计算累计等待
+            while True:
+                try:
+                    time.sleep(1)
+                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8))
+                    break  # 找到并点击成功 → 进入登录界面，跳出本段
+                except Exception as e:
+                    if first_fail is None:
+                        first_fail = time.time()
+                    elapsed = time.time() - first_fail
+                    if elapsed > 30:
+                        # 累计等了 30 秒还找不到 → 不是加载延迟，是进程状态有问题
+                        logger.warning(f"等待登录按钮超时({elapsed:.1f}s),重启通达信...")
+                        first_fail = None
+                        self.start_trade_app()  # 托盘退出杀干净 + 拉全新实例
+                    else:
+                        logger.warning(f"点击重新登录按钮失败,等待加载... ({elapsed:.1f}s)")
+
+            # ── 第二段：登录界面 → 打开账户列表 ──
+            # 操作对象：登录界面（刚从第一段跳转过来的）
+            # 超时重启后用 need_restart 标志 break 出本段 → continue 大循环 → 重走第一段
+            first_fail = None
+            need_restart = False  # True 表示超时重启了，需要回大循环开头
+            while True:
+                try:
+                    time.sleep(1)
+                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
+                    break  # 找到并点击成功 → 打开账户列表，跳出本段
+                except Exception as e:
+                    if first_fail is None:
+                        first_fail = time.time()
+                    elapsed = time.time() - first_fail
+                    if elapsed > 30:
+                        logger.warning(f"等待账户下拉按钮超时({elapsed:.1f}s),重启通达信重走流程...")
+                        self.start_trade_app()
+                        need_restart = True  # 标记：大循环需要从头重走
+                        break
+                    else:
+                        logger.warning(f"打开账户列表失败,等待加载... ({elapsed:.1f}s)")
+
+            # 第二段超时重启了 → 回大循环开头重走第一段（主界面→登录界面）
+            # 因为 start_trade_app 重启后通达信回到了主界面，必须从第一段重新来
+            if need_restart:
+                continue
+
+            # ── 第三段：账户列表 → 选择目标账户 ──
+            # 操作对象：登录界面上的账户下拉列表（二级菜单）
+            # 这里超时不重启通达信——列表只是意外关了，登录界面本身没问题
+            while True:
+                try:
+                    time.sleep(1)
+                    if account_type == "信达证券账户A":
+                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_xdzq_a.png"), confidence=0.95))
+                    elif account_type == "信达证券账户B":
+                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_xdzq_b.png"), confidence=0.95))
+                    elif account_type == "南京证券账户A":
+                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_njzq_a.png"), confidence=0.95))
+                    elif account_type == "模拟炒股账户A":
+                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_simulate_a.png"), confidence=0.95))
+                    break  # 找到并点击成功 → 登录目标账户，跳出本段
+                except Exception as e:
+                    logger.warning(f"选择股票账户失败,重试中... ({type(e).__name__})")
+                    # 账户列表可能意外关了，重开即可，不用重启通达信
+                    time.sleep(1)
+                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
+
+            # 三段全部成功 → 账户切换完成，跳出大循环，函数返回
+            break
+
+
+    # ── 动作层 ── 下单操作，依赖上面所有层，被编排层依赖
 
     def buy_stock_action(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
         """执行买入操作
@@ -294,140 +437,7 @@ class TradeAction:
                 self.select_account_action(account_type)
 
 
-    def select_account_action(self, account_type):
-        """切换股票账户
-
-        依赖链：start_trade_app 重启后通达信在主界面
-        第一段：主界面上点 login_account.png → 进入登录界面
-        第二段：登录界面上点 select_account.png → 打开账户下拉列表
-        第三段：账户列表上点 account_xxx.png → 登录目标账户
-
-        超时策略：第一二段找不到图片时先等加载（30s），
-        超时判定为进程状态问题 → start_trade_app 重启 →
-        重启后通达信回到主界面 → 继续 while 大循环重走第一段。
-        第三段是二级菜单（列表可能意外关了），只需重开列表，不重启通达信。
-        """
-
-        # ── 大循环：任何一步超时重启后，回这里重走完整三段流程 ──
-        while True:
-            # ── 第一段：主界面 → 登录界面 ──
-            # 操作对象：通达信主界面（标题"网上股票交易系统5.0"）
-            # 超时重启后，start_trade_app 拉全新实例 → 新实例一定弹登录界面
-            first_fail = None  # 记录第一次失败的时间戳，用于计算累计等待
-            while True:
-                try:
-                    time.sleep(1)
-                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8))
-                    break  # 找到并点击成功 → 进入登录界面，跳出本段
-                except Exception as e:
-                    if first_fail is None:
-                        first_fail = time.time()
-                    elapsed = time.time() - first_fail
-                    if elapsed > 30:
-                        # 累计等了 30 秒还找不到 → 不是加载延迟，是进程状态有问题
-                        logger.warning(f"等待登录按钮超时({elapsed:.1f}s),重启通达信...")
-                        first_fail = None
-                        self.start_trade_app()  # 托盘退出杀干净 + 拉全新实例
-                    else:
-                        logger.warning(f"点击重新登录按钮失败,等待加载... ({elapsed:.1f}s)")
-
-            # ── 第二段：登录界面 → 打开账户列表 ──
-            # 操作对象：登录界面（刚从第一段跳转过来的）
-            # 超时重启后用 need_restart 标志 break 出本段 → continue 大循环 → 重走第一段
-            first_fail = None
-            need_restart = False  # True 表示超时重启了，需要回大循环开头
-            while True:
-                try:
-                    time.sleep(1)
-                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
-                    break  # 找到并点击成功 → 打开账户列表，跳出本段
-                except Exception as e:
-                    if first_fail is None:
-                        first_fail = time.time()
-                    elapsed = time.time() - first_fail
-                    if elapsed > 30:
-                        logger.warning(f"等待账户下拉按钮超时({elapsed:.1f}s),重启通达信重走流程...")
-                        self.start_trade_app()
-                        need_restart = True  # 标记：大循环需要从头重走
-                        break
-                    else:
-                        logger.warning(f"打开账户列表失败,等待加载... ({elapsed:.1f}s)")
-
-            # 第二段超时重启了 → 回大循环开头重走第一段（主界面→登录界面）
-            # 因为 start_trade_app 重启后通达信回到了主界面，必须从第一段重新来
-            if need_restart:
-                continue
-
-            # ── 第三段：账户列表 → 选择目标账户 ──
-            # 操作对象：登录界面上的账户下拉列表（二级菜单）
-            # 这里超时不重启通达信——列表只是意外关了，登录界面本身没问题
-            while True:
-                try:
-                    time.sleep(1)
-                    if account_type == "信达证券账户A":
-                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_xdzq_a.png"), confidence=0.95))
-                    elif account_type == "信达证券账户B":
-                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_xdzq_b.png"), confidence=0.95))
-                    elif account_type == "南京证券账户A":
-                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_njzq_a.png"), confidence=0.95))
-                    elif account_type == "模拟炒股账户A":
-                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_simulate_a.png"), confidence=0.95))
-                    break  # 找到并点击成功 → 登录目标账户，跳出本段
-                except Exception as e:
-                    logger.warning(f"选择股票账户失败,重试中... ({type(e).__name__})")
-                    # 账户列表可能意外关了，重开即可，不用重启通达信
-                    time.sleep(1)
-                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
-
-            # 三段全部成功 → 账户切换完成，跳出大循环，函数返回
-            break
-
-
-    def exit_begin_failed_window(self):
-        """关闭意外跳出的Begin failed!窗口"""
-
-        try:
-            # 寻找Begin failed!窗口是否出现
-            begin_failed_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "begin_failed.png"), confidence=0.8)
-            # 当找到后进行下一步操作
-            if begin_failed_pos is not None:
-                # 点击登录账号按钮右边的空白区域，尝试将确认按钮变白
-                login_account_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8)
-                if login_account_pos is not None:
-                    pg.click(login_account_pos[0] + 100, login_account_pos[1])
-                    pg.click(login_account_pos[0] + 100, login_account_pos[1])
-                    pg.click(login_account_pos[0] + 100, login_account_pos[1])
-                # 点击确认按钮以关闭Begin failed!窗口
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "begin_failed_confirm.png"), confidence=0.8))
-                # 确认关闭Begin failed!窗口，重新执行当前操作，返回True
-                return True
-            # 没有找到Begin failed!窗口，返回False
-            return False
-
-        except Exception:
-            # 找不到或出错就认为没出现Begin failed!窗口，返回False
-            return False
-
-
-    def exit_ipo_subscription_window(self):
-        """关闭意外跳出的一键打新窗口"""
-
-        try:
-            # 寻找一键打新窗口是否出现
-            ipo_subscription_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "ipo_subscription.png"), confidence=0.8)
-            # 当找到后进行下一步操作
-            if ipo_subscription_pos is not None:
-                # 点击退出按钮以关闭一键打新窗口
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "ipo_subscription_exit.png"), confidence=0.8))
-                # 确认关闭一键打新窗口，重新执行当前操作，返回True
-                return True
-            # 没有找到一键打新窗口，返回False
-            return False
-
-        except Exception:
-            # 找不到或出错就认为没出现一键打新窗口，返回False
-            return False
-
+    # ── 编排层 ── 最顶层入口，组合上面所有层，外部策略代码直接调用
 
     def stock_buy_action(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
         """买入流程编排：启动 → 选账户 → 下单（每步内部都有自己的异常兜底）"""
