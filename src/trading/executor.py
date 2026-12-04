@@ -290,7 +290,10 @@ class TradeAction:
                 pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8))
                 break
             except Exception as e:
-                logger.warning(f"点击重新登录按钮失败,重试中... ({type(e).__name__})")
+                logger.warning(f"点击重新登录按钮失败,重启通达信... ({type(e).__name__})")
+                # 主界面上找不到登录按钮 → 说明当前进程状态有问题（已登录实例 / 半卡死）
+                # 让 start_trade_app 托盘退出杀干净 + 拉全新实例 → 新启动一定弹登录界面
+                self.start_trade_app()
 
         while True:
             try:
