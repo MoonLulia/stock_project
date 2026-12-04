@@ -1,4 +1,4 @@
-"""代理系统 + 猴子补丁：ProxyManager 青果短效代理生命周期管理 + install_patch requests→curl_cffi 猴子补丁 + install_fast_patch akshare 多线程补丁。"""
+﻿"""代理系统 + 猴子补丁：ProxyManager 青果短效代理生命周期管理 + install_patch requests→curl_cffi 猴子补丁 + install_fast_patch akshare 多线程补丁。"""
 
 # ---------- 标准库 ----------
 import importlib

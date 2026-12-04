@@ -1,4 +1,4 @@
-"""
+﻿"""
 @file: src/strategies/秦安.py
 @description:
     秦安策略(回测 + 实盘)

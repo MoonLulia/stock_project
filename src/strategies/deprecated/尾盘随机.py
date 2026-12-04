@@ -1,4 +1,4 @@
-"""
+﻿"""
 @file: src/strategies/尾盘随机.py
 @description:
     尾盘随机策略(回测 + 实盘)

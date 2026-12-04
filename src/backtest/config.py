@@ -1,4 +1,4 @@
-"""回测配置（与 trading.config.TradingConfig 对称）。"""
+﻿"""回测配置（与 trading.config.TradingConfig 对称）。"""
 
 # ---------- 标准库 ----------
 from dataclasses import dataclass

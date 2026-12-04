@@ -1,4 +1,4 @@
-"""特征工程包：纯计算函数 + 带 IO 的指标加载入口。"""
+﻿"""特征工程包：纯计算函数 + 带 IO 的指标加载入口。"""
 
 from .indicator_core import (
     get_indicator_namespace,

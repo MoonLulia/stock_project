@@ -1,4 +1,4 @@
-"""回测引擎包导出。run() 业务逻辑在 run.py，这里只 re-export。"""
+﻿"""回测引擎包导出。run() 业务逻辑在 run.py，这里只 re-export。"""
 
 from .config import BacktestConfig
 from .position import PositionManager

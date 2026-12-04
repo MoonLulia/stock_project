@@ -1,4 +1,4 @@
-# ---------- 本地模块 ----------
+﻿# ---------- 本地模块 ----------
 from src.core import BaseStrategy
 from src.core import register_strategy_class
 

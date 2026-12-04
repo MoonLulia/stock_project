@@ -1,4 +1,4 @@
-"""akshare 接口统一入口：所有对外数据获取调用必须走这里，调用方不直接 import akshare。
+﻿"""akshare 接口统一入口：所有对外数据获取调用必须走这里，调用方不直接 import akshare。
 
 统一契约（3 条铁律）：
   1. 所有异常原样上抛——不 catch、不降级、不 return None
