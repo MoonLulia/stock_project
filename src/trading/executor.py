@@ -6,6 +6,7 @@ import logging
 import subprocess
 from io import BytesIO
 from datetime import datetime
+from pathlib import Path
 
 # ---------- 第三方库 ----------
 import pandas as pd
@@ -239,6 +240,12 @@ class TradeAction:
                 except pg.ImageNotFoundException:
                     pass  # 还没加载好，继续等
             if not login_btn:
+                diag_path = Path(f"_ths_timeout_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
+                try:
+                    pg.screenshot(str(diag_path))
+                    logger.warning(f"主界面加载超时，已保存截图: {diag_path}")
+                except Exception:
+                    pass
                 raise RuntimeError("等待主界面加载超时，通达信可能卡在登录界面（账号数据丢失？）")
 
         except Exception as e:
