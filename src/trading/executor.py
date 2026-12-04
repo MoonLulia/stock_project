@@ -98,6 +98,30 @@ class TradeAction:
                 pass
         except Exception as e:
             logger.warning(f"启动股票交易程序错误,正在重试... ({type(e).__name__}: {e})")
+
+            try:
+                # 先尝试通过点击任务栏的图标启动股票交易程序
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "trade_app_icon.png"), confidence=0.8))
+
+                time.sleep(1)
+
+                # 点击右下角的三角箭头，展开更多选项
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "upper_triangle_arrow.png"), confidence=0.8))
+
+                time.sleep(1)
+
+                # 在展开的更多选项中右键较小的交易程序图标
+                pg.rightClick(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "trade_app_icon_small.png"), confidence=0.8))
+
+                time.sleep(1)
+
+                # 点击退出应用
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "exit_trade_app.png"), confidence=0.8))
+
+                time.sleep(1)
+            except Exception as e:
+                logger.warning(f"托盘退出通达信失败,直接重启 ({type(e).__name__}: {e})")
+
             self.start_trade_app()
 
 
@@ -378,8 +402,12 @@ class TradeAction:
 
         except Exception as e:
             logger.warning(f"执行买入操作失败,重试中... ({type(e).__name__}: {e})")
-            # 退出意外出现的弹窗
-            self.exit_wrong_window()
+            # # 退出意外出现的弹窗
+            # self.exit_wrong_window()
+
+            # 初始化交易程序（包含自动重启）
+            self.start_trade_app()
+
             # 执行买入股票程序
             self.stock_buy_action(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
 
@@ -396,8 +424,12 @@ class TradeAction:
 
         except Exception as e:
             logger.warning(f"执行卖出操作失败,重试中... ({type(e).__name__}: {e})")
-            # 退出意外出现的弹窗
-            self.exit_wrong_window()
+            # # 退出意外出现的弹窗
+            # self.exit_wrong_window()
+
+            # 初始化交易程序（包含自动重启）
+            self.start_trade_app()
+
             # 执行卖出股票程序
             self.stock_sell_action(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
 
