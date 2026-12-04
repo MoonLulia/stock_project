@@ -18,7 +18,7 @@ from src.utils.paths import (
     RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV, RUNTIME_CHOSEN_STOCK_CSV,
 )
 from src.utils.storage import atomic_write_csv, read_runtime_csv
-from src.data.internal_contracts import CHOSEN_STOCK_ORDER, CHOSEN_STOCK_DTYPE, POSITION_DTYPE
+from src.data.internal_contracts import CHOSEN_STOCK_SCHEMA, POSITION_SCHEMA
 from src.utils.stock_code import coerce_code
 from src.indicators.indicator_loader import load_and_compute_indicators_realtime
 from src.core import get_trading_strategy_class, get_trading_strategy_names
@@ -281,7 +281,7 @@ def choose_stock_action(spot_df, flow_rank_df, enabled_strategies=None, stock_po
     # ==========================================================================
     chosen_df = pd.DataFrame(detected_stocks, columns=['股票代码', '股票名称', '策略名称'])
     chosen_df = chosen_df.sort_values(by=['股票代码', '策略名称']).reset_index(drop=True)
-    assert set(chosen_df.columns) == set(CHOSEN_STOCK_ORDER), f"RUNTIME_CHOSEN_STOCK_CSV 列不匹配: 缺少 {set(CHOSEN_STOCK_ORDER) - set(chosen_df.columns)}, 多余 {set(chosen_df.columns) - set(CHOSEN_STOCK_ORDER)}"
+    assert set(chosen_df.columns) == set(CHOSEN_STOCK_SCHEMA), f"RUNTIME_CHOSEN_STOCK_CSV 列不匹配: 缺少 {set(CHOSEN_STOCK_SCHEMA) - set(chosen_df.columns)}, 多余 {set(chosen_df.columns) - set(CHOSEN_STOCK_SCHEMA)}"
     atomic_write_csv(chosen_df, RUNTIME_CHOSEN_STOCK_CSV)
     t_write_done = time.time()
 
@@ -337,7 +337,7 @@ def buy_stock_action(spot_df, flow_rank_df):
     t0 = time.time()
     logger.info("📈 股票交易自动买入程序，开始执行")
 
-    chosen_stock_df = read_runtime_csv(RUNTIME_CHOSEN_STOCK_CSV, dtype=CHOSEN_STOCK_DTYPE)
+    chosen_stock_df = read_runtime_csv(RUNTIME_CHOSEN_STOCK_CSV, dtype=CHOSEN_STOCK_SCHEMA)
     success_count = 0
     should_buy_reject_count = 0
     limit_up_skip_count = 0
@@ -493,7 +493,7 @@ def sell_stock_action(spot_df, flow_rank_df):
     t0 = time.time()
     logger.info("📉 股票交易自动卖出程序，开始执行")
 
-    position_df = read_runtime_csv(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_DTYPE)
+    position_df = read_runtime_csv(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
     success_count = 0
     one_coin_up_skip_count = 0
     hua_jing_sell_count = 0
