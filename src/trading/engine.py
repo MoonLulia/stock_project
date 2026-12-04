@@ -496,7 +496,8 @@ def sell_stock_action(spot_df, flow_rank_df):
     success_count = 0
     one_coin_up_skip_count = 0
     take_profit_count = 0
-    strategy_sell_count = 0
+    hua_jing_sell_count = 0
+    custom_sell_count = 0
     limit_down_skip_count = 0
 
     for index, row in position_df.iterrows():
@@ -561,38 +562,41 @@ def sell_stock_action(spot_df, flow_rank_df):
 
             # 二级卖出判定（引擎层强制，禁止策略绕过，按执行顺序）：
             #   ① 一字板不卖（最高优先级）→ 全天封死的一字板涨停，连化境卖出都不触发
-            #   ② 化境卖出（30分钟K线，全局唯一策略级择时信号）
+            # 三级卖出判定（引擎层强制，禁止策略绕过，按执行顺序）：
+            #   ① 一字板不卖（最高优先级）→ 全天封死的一字板涨停，拒绝一切卖出
+            #   ② 化境卖出（30分钟K线，全局统一择时信号）
+            #   ③ 策略自定义卖出（各策略 should_sell，OR 关系，任一触发都卖）
             #
             # 已禁用：自动止盈（用户要求，会造成意外主动卖出）
             position_info = {'buy_price': buy_price, 'position_days': position_days}
-            # fee_comp_mult = ACCOUNT_FEE_COMPENSATION_MULTIPLIER.get(
-            #     account_type, DEFAULT_FEE_COMPENSATION_MULTIPLIER
-            # )
-            # # 自动止盈双边界解释（已禁用）：
-            # #   左边界 P买×X = 手续费补偿最低卖价（卖低了扣完手续费反亏，X 按账户大小配）
-            # #   右边界 P高×0.98 = 当日从最高点回落≥2%的触发线（硬编码，择时信号）
-            # #   两个边界同时满足才触发自动止盈 → 保证"卖得掉 + 不亏手续费"
-            # min_sell_price = buy_price * fee_comp_mult         # 左边界
-            # pullback_price = ind.high_price[i] * 0.98          # 右边界（回调2%）
 
             if is_one_coin_up:
                 one_coin_up_skip_count += 1
-            # elif (min_sell_price <= ind.close_price[i] < pullback_price):
-            #     sell_signal = True
-            #     take_profit_count += 1
-            #     sell_reason = (
-            #         f"自动止盈：最高价回落2%（{account_type}："
-            #         f"P买×{fee_comp_mult:.4g}={min_sell_price:.2f} "
-            #         f"≤ P实={ind.close_price[i]:.2f} "
-            #         f"< P高×0.98={pullback_price:.2f}）"
-            #     )
             else:
                 from src.rules.hua_jing_sell import check_hua_jing_sell_30min
                 hj_ok, hj_price, hj_reason = check_hua_jing_sell_30min(stock_code)
+
+                custom_result = None
+                try:
+                    strategy_instance = trading_strategy_class()
+                    custom_result = strategy_instance.should_sell(
+                        ind, i, position_info, current_time
+                    )
+                except Exception as e:
+                    logger.warning(
+                        f"[{stock_code} {stock_name}] "
+                        f"策略[{strategy_name}] should_sell 异常: {type(e).__name__}: {e}"
+                    )
+
                 if hj_ok:
                     sell_signal = True
-                    strategy_sell_count += 1
+                    hua_jing_sell_count += 1
                     sell_reason = hj_reason
+                elif custom_result is not None:
+                    sell_signal = True
+                    custom_sell_count += 1
+                    sell_reason = custom_result.get("reason", f"策略[{strategy_name}]卖出")
+                    sell_ratio = getattr(trading_strategy_class, "default_sell_ratio", sell_ratio)
 
         if sell_signal:
             sell_price = ind.close_price[i]
@@ -621,7 +625,7 @@ def sell_stock_action(spot_df, flow_rank_df):
         f"📉 股票交易自动卖出程序，执行完毕，"
         f"处理 {len(position_df)} 只，"
         f"执行卖出 {success_count} 只，"
-        f"其中自动止盈 {take_profit_count} 只 / 策略卖出 {strategy_sell_count} 只，"
+        f"其中化境卖出 {hua_jing_sell_count} 只 / 策略自定义卖出 {custom_sell_count} 只，"
         f"一字板跳过 {one_coin_up_skip_count} 只，跌停跳过 {limit_down_skip_count} 只，"
         f"耗时 {t1-t0:.2f}s"
     )
