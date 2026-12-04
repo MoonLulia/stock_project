@@ -164,9 +164,7 @@ class TradeAction:
                 logger.info(f"通达信进程已退出,耗时 {time.time() - start:.1f}s")
                 return
             time.sleep(1)
-        logger.warning("等待通达信进程退出超时,再次 taskkill")
-        subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
-        time.sleep(2)
+        logger.warning("等待通达信进程退出超时，继续尝试启动")
 
     def start_trade_app(self):
         """启动通达信并确保进入主交易界面。
