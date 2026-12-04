@@ -175,8 +175,7 @@ class TradeAction:
         流程：
         ① login_account.png 已在屏幕上 → 直接返回
         ② 不在 → 点任务栏 ths_app.png 启动同花顺主程序 → 等登录 →
-           出现 order_button.png → 点击 → 点击 order_simulate_button.png →
-           进入交易界面
+           出现 order_button.png → 点击直接进入交易界面
 
         用同花顺主程序间接打开交易端，避免直接启动 xiadan.exe 导致账号数据丢失。
 
@@ -226,16 +225,9 @@ class TradeAction:
                 raise RuntimeError("等待同花顺主程序登录超时，order_button.png 未出现")
             logger.info(f"同花顺主程序登录成功，耗时 {time.time() - start:.1f}s")
 
-            # 点击「交易」按钮 → 弹出交易菜单
+            # 点击「交易」按钮 → 直接进入交易界面
             pg.click(order_btn)
-            time.sleep(2)
-
-            # 点击「模拟交易」按钮 → 进入交易界面
-            simulate_btn = pg.locateCenterOnScreen(
-                str(ASSETS_GUI_TRADE_DIR / "order_simulate_button.png"), confidence=0.8
-            )
-            pg.click(simulate_btn)
-            logger.info("已点击模拟交易按钮，等待交易界面加载...")
+            logger.info("已点击交易按钮，等待交易界面加载...")
 
             # 等交易界面的 login_account.png 出现
             start = time.time()
