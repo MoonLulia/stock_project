@@ -360,7 +360,10 @@ class TradeAction:
                 except Exception as e:
                     logger.warning(f"选择股票账户失败,重试中... ({type(e).__name__})")
                     time.sleep(1)
-                    pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
+                    try:
+                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8))
+                    except Exception:
+                        pass
 
             # 三段全部成功 → 账户切换完成
             break
