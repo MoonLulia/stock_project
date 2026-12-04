@@ -83,6 +83,8 @@ def read_csv_safe(path: Union[str, Path], **kwargs) -> pd.DataFrame:
       - 默认 encoding='utf-8-sig', keep_default_na=False
       - 委托 stock_code.guess_code_cols 识别代码列 → 强制 dtype=str，
         防止 pandas 将 000034 推断为 int 34（P0 bug）
+      - 调用方传 dtype dict → 全 str 读（keep_default_na=False 稳定空值为 ''）
+        → 再按 dtype 转数值 + 空值清洗（'' → NaN → float/int）
     """
     path = Path(path)
     if not path.exists():
@@ -90,13 +92,32 @@ def read_csv_safe(path: Union[str, Path], **kwargs) -> pd.DataFrame:
     kwargs.setdefault('encoding', DEFAULT_ENCODING)
     kwargs.setdefault('keep_default_na', False)
 
-    user_dtype = kwargs.get('dtype')
+    user_dtype = kwargs.pop('dtype', None)
+
     if user_dtype is None or not isinstance(user_dtype, dict):
         code_cols = guess_code_cols(path, kwargs['encoding'])
         if code_cols:
             kwargs['dtype'] = {c: str for c in code_cols}
+        return pd.read_csv(path, **kwargs)
 
-    return pd.read_csv(path, **kwargs)
+    code_cols = guess_code_cols(path, kwargs['encoding'])
+    all_cols = set(user_dtype.keys()) | set(code_cols)
+    kwargs['dtype'] = {c: str for c in all_cols}
+    df = pd.read_csv(path, **kwargs)
+
+    for col, target in user_dtype.items():
+        if col not in df.columns:
+            continue
+        if target == str:
+            continue
+        if target in (float, 'float'):
+            df[col] = pd.to_numeric(df[col], errors='coerce').astype(float)
+        elif target in (int, 'int', 'Int64'):
+            df[col] = pd.to_numeric(df[col], errors='coerce').astype('Int64')
+        else:
+            df[col] = df[col].astype(target)
+
+    return df
 
 
 def read_parquet_safe(path: Union[str, Path], use_mmap: bool = True) -> pd.DataFrame:

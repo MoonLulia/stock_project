@@ -1,4 +1,4 @@
-"""实盘执行器：买卖指令执行 + 券商接口对接。"""
+﻿"""实盘执行器：买卖指令执行 + 券商接口对接。"""
 
 # ---------- 标准库 ----------
 import time
@@ -34,7 +34,7 @@ from src.utils.storage import atomic_write_csv, read_parquet_safe, read_csv_safe
 from src.indicators.indicator_loader import load_and_compute_indicators_realtime
 from src.core import get_trading_strategy_class
 from src.data.akshare_contracts import apply_contract, SPOT_COLUMN_MAP, SPOT_EN_COLS
-from src.data.internal_contracts import POSITION_ORDER, TRADE_LOG_ORDER, ACCOUNT_ORDER
+from src.data.internal_contracts import POSITION_ORDER, TRADE_LOG_ORDER, ACCOUNT_ORDER, POSITION_DTYPE, TRADE_LOG_DTYPE, ACCOUNT_DTYPE, POSITION_DTYPE, TRADE_LOG_DTYPE, ACCOUNT_DTYPE
 from src.utils.stock_code import coerce_code
 
 logger = logging.getLogger(__name__)
@@ -720,7 +720,7 @@ class TradeAction:
         # 获取当前日期
         current_date = datetime.now().strftime('%Y-%m-%d')
         # 读取交易日志
-        trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV)
+        trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_DTYPE)
 
         # 如果交易记录为空，直接返回，不发送空消息
         if trade_log_df.empty:
@@ -730,15 +730,15 @@ class TradeAction:
         # 解析股票数据（带类型转换）
         for index, row in trade_log_df.iterrows():
             stock_code = coerce_code(row['股票代码'])
-            stock_name = str(row['股票名称'])
-            account_type = str(row['账户类型'])
-            strategy_name = str(row['策略名称'])
-            trade_type = str(row['交易类型'])
-            trade_date = str(row['交易日期'])
-            trade_time = str(row['交易时间'])
-            trade_price = float(row['交易价格'])
-            trade_reason = str(row['交易理由'])
-            trade_quantity = int(row['交易数量'])
+            stock_name = row['股票名称']
+            account_type = row['账户类型']
+            strategy_name = row['策略名称']
+            trade_type = row['交易类型']
+            trade_date = row['交易日期']
+            trade_time = row['交易时间']
+            trade_price = row['交易价格']
+            trade_reason = row['交易理由']
+            trade_quantity = row['交易数量']
 
             # 只输出当天的交易记录
             if current_date == trade_date:
@@ -906,12 +906,12 @@ def execute_buy_action_and_update_records(
 
 
         # 读取账户数据
-        account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV)
+        account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_DTYPE)
         account_row = account_df[account_df['账户类型'] == account_type].iloc[0]
         total_assets, available_funds = account_row['总资产'], account_row['可用余额']
 
         # 读取持仓数据
-        position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV)
+        position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_DTYPE)
         filtered_df = position_df[position_df['账户类型'] == account_type]
         market_capitalization = (filtered_df['买入价格'] * filtered_df['买入数量']).sum()
 
@@ -995,7 +995,7 @@ def execute_buy_action_and_update_records(
 
 
         # 读取交易日志
-        trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV)
+        trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_DTYPE)
         # 更新交易记录数据
         new_log = pd.DataFrame([{
             '股票代码': stock_code, '股票名称': stock_name, '账户类型': account_type,
@@ -1131,7 +1131,7 @@ def execute_sell_action_and_update_records(
 
 
     # 读取交易日志
-    trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV)
+    trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_DTYPE)
     # 更新交易记录数据
     new_log = pd.DataFrame([{
         '股票代码': stock_code, '股票名称': stock_name, '账户类型': account_type,
@@ -1149,10 +1149,10 @@ def execute_sell_action_and_update_records(
 
 
     # ---- 更新持仓数据 ----
-    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV)
+    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_DTYPE)
 
     # ---- 更新账户数据 ----
-    account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV)
+    account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_DTYPE)
     account_mask = (account_df['账户类型'] == account_type)
 
     # 特定持仓股票掩码
@@ -1201,13 +1201,13 @@ def execute_add_position_action_and_update_records(
 
 
     # 获取当前股票的持仓数据（用于获取上次加仓时间、次数等）
-    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV)
+    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_DTYPE)
     mask = (position_df['股票代码'] == stock_code) & (position_df['账户类型'] == account_type)
     if mask.sum() == 0:
         return
 
     # 计算可用资金
-    account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV)
+    account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_DTYPE)
     account_row = account_df[account_df['账户类型'] == account_type].iloc[0]
     total_assets, available_funds = account_row['总资产'], account_row['可用余额']
     if available_funds < 1000:
@@ -1264,7 +1264,7 @@ def execute_add_position_action_and_update_records(
     atomic_write_csv(account_df, RUNTIME_ACCOUNT_DATA_CSV)
 
     # 记录交易日志
-    trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV)
+    trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_DTYPE)
     new_log = pd.DataFrame([{
         '股票代码': stock_code, '股票名称': stock_name, '账户类型': account_type,
         '策略名称': strategy_name, '交易类型': trade_type,
@@ -1279,7 +1279,7 @@ def execute_add_position_action_and_update_records(
 def post_market_position_update():
     """收盘后更新持仓数据（持仓天数+1，重置今日状态）"""
     # 读取持仓数据
-    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV)
+    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_DTYPE)
     # 收盘后更新对应数据参数
     position_df['持仓天数'] = position_df['持仓天数'] + 1
     position_df['今日买入状态'] = 0
