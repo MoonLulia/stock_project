@@ -17,14 +17,15 @@ CLIENT_RULES = """
 
 【实盘】
 买入条件（全部满足）：
-1）J+L1 上穿 100：n-1日 kdj_j+lwr1 < 100，n日 kdj_j+lwr1 > 100
-2）R1 > R3：rsi1 > rsi3
-3）P买=收盘价
+1）时间窗口：≥ 14:45
+2）J+L1 上穿 100：n-1日 kdj_j+lwr1 < 100，n日 kdj_j+lwr1 > 100
+3）R1 > R3：rsi1 > rsi3
+4）P买=收盘价
 
-卖出条件（满足任一，P卖=P实（现价））：
-4）J+L1 < 100 → 立即卖出（盘中实时）
-5）R1 < R3 → 立即卖出（盘中实时）
-6）一字板不卖（引擎层强制，最高优先级）：今日全天封死一字板（P低=P高）且触及涨停幅度 → 拒绝一切卖出
+卖出条件（全部满足，P卖=P实（现价））：
+5）时间窗口：≥ 14:45
+6）满足任一：J+L1 < 100 或 R1 < R3
+7）一字板不卖（引擎层强制，最高优先级）：今日全天封死一字板（P低=P高）且触及涨停幅度 → 拒绝一切卖出
 
 【回测】
 买入条件：与实盘完全相同（全部基于日线指标）
@@ -69,6 +70,15 @@ class KeLiRongYiStrategy(BaseStrategy):
             return None
         return round(j + l1, 2)
 
+    @staticmethod
+    def _after_deadline(current_time, dead_hour=14, dead_minute=45):
+        if current_time is None:
+            return False
+        try:
+            return (current_time.hour, current_time.minute) >= (dead_hour, dead_minute)
+        except Exception:
+            return False
+
     # ==================== 实盘接口 ====================
     def detect_signal(self, ind, i: int) -> Optional[Dict[str, Any]]:
         try:
@@ -111,6 +121,9 @@ class KeLiRongYiStrategy(BaseStrategy):
         if not signal:
             return False, "选股信号缺失"
 
+        if not self._after_deadline(current_time):
+            return False, f"未到时间窗口: 当前{current_time.hour}:{current_time.minute:02d}, 需要≥14:45"
+
         cur_price = signal.get('buy_price')
         jl_prev = signal.get('jl_prev')
         jl_cur = signal.get('jl_cur')
@@ -125,6 +138,9 @@ class KeLiRongYiStrategy(BaseStrategy):
         return True, "；".join(reason_parts)
 
     def should_sell(self, ind, i: int, position: dict, current_time) -> Optional[Dict[str, Any]]:
+        if not self._after_deadline(current_time):
+            return None
+
         jl_cur = self._compute_jl_sum(ind, i)
         r1 = self._safe_get(ind, 'rsi1', i)
         r3 = self._safe_get(ind, 'rsi3', i)
