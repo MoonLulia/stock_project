@@ -1,4 +1,4 @@
-"""实盘交易引擎核心：交易循环驱动 + 策略调度与信号判定。"""
+﻿"""实盘交易引擎核心：交易循环驱动 + 策略调度与信号判定。"""
 
 # ---------- 标准库 ----------
 import threading
@@ -17,7 +17,7 @@ from src.indicators.indicator_core import get_indicator_namespace
 from src.utils.paths import (
     RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV, RUNTIME_CHOSEN_STOCK_CSV,
 )
-from src.utils.storage import atomic_write_csv, read_csv_safe
+from src.utils.storage import atomic_write_csv, read_runtime_csv
 from src.data.internal_contracts import CHOSEN_STOCK_ORDER, CHOSEN_STOCK_DTYPE, POSITION_DTYPE
 from src.utils.stock_code import coerce_code
 from src.indicators.indicator_loader import load_and_compute_indicators_realtime
@@ -337,7 +337,7 @@ def buy_stock_action(spot_df, flow_rank_df):
     t0 = time.time()
     logger.info("📈 股票交易自动买入程序，开始执行")
 
-    chosen_stock_df = read_csv_safe(RUNTIME_CHOSEN_STOCK_CSV, dtype=CHOSEN_STOCK_DTYPE)
+    chosen_stock_df = read_runtime_csv(RUNTIME_CHOSEN_STOCK_CSV, dtype=CHOSEN_STOCK_DTYPE)
     success_count = 0
     should_buy_reject_count = 0
     limit_up_skip_count = 0
@@ -493,7 +493,7 @@ def sell_stock_action(spot_df, flow_rank_df):
     t0 = time.time()
     logger.info("📉 股票交易自动卖出程序，开始执行")
 
-    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_DTYPE)
+    position_df = read_runtime_csv(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_DTYPE)
     success_count = 0
     one_coin_up_skip_count = 0
     hua_jing_sell_count = 0
