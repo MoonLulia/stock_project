@@ -753,7 +753,7 @@ class TradeAction:
             self.start_trade_app()
             # 执行选择股票账户
             self.select_account_action(account_type)
-            # 启动股票交易程序
+            # 账户切换后再次拉前台并最大化，确保后续截图区域正确
             self.start_trade_app()
             # 对股票数据进行截屏
             self.take_stock_screenshots()
