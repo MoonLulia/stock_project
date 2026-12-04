@@ -6,7 +6,6 @@ import logging
 import subprocess
 from io import BytesIO
 from datetime import datetime
-from pathlib import Path
 
 # ---------- 第三方库 ----------
 import pandas as pd
