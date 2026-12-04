@@ -135,6 +135,23 @@ class TradeAction:
         except Exception:
             return False
 
+    def _activate_trade_window(self):
+        """connect + set_focus + maximize + ShowWindow，确保交易窗口全屏置顶。
+        所有路径最终都会调这个，保证截图/点击坐标基于全屏。"""
+        import win32gui
+        self.app = Application(backend='win32').connect(path=str(THS_EXE_PATH))
+        self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
+        self.trade_window.wait('exists', timeout=10)
+        try: self.trade_window.set_focus()
+        except Exception: pass
+        time.sleep(0.3)
+        try: self.trade_window.maximize()
+        except Exception: pass
+        time.sleep(0.3)
+        try: win32gui.ShowWindow(self.trade_window.handle, win32con.SW_SHOW)
+        except Exception: pass
+        time.sleep(1)
+
     def _kill_xiadan(self):
         """退出通达信：优先托盘优雅退出（数据完整），失败则 taskkill 硬杀。
         确保进程完全消失才返回，避免下次启动时账户配置文件写入冲突。"""
@@ -169,14 +186,15 @@ class TradeAction:
         """启动通达信并确保进入主交易界面。
 
         三层逻辑，从轻到重：
-        ① login_account.png 已在屏幕上 → 直接返回
-        ② xiadan 进程在跑 → connect + 激活主窗口到最前 → 再测 login_account.png
+        ① login_account.png 已在屏幕上 → _activate_trade_window() + return
+        ② xiadan 进程在跑 → _activate_trade_window() + 再测 login_account.png
            （处理交易界面被同花顺主程序盖住、被最小化等情况）
         ③ 还是不行 → 点 ths_icon.png 启动同花顺 → 等 order_button.png →
-           点击进入交易界面
+           点击进入交易界面 → _activate_trade_window()
 
         用同花顺主程序间接打开交易端，避免直接启动 xiadan.exe 导致账号数据丢失。
         失败则杀掉 xiadan 重头再来，没有次数上限。
+        无论哪条路径，返回前交易窗口都保证全屏置顶。
         """
         while True:
             try:
@@ -185,13 +203,11 @@ class TradeAction:
                     if pg.locateOnScreen(
                         str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
                     ):
-                        logger.info("通达信主界面已就绪，无需重启")
-                        if not hasattr(self, 'app') or self.app is None:
-                            try:
-                                self.app = Application(backend='win32').connect(path=str(THS_EXE_PATH))
-                                self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
-                            except Exception:
-                                pass
+                        logger.info("通达信主界面已就绪，激活窗口")
+                        try:
+                            self._activate_trade_window()
+                        except Exception:
+                            pass
                         return
                 except pg.ImageNotFoundException:
                     pass
@@ -199,31 +215,20 @@ class TradeAction:
                 # ── ②：xiadan 进程在跑，尝试把交易窗口拉到前台 ──
                 if self._is_xiadan_running():
                     logger.info("xiadan 进程存在，尝试激活交易窗口到前台")
-                    import win32gui
                     try:
-                        self.app = Application(backend='win32').connect(path=str(THS_EXE_PATH))
-                        self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
-                        self.trade_window.wait('exists', timeout=10)
-                        try: self.trade_window.set_focus()
-                        except Exception: pass
-                        time.sleep(0.3)
-                        try: self.trade_window.maximize()
-                        except Exception: pass
-                        time.sleep(0.3)
-                        try: win32gui.ShowWindow(self.trade_window.handle, win32con.SW_SHOW)
-                        except Exception: pass
-                        time.sleep(1)
-                        # 拉到前台后再测
-                        try:
-                            if pg.locateOnScreen(
-                                str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
-                            ):
-                                logger.info("激活后通达信主界面就绪")
-                                return
-                        except pg.ImageNotFoundException:
-                            pass
+                        self._activate_trade_window()
                     except Exception as e:
                         logger.warning(f"激活已有窗口失败: {e}")
+
+                    # 拉到前台后再测
+                    try:
+                        if pg.locateOnScreen(
+                            str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
+                        ):
+                            logger.info("激活后通达信主界面就绪")
+                            return
+                    except pg.ImageNotFoundException:
+                        pass
 
                     # 拉到前台还是找不到？这个进程有问题，杀了重来
                     logger.warning("激活后主界面仍不可见，杀掉重来")
@@ -265,20 +270,9 @@ class TradeAction:
                             str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
                         ):
                             logger.info(f"通达信交易界面就绪，耗时 {time.time() - start:.1f}s")
-                            # connect + 激活新窗口到全屏最前
-                            import win32gui
+                            # 激活新窗口到全屏最前
                             try:
-                                self.app = Application(backend='win32').connect(path=str(THS_EXE_PATH))
-                                self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
-                                self.trade_window.wait('exists', timeout=10)
-                                try: self.trade_window.set_focus()
-                                except Exception: pass
-                                time.sleep(0.3)
-                                try: self.trade_window.maximize()
-                                except Exception: pass
-                                time.sleep(0.3)
-                                try: win32gui.ShowWindow(self.trade_window.handle, win32con.SW_SHOW)
-                                except Exception: pass
+                                self._activate_trade_window()
                             except Exception:
                                 pass
                             return
