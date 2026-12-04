@@ -229,12 +229,15 @@ class TradeAction:
             login_btn = None
             while time.time() - start < 30:
                 time.sleep(1)
-                login_btn = pg.locateOnScreen(
-                    str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
-                )
-                if login_btn:
-                    logger.info(f"通达信主界面就绪,耗时 {time.time() - start:.1f}s")
-                    break
+                try:
+                    login_btn = pg.locateOnScreen(
+                        str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
+                    )
+                    if login_btn:
+                        logger.info(f"通达信主界面就绪,耗时 {time.time() - start:.1f}s")
+                        break
+                except pg.ImageNotFoundException:
+                    pass  # 还没加载好，继续等
             if not login_btn:
                 raise RuntimeError("等待主界面加载超时，通达信可能卡在登录界面（账号数据丢失？）")
 
