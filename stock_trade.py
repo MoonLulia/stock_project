@@ -51,6 +51,7 @@ if __name__ == '__main__':
             "法拉利法",
             "鲤鱼跳龙门",
             "慌境",
+            "可利融义",
         ],
         # 股票池: 'all'=全市场 / 'hot_rank_top100'=人气榜前100 / 板块名 / 自定义list
         stock_pool='hot_rank_top100',
