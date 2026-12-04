@@ -1,4 +1,4 @@
-﻿"""化境卖出规则：KDJ J<K 且 LWR L1>L2。
+"""化境卖出规则：KDJ J<K 且 LWR L1>L2。
 
 本模块提供两个入口：
 - check_hua_jing_sell_30min(code) → 实盘30分钟K线实时版，akshare拉K线→算指标→判定
