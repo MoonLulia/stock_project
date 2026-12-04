@@ -495,7 +495,6 @@ def sell_stock_action(spot_df, flow_rank_df):
     position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV)
     success_count = 0
     one_coin_up_skip_count = 0
-    take_profit_count = 0
     hua_jing_sell_count = 0
     custom_sell_count = 0
     limit_down_skip_count = 0
@@ -544,37 +543,38 @@ def sell_stock_action(spot_df, flow_rank_df):
         profit_ratio_display = f"{profit_ratio_decimal * 100:.2f}%"
 
         trading_strategy_class = get_trading_strategy_class(strategy_name)
-        if trading_strategy_class is not None:
-            sell_ratio = getattr(trading_strategy_class, 'default_sell_ratio', '1/1')
+        strategy_sell_ratio = (
+            getattr(trading_strategy_class, 'default_sell_ratio', '1/1')
+            if trading_strategy_class is not None else '1/1'
+        )
 
-            # 一字板涨停铁律（实盘独立实现，拒绝一切卖出包括自动止盈）
-            # 判断：high==low（全天无波动）且涨幅 ≥ limit_pct - 0.5%（与 limit.is_at_limit_up 一致）
+        # 一字板涨停铁律（引擎层实现，拒绝一切卖出）
+        # 判断：high==low（全天无波动）且涨幅 ≥ limit_pct - 0.5%
+        is_one_coin_up = False
+        try:
+            if ind.high_price[i] == ind.low_price[i]:
+                limit_pct = get_limit_pct_by_code(stock_code)
+                prev_close = ind.close_price[i - 1] if i >= 1 else ind.close_price[i]
+                if prev_close > 0:
+                    actual_pct = (ind.high_price[i] - prev_close) / prev_close
+                    is_one_coin_up = actual_pct >= (limit_pct - 0.005 - 1e-9)
+        except Exception:
             is_one_coin_up = False
-            try:
-                if ind.high_price[i] == ind.low_price[i]:
-                    limit_pct = get_limit_pct_by_code(stock_code)
-                    prev_close = ind.close_price[i - 1] if i >= 1 else ind.close_price[i]
-                    if prev_close > 0:
-                        actual_pct = (ind.high_price[i] - prev_close) / prev_close
-                        is_one_coin_up = actual_pct >= (limit_pct - 0.005 - 1e-9)
-            except Exception:
-                is_one_coin_up = False
 
-            # 三级卖出判定（引擎层强制，禁止策略绕过，按执行顺序）：
-            #   ① 一字板不卖（最高优先级）→ 全天封死的一字板涨停，拒绝一切卖出
-            #   ② 化境卖出（30分钟K线，全局统一择时信号）
-            #   ③ 策略自定义卖出（各策略 should_sell，OR 关系，任一触发都卖）
-            #
-            # 已禁用：自动止盈（用户要求，会造成意外主动卖出）
-            position_info = {'buy_price': buy_price, 'position_days': position_days}
+        # 三级卖出判定（引擎层强制，禁止策略绕过）：
+        #   ① 一字板不卖（最高优先级）→ 全天封死的一字板涨停，拒绝一切卖出
+        #   ② 化境卖出（30分钟K线，全局统一择时信号）→ 强制全卖
+        #   ③ 策略自定义卖出（各策略 should_sell，OR 关系，任一触发都卖）
+        position_info = {'buy_price': buy_price, 'position_days': position_days}
 
-            if is_one_coin_up:
-                one_coin_up_skip_count += 1
-            else:
-                from src.rules.hua_jing_sell import check_hua_jing_sell_30min
-                hj_ok, hj_price, hj_reason = check_hua_jing_sell_30min(stock_code)
+        if is_one_coin_up:
+            one_coin_up_skip_count += 1
+        else:
+            from src.rules.hua_jing_sell import check_hua_jing_sell_30min
+            hj_ok, hj_price, hj_reason = check_hua_jing_sell_30min(stock_code)
 
-                custom_result = None
+            custom_result = None
+            if trading_strategy_class is not None:
                 try:
                     strategy_instance = trading_strategy_class()
                     custom_result = strategy_instance.should_sell(
@@ -586,15 +586,16 @@ def sell_stock_action(spot_df, flow_rank_df):
                         f"策略[{strategy_name}] should_sell 异常: {type(e).__name__}: {e}"
                     )
 
-                if hj_ok:
-                    sell_signal = True
-                    hua_jing_sell_count += 1
-                    sell_reason = hj_reason
-                elif custom_result is not None:
-                    sell_signal = True
-                    custom_sell_count += 1
-                    sell_reason = custom_result.get("reason", f"策略[{strategy_name}]卖出")
-                    sell_ratio = getattr(trading_strategy_class, "default_sell_ratio", sell_ratio)
+            if hj_ok:
+                sell_signal = True
+                hua_jing_sell_count += 1
+                sell_reason = hj_reason
+                sell_ratio = "1/1"
+            elif custom_result is not None:
+                sell_signal = True
+                custom_sell_count += 1
+                sell_reason = custom_result.get("reason", f"策略[{strategy_name}]卖出")
+                sell_ratio = strategy_sell_ratio
 
         if sell_signal:
             sell_price = ind.close_price[i]
