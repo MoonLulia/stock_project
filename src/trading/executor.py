@@ -153,36 +153,19 @@ class TradeAction:
         time.sleep(1)
 
     def _kill_xiadan(self):
-        """退出通达信：优先托盘优雅退出（数据完整），失败则 taskkill 硬杀。
-        确保进程完全消失才返回，避免下次启动时账户配置文件写入冲突。"""
-        # ① 托盘优雅退出（先拉出通达信托盘图标，再右键退出）
-        try:
-            # 点托盘图标区 → 让通达信的小图标出现在托盘里（否则右键找不到目标）
-            pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "trade_app_icon.png"), confidence=0.9))
-            time.sleep(1)
-            # 点三角箭头，展开隐藏的托盘图标
-            pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "upper_triangle_arrow.png"), confidence=0.8))
-            time.sleep(1)
-            # 找到展开区里的通达信小图标，右键弹出菜单
-            pg.rightClick(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "trade_app_icon_small.png"), confidence=0.9))
-            time.sleep(1)
-            # 点击右键菜单中的「退出」选项
-            pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "exit_trade_app.png"), confidence=0.8))
-        except Exception as e:
-            logger.warning(f"托盘退出通达信失败,尝试硬杀进程 ({type(e).__name__}: {e})")
-            try:
-                subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
-            except Exception:
-                pass
+        """直接 taskkill 杀掉 xiadan.exe，确保进程完全消失才返回。
+        用 taskkill 而非托盘退出：托盘图标经常在通达信不在前台时找不到。
+        数据安全由「同花顺主程序间接启动交易端」保证，xiadan 只承载交易界面。"""
+        subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
 
-        # ② 等进程真的退干净（否则下次启动可能写坏账户配置）
+        # 等进程真的退干净（否则下次启动可能写坏账户配置）
         start = time.time()
         while time.time() - start < 20:
             if not self._is_xiadan_running():
                 logger.info(f"通达信进程已退出,耗时 {time.time() - start:.1f}s")
                 return
             time.sleep(1)
-        logger.warning("等待通达信进程退出超时,强制结束")
+        logger.warning("等待通达信进程退出超时,再次 taskkill")
         subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
         time.sleep(2)
 
@@ -243,7 +226,21 @@ class TradeAction:
                     str(ASSETS_GUI_TRADE_DIR / "ths_icon.png"), confidence=0.8
                 )
                 pg.click(ths_icon)
-                logger.info("已点击同花顺任务栏图标，等待主程序登录...")
+                logger.info("已点击同花顺任务栏图标，等待主程序窗口激活...")
+
+                # connect 同花顺主程序，确保窗口最大化在前台（order_button 才会出现在屏幕上）
+                try:
+                    ths_app = Application(backend='win32').connect(path='hexin.exe')
+                    ths_win = ths_app.top_window()
+                    ths_win.wait('exists', timeout=15)
+                    try: ths_win.set_focus()
+                    except Exception: pass
+                    time.sleep(0.3)
+                    try: ths_win.maximize()
+                    except Exception: pass
+                    logger.info("同花顺主程序窗口已激活")
+                except Exception as e:
+                    logger.warning(f"连接同花顺主程序失败（可能尚未启动）: {e}")
 
                 # 等同花顺主程序加载出 order_button（交易按钮）
                 start = time.time()
