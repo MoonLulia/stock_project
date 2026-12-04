@@ -123,83 +123,108 @@ class TradeAction:
 
     # ── 基础设施层 ── 启动/重启通达信，被导航层和动作层依赖
 
-    def start_trade_app(self):
-        """启动通达信交易程序"""
+    def _is_xiadan_running(self):
+        """检测 xiadan.exe 进程是否存在（通过 tasklist）"""
         try:
-            # 定义交易程序路径(使用绝对路径)
-            trade_app_path = str(THS_EXE_PATH)
+            result = subprocess.run(
+                ['tasklist', '/FI', 'IMAGENAME eq xiadan.exe'],
+                capture_output=True, text=True, timeout=3
+            )
+            return 'xiadan.exe' in result.stdout
+        except Exception:
+            return False
 
-            # 优先 connect 已运行的实例（99% 情况走这里，速度快）
-            # 通达信未启动时 connect 会抛异常，此时才真正 start
+    def _wait_xiadan_exit(self, timeout=20):
+        """等待 xiadan.exe 进程真的退干净，超时则硬杀再等 2s"""
+        start = time.time()
+        while time.time() - start < timeout:
+            if not self._is_xiadan_running():
+                logger.info(f"通达信进程已退出,耗时 {time.time() - start:.1f}s")
+                return True
+            time.sleep(1)
+        logger.warning("等待通达信进程退出超时,强制结束")
+        try:
+            subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
+        except Exception:
+            pass
+        time.sleep(2)
+        return not self._is_xiadan_running()
+
+    def _kill_xiadan(self):
+        """退出通达信：优先托盘优雅退出（数据完整），失败则 taskkill 硬杀"""
+        try:
+            pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "trade_app_icon.png"), confidence=0.9))
+            time.sleep(1)
+            pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "upper_triangle_arrow.png"), confidence=0.8))
+            time.sleep(1)
+            pg.rightClick(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "trade_app_icon_small.png"), confidence=0.9))
+            time.sleep(1)
+            pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "exit_trade_app.png"), confidence=0.8))
+        except Exception as e:
+            logger.warning(f"托盘退出通达信失败,尝试硬杀进程 ({type(e).__name__}: {e})")
             try:
-                self.app = Application(backend='win32').connect(path=trade_app_path)
+                subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
             except Exception:
+                pass
+        self._wait_xiadan_exit()
+
+    def start_trade_app(self, _retry_count=0):
+        """启动通达信交易程序。
+
+        核心逻辑：
+        1. connect 已运行实例（速度最快），进程不存在才 start
+        2. 窗口句柄存在 → maximize()/set_focus() 强制激活（解决 IsWindowVisible=False 问题）
+        3. 窗口句柄都没有 → 进程卡死，kill + 重启（最多 3 次）
+
+        Args:
+            _retry_count: 内部递归计数，上限 3 次
+        """
+        trade_app_path = str(THS_EXE_PATH)
+        max_retries = 3
+
+        if _retry_count >= max_retries:
+            raise RuntimeError(f"通达信启动失败，已重试 {max_retries} 次仍无法进入正常状态")
+
+        try:
+            # 优先 connect 已运行的实例
+            if self._is_xiadan_running():
+                try:
+                    self.app = Application(backend='win32').connect(path=trade_app_path)
+                except Exception:
+                    logger.warning("xiadan.exe 进程存在但 connect 失败，可能是僵尸进程，杀了重来")
+                    self._kill_xiadan()
+                    self.app = Application(backend='win32').start(trade_app_path)
+            else:
+                # 进程根本没跑 → 真正 start
                 self.app = Application(backend='win32').start(trade_app_path)
 
-            # 将交易界面设为 trade_window
             self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
-            # 等待程序开启（正常启动 10-15s, connect 已运行实例 <0.1s）
-            self.trade_window.wait('visible', timeout=60)
-            # 确保窗口就绪（未最小化、最大化、有焦点）
-            try: self.trade_window.unminimize()
+
+            # ── 只等窗口句柄，不等 visible ──
+            # 通达信新启动时 IsWindowVisible() 会返回 False（句柄有了但自己没调 ShowWindow）
+            # 等 visible 会白等 60s 超时 → 重启 → 同样卡死 → 无限递归！
+            self.trade_window.wait('exists', timeout=30)
+
+            # ── 拿到句柄后强制激活窗口 ──
+            # 注意顺序：maximize() 后 visible=True，但 set_focus() 会把 visible 又弄没！
+            # 所以先 set_focus → 再 maximize → 最后 ShowWindow(SW_SHOW) 兜底
+            try: self.trade_window.set_focus()
             except Exception: pass
             try: self.trade_window.maximize()
             except Exception: pass
-            try: self.trade_window.set_focus()
+            import win32gui
+            try: win32gui.ShowWindow(self.trade_window.handle, win32con.SW_SHOW)
             except Exception: pass
             time.sleep(0.3)
+
+            # 验证激活是否成功
+            if not self.trade_window.is_visible():
+                raise RuntimeError("窗口句柄存在但 maximize 后仍不可见，进程可能卡死")
+
         except Exception as e:
-            logger.warning(f"启动股票交易程序错误,正在重试... ({type(e).__name__}: {e})")
-
-            try:
-                # 先尝试通过点击任务栏的图标启动股票交易程序
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "trade_app_icon.png"), confidence=0.9))
-                time.sleep(1)
-
-                # 点击右下角的三角箭头，展开更多选项
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "upper_triangle_arrow.png"), confidence=0.8))
-                time.sleep(1)
-
-                # 在展开的更多选项中右键较小的交易程序图标
-                pg.rightClick(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "trade_app_icon_small.png"), confidence=0.9))
-                time.sleep(1)
-
-                # 点击退出应用（托盘优雅退出，确保账户数据写盘）
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "exit_trade_app.png"), confidence=0.8))
-
-            except Exception as e:
-                logger.warning(f"托盘退出通达信失败,尝试硬杀进程 ({type(e).__name__}: {e})")
-                # 托盘退出也失败 → taskkill 硬杀（最后手段，可能丢数据但比卡死好）
-                try:
-                    subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
-                except Exception:
-                    pass
-
-            # ── 关键：等 xiadan.exe 进程真的退干净再拉新实例 ──
-            # 否则新实例启动时旧进程还在写账户配置文件，会导致数据损坏丢失
-            start = time.time()
-            while time.time() - start < 20:
-                try:
-                    result = subprocess.run(
-                        ['tasklist', '/FI', 'IMAGENAME eq xiadan.exe'],
-                        capture_output=True, text=True, timeout=3
-                    )
-                    if 'xiadan.exe' not in result.stdout:
-                        logger.info(f"通达信进程已退出,耗时 {time.time() - start:.1f}s")
-                        break
-                except Exception:
-                    pass
-                time.sleep(1)
-            else:
-                logger.warning("等待通达信进程退出超时,强制结束")
-                try:
-                    subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
-                except Exception:
-                    pass
-                time.sleep(2)
-
-            # 重启交易程序
-            self.start_trade_app()
+            logger.warning(f"启动股票交易程序错误({_retry_count+1}/{max_retries}),正在重试... ({type(e).__name__}: {e})")
+            self._kill_xiadan()
+            self.start_trade_app(_retry_count + 1)
 
 
     # ── 导航层 ── 账户切换，依赖基础设施层，被动作层和编排层依赖
