@@ -169,71 +169,23 @@ class TradeAction:
                 pass
         self._wait_xiadan_exit()
 
-    def _ensure_main_ui_ready(self, timeout=30):
-        """等待主界面就绪：login_account.png 出现就算成功。
-        这是一个纯轮询函数，不做任何重启/杀进程，让调用者决定异常处理。"""
-        start = time.time()
-        while time.time() - start < timeout:
-            time.sleep(1)
-            try:
-                if pg.locateOnScreen(
-                    str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
-                ):
-                    return True
-            except pg.ImageNotFoundException:
-                pass
-        return False
-
-    def _activate_existing_window(self):
-        """连接到已有进程并强制激活主窗口到前台。
-        通达信可能被最小化、被其他窗口遮挡、或者 IsWindowVisible=False，
-        统一用 set_focus + maximize + ShowWindow(SW_SHOW) 兜底激活。"""
-        import win32gui
-        try:
-            self.app = Application(backend='win32').connect(path=str(THS_EXE_PATH))
-        except Exception:
-            logger.info("已有进程 connect 失败，可能是僵尸进程")
-            return False
-
-        self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
-        try:
-            self.trade_window.wait('exists', timeout=10)
-        except Exception:
-            logger.info("connect 成功但主窗口句柄不存在")
-            return False
-
-        try: self.trade_window.set_focus()
-        except Exception: pass
-        time.sleep(0.3)
-        try: self.trade_window.maximize()
-        except Exception: pass
-        time.sleep(0.3)
-        try: win32gui.ShowWindow(self.trade_window.handle, win32con.SW_SHOW)
-        except Exception: pass
-        time.sleep(0.5)
-        return True
-
     def start_trade_app(self, _retry_count=0):
-        """启动/确保通达信进入主交易界面。
+        """启动通达信并确保进入主交易界面。
 
-        策略：先检查屏幕上有没有主界面 → 有就直接返回，不瞎折腾。
-        没有的话分两种情况：
-        - 进程已在跑 → connect + 激活主窗口（不杀！避免破坏正常实例）
-        - 进程没跑 → 全新 start
+        逻辑分两条路：
+        ① 屏幕上已经有主界面（login_account.png）→ 什么都不动，直接返回
+        ② 屏幕上没有主界面 → 杀干净旧进程 → 全新 start → 激活窗口 → 等主界面加载
 
-        超时才 kill+重启兜底，避免无限重试。
+        简单粗暴：有就用，没有就彻底重启。没有中间层。
 
         Args:
             _retry_count: 内部递归计数，上限 3 次
         """
-        max_retries = 3
-
-        if _retry_count >= max_retries:
-            raise RuntimeError(f"通达信启动失败，已重试 {max_retries} 次仍无法进入主界面")
+        if _retry_count >= 3:
+            raise RuntimeError("通达信启动失败，已重试 3 次仍无法进入主界面")
 
         try:
-            # ── 快速检查：主界面是不是已经在屏幕上了？ ──
-            # 这是最优先的判断，避免杀一个本来就好好的实例
+            # ── 路径 ①：主界面已经在屏幕上了 ──
             try:
                 if pg.locateOnScreen(
                     str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
@@ -249,43 +201,42 @@ class TradeAction:
             except pg.ImageNotFoundException:
                 pass
 
-            # ── 主界面没在屏幕上，分情况处理 ──
+            # ── 路径 ②：杀干净旧进程，全新启动 ──
             if self._is_xiadan_running():
-                logger.info("通达信进程已存在但主界面不可见，尝试激活窗口")
-                if not self._activate_existing_window():
-                    logger.warning("激活失败，杀掉重来")
-                    self._kill_xiadan()
-                    self.app = Application(backend='win32').start(str(THS_EXE_PATH))
-                # 激活后等主界面出现
-                if self._ensure_main_ui_ready(timeout=30):
-                    logger.info(f"通达信主界面就绪（激活已有窗口）")
-                    return
-                raise RuntimeError("激活已有窗口后主界面仍未出现")
-            else:
-                # 进程没跑 → 全新 start
-                logger.info("通达信未运行，全新启动")
-                self.app = Application(backend='win32').start(str(THS_EXE_PATH))
-                self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
-                self.trade_window.wait('exists', timeout=30)
+                logger.info("旧通达信进程存在，先退出干净再启动")
+                self._kill_xiadan()
 
-                # 强制激活
-                import win32gui
-                try: self.trade_window.set_focus()
-                except Exception: pass
-                time.sleep(0.3)
-                try: self.trade_window.maximize()
-                except Exception: pass
-                time.sleep(0.3)
-                try: win32gui.ShowWindow(self.trade_window.handle, win32con.SW_SHOW)
-                except Exception: pass
+            self.app = Application(backend='win32').start(str(THS_EXE_PATH))
+            self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
+            self.trade_window.wait('exists', timeout=30)
 
-                if self._ensure_main_ui_ready(timeout=30):
-                    logger.info(f"通达信主界面就绪（全新启动）")
-                    return
-                raise RuntimeError("全新启动后主界面仍未出现")
+            # 强制激活窗口（通达信新启动 IsWindowVisible=False，必须手动拉起来）
+            import win32gui
+            try: self.trade_window.set_focus()
+            except Exception: pass
+            time.sleep(0.3)
+            try: self.trade_window.maximize()
+            except Exception: pass
+            time.sleep(0.3)
+            try: win32gui.ShowWindow(self.trade_window.handle, win32con.SW_SHOW)
+            except Exception: pass
+
+            # 等主界面加载
+            start = time.time()
+            while time.time() - start < 30:
+                time.sleep(1)
+                try:
+                    if pg.locateOnScreen(
+                        str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
+                    ):
+                        logger.info(f"通达信主界面就绪，耗时 {time.time() - start:.1f}s")
+                        return
+                except pg.ImageNotFoundException:
+                    pass
+            raise RuntimeError("等待主界面加载超时")
 
         except Exception as e:
-            logger.warning(f"启动股票交易程序错误({_retry_count+1}/{max_retries}),正在重试... ({type(e).__name__}: {e})")
+            logger.warning(f"启动通达信失败({_retry_count+1}/3)，正在重试... ({type(e).__name__}: {e})")
             self._kill_xiadan()
             self.start_trade_app(_retry_count + 1)
 
