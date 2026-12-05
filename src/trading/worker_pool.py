@@ -348,7 +348,7 @@ def _ctx_check_sentinel(_):
 # 【缓存加载器 · P0 重构版】子进程内单股核心加载（IND_CACHE + mmap + NAME_CACHE）
 # ==============================================================================
 
-def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=None, flow_rank_df_arg=None):
+def _cached_load_and_compute_global(code, spot_df_arg=None, flow_rank_df_arg=None):
     """【P0 重构版 · 子进程内 · 单股核心加载函数】
     每支股票调用 1 次：IND_CACHE 省 CPU + mmap 读省内存 + NAME_VALUE_CACHE 省解析。
     """
@@ -416,15 +416,12 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
     # ================================================================
     # 2. append 今日行 + 全量重算指标（铁律①：OBV/MA/MACD 绝不增量）
     # ================================================================
-    if update_with_today_data:
-        hist = _last_raw_df_for_append
-        df_with_today = append_today_row(hist.copy(), code, spot_df)
-        nm, pr = _get_name_value()
-        df_with_today['stock_name'] = nm
-        df_with_today['stock_value'] = pr
-        return compute_indicators_realtime(df_with_today, stock_code=code)
-    else:
-        return ind_cached.copy()
+    hist = _last_raw_df_for_append
+    df_with_today = append_today_row(hist.copy(), code, spot_df)
+    nm, pr = _get_name_value()
+    df_with_today['stock_name'] = nm
+    df_with_today['stock_value'] = pr
+    return compute_indicators_realtime(df_with_today, stock_code=code)
 
 
 # ==============================================================================
@@ -523,10 +520,9 @@ def choose_single_stock_action(
     stock_rows = []
 
     # ---- 数据加载：OBV 等非增量指标必须全量重算（铁律①）----
-    update_with_today_data = True
     if _cached_loader is not None:
         stock_data = _cached_loader(
-            stock_code, update_with_today_data,
+            stock_code,
             spot_df, flow_rank_df
         )
     else:
