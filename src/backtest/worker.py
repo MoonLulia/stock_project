@@ -13,7 +13,7 @@ from src.indicators.indicator_core import (
     is_limit_up_day, is_limit_down_day,
     is_price_at_limit_up, is_price_at_limit_down,
 )
-from src.indicators.pipeline import build_backtest_indicator_df
+from src.indicators.indicator_pipeline import build_backtest_indicator_df
 from .position import PositionManager
 from .performance import PerformanceCalculator
 
