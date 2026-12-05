@@ -373,27 +373,12 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
             return cached
         if spot_df is not None and code in spot_df.index:
             spot = spot_df.loc[code]
-            try:
-                if 'stock_name' in spot.index:
-                    nm = spot['stock_name']
-                    if pd.isna(nm) or str(nm).strip() == '':
-                        nm = code
-                else:
-                    nm = code
-            except Exception:
+            nm = str(spot.get('stock_name', code))
+            if not nm or nm == 'nan':
                 nm = code
-            try:
-                if 'last_price' in spot.index:
-                    pr = spot['last_price']
-                    pr = float(pr) if not pd.isna(pr) else 0.0
-                else:
-                    pr = 0.0
-            except Exception:
-                pr = 0.0
+            pr = float(spot.get('circulating_market_cap', 0.0))
         else:
             nm, pr = code, 0.0
-        nm = str(nm)
-        pr = float(pr) if not pd.isna(pr) else 0.0
         _PROC_GLOBAL_NAME_VALUE_CACHE[code] = (nm, pr)
         return nm, pr
 
