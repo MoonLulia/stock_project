@@ -88,20 +88,18 @@ class StockBacktestWorker:
         self,
         stock_code: str,
         spot_df: pd.DataFrame,
-        fund_flow_df: pd.DataFrame,
     ) -> Tuple[str, bool, Optional[Dict], Optional[List], Optional[pd.DataFrame], Optional[List]]:
         """执行单只股票回测（供 ProcessPoolExecutor 调用）
 
         参数:
             stock_code: 6 位股票代码
             spot_df: 已清洗的行情快照 DataFrame
-            fund_flow_df: 已清洗的资金流 DataFrame
 
         返回:
             Tuple[str, bool, dict|None, list|None, DataFrame|None, list|None]:
             (股票代码, 是否成功, 绩效字典, 交易列表, 原始行情数据, 账户价值历史)
         """
-        return self.backtest_single_stock(stock_code, spot_df, fund_flow_df)
+        return self.backtest_single_stock(stock_code, spot_df)
 
     def backtest_single_stock(
         self,
