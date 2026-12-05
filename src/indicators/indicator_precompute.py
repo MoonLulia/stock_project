@@ -12,7 +12,7 @@ from tqdm import tqdm
 # ---------- 本地模块 ----------
 from src.utils.paths import STOCK_DAILY_DIR, STOCK_INDICATORS_DIR
 from src.utils.storage import atomic_write_parquet
-from src.indicators.indicator_compute import compute_indicators_backtest
+from src.indicators.pipeline import build_backtest_indicator_df
 from src.utils.logger import setup_logger
 
 logger = logging.getLogger(__name__)
@@ -37,10 +37,9 @@ def _get_precompute_max_workers(cpu_cores: int) -> int:
 
 def process_one_stock(stock_code):
     try:
-        raw_df = load_stock_history(stock_code)
-        if raw_df.empty:
+        df = build_backtest_indicator_df(stock_code)
+        if df is None:
             return None
-        df = compute_indicators_backtest(raw_df, stock_code=stock_code)
         out_path = STOCK_INDICATORS_DIR / f"{stock_code}.parquet"
         STOCK_INDICATORS_DIR.mkdir(parents=True, exist_ok=True)
         atomic_write_parquet(df, out_path)
