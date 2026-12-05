@@ -15,7 +15,7 @@ import pandas as pd
 
 # ---------- 本地模块 ----------
 from src.indicators.indicator_core import get_indicator_namespace
-from src.indicators.pipeline import build_realtime_indicator_df
+from src.indicators.indicator_pipeline import build_realtime_indicator_df
 from src.indicators.indicator_compute import compute_indicators_realtime
 from src.core import get_trading_strategy_class, get_trading_strategy_names
 from src.trading.selection_filter import (

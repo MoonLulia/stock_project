@@ -12,7 +12,7 @@ from tqdm import tqdm
 # ---------- 本地模块 ----------
 from src.utils.paths import STOCK_DAILY_DIR, STOCK_INDICATORS_DIR
 from src.utils.storage import atomic_write_parquet
-from src.indicators.pipeline import build_precompute_indicator_df
+from src.indicators.indicator_pipeline import build_precompute_indicator_df
 from src.utils.logger import setup_logger
 
 logger = logging.getLogger(__name__)

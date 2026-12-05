@@ -31,7 +31,7 @@ from src.rules.fees import (
     calc_sell_fees,
 )
 from src.utils.storage import atomic_write_csv, read_parquet_safe, read_runtime_csv
-from src.indicators.pipeline import build_realtime_indicator_df
+from src.indicators.indicator_pipeline import build_realtime_indicator_df
 from src.core import get_trading_strategy_class
 from src.data.akshare_contracts import apply_contract, SPOT_SCHEMA
 from src.data.internal_contracts import POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA
