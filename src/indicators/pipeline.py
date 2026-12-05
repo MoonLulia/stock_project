@@ -20,16 +20,3 @@ def build_realtime_indicator_df(stock_code: str,
     df = compute_indicators_realtime(raw_df, stock_code=stock_code)
     df = attach_name_value(df, stock_code, spot_df)
     return df
-
-
-def build_backtest_indicator_df(stock_code: str) -> pd.DataFrame | None:
-    """
-    【离线预计算】组装链：
-    纯历史行情 → 计算全量指标 → 不带今日行、不带元信息。
-    供 indicator_precompute 批量调用，结果落盘到指标缓存。
-    """
-    from .indicator_compute import compute_indicators_backtest
-    raw_df = load_stock_history(stock_code)
-    if raw_df is None or len(raw_df) < 100:
-        return None
-    return compute_indicators_backtest(raw_df)
