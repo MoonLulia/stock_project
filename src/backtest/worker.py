@@ -13,7 +13,7 @@ from src.indicators.indicator_core import (
     is_limit_up_day, is_limit_down_day,
     is_price_at_limit_up, is_price_at_limit_down,
 )
-from src.indicators.indicator_loader import read_indicator_cache
+from src.indicators.cache import read_indicator_cache
 from .position import PositionManager
 from .performance import PerformanceCalculator
 

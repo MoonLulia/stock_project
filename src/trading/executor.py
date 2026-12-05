@@ -31,7 +31,7 @@ from src.rules.fees import (
     calc_sell_fees,
 )
 from src.utils.storage import atomic_write_csv, read_parquet_safe, read_runtime_csv
-from src.indicators.indicator_loader import load_and_compute_indicators_realtime
+from src.indicators.pipeline import build_realtime_indicator_df
 from src.core import get_trading_strategy_class
 from src.data.akshare_contracts import apply_contract, SPOT_SCHEMA
 from src.data.internal_contracts import POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA
@@ -745,9 +745,7 @@ class TradeAction:
 
                 # 控制是否添加当日数据
                 # 读取对应的股票数据csv文件
-                stock_data = load_and_compute_indicators_realtime(
-                    stock_code, spot_df, flow_rank_df
-                )
+                stock_data = build_realtime_indicator_df(stock_code, spot_df)
                 # 当数据加载失败时直接跳过
                 if stock_data is None:
                     continue
