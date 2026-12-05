@@ -1,4 +1,4 @@
-﻿"""数据加载器：读取本地 Parquet、合并日线与资金流、列名映射、基础清洗。"""
+﻿"""数据加载器：读取本地 Parquet、列名映射、基础清洗。"""
 
 # ---------- 标准库 ----------
 import logging
@@ -24,33 +24,58 @@ logger = logging.getLogger(__name__)
 
 
 def load_stock_data(stock_code, update_with_today_data=False,
-                    spot_df=None,
-                    flow_rank_df=None,
-                    load_fund_flow=True):
+                    spot_df=None):
     """
-    读取单只股票的日线 Parquet，可选合并资金流后返回。
-    若 update_with_today_data 为 True，则尝试追加今日实时数据。
-    若 load_fund_flow 为 False，则跳过资金流读取与合并（指标预计算专用）。
+    读取单只股票的日线 Parquet，返回纯行情（不含资金流）。
+    若 update_with_today_data 为 True，则尝试追加今日实时行情数据。
     """
     hist_df = read_parquet_safe(STOCK_DAILY_DIR / f"{stock_code}.parquet")
     if hist_df.empty:
         return pd.DataFrame()
 
-    if load_fund_flow:
-        flow_df = read_parquet_safe(STOCK_FUND_FLOW_DIR / f"{stock_code}.parquet")
-        if not flow_df.empty:
-            flow_df = flow_df.drop(columns=['收盘价', '涨跌幅'], errors='ignore')
-            df = pd.merge(hist_df, flow_df, on='日期', how='left')
-        else:
-            df = hist_df
-        column_map = {**STOCK_HIST_SCHEMA, **FUND_FLOW_SCHEMA}
-        expected_cols = set(STOCK_HIST_SCHEMA.values()) | (set(FUND_FLOW_SCHEMA.values()) - {'close_price', 'price_change_pct'})
+    df = apply_contract(hist_df, STOCK_HIST_SCHEMA, sort_by='date',
+                        expected_en_cols=set(STOCK_HIST_SCHEMA.values()))
+    df['date'] = pd.to_datetime(df['date'])
+    df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
+
+    if update_with_today_data:
+        df = _append_today_data(df, stock_code, spot_df)
+
+    if spot_df is not None and stock_code in spot_df.index:
+        spot = spot_df.loc[stock_code]
+        df['stock_name'] = spot.get('stock_name', stock_code)
+        df['stock_value'] = float(spot.get('circulating_market_cap', 0.0))
+    else:
+        df['stock_name'] = stock_code
+        df['stock_value'] = 0.0
+    return df
+
+
+def load_stock_with_flow(stock_code, update_with_today_data=False,
+                         spot_df=None, flow_rank_df=None):
+    """
+    读取单只股票的日线行情 + 历史资金流 merge 后返回。
+    若 update_with_today_data 为 True，则今日数据也会从 flow_rank_df 补资金流列。
+
+    注意：全项目目前没有策略/指标真正消费资金流列，这个函数是为未来预留的。
+    当前默认走 load_stock_data（纯行情）。
+    """
+    hist_df = read_parquet_safe(STOCK_DAILY_DIR / f"{stock_code}.parquet")
+    if hist_df.empty:
+        return pd.DataFrame()
+
+    flow_df = read_parquet_safe(STOCK_FUND_FLOW_DIR / f"{stock_code}.parquet")
+    if not flow_df.empty:
+        flow_df = flow_df.drop(columns=['收盘价', '涨跌幅'], errors='ignore')
+        df = pd.merge(hist_df, flow_df, on='日期', how='left')
     else:
         df = hist_df
-        column_map = STOCK_HIST_SCHEMA
-        expected_cols = set(STOCK_HIST_SCHEMA.values())
 
-    df = apply_contract(df, column_map, sort_by='date', expected_en_cols=expected_cols)
+    column_map = {**STOCK_HIST_SCHEMA, **FUND_FLOW_SCHEMA}
+    expected_cols = (set(STOCK_HIST_SCHEMA.values())
+                     | (set(FUND_FLOW_SCHEMA.values()) - {'close_price', 'price_change_pct'}))
+    df = apply_contract(df, column_map, sort_by='date',
+                        expected_en_cols=expected_cols)
     df['date'] = pd.to_datetime(df['date'])
     df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
 
@@ -66,10 +91,11 @@ def load_stock_data(stock_code, update_with_today_data=False,
         df['stock_value'] = 0.0
     return df
 
+
 def _append_today_data(df: pd.DataFrame, stock_code: str,
                        spot_df: pd.DataFrame = None,
                        flow_rank_df: pd.DataFrame = None) -> pd.DataFrame:
-    """若今日数据尚未存在于 df 中，则追加一行（从实时行情/资金流取数）"""
+    """若今日数据尚未存在于 df 中，则追加一行（从实时行情取数，可选资金流补全）"""
     if spot_df is None or stock_code not in spot_df.index:
         return df
 

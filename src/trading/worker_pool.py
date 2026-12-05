@@ -406,8 +406,7 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
     if ind_cached is None:
         _PROC_GLOBAL_CACHE_STAT[1] += 1
         raw_df = load_stock_data(code, update_with_today_data=False,
-                                 spot_df=None,
-                                 flow_rank_df=None)
+                                 spot_df=None)
         if raw_df is None or len(raw_df) < 100:
             _PROC_GLOBAL_HIST_FAIL_SET.add(code)
             _PROC_GLOBAL_IND_CACHE[code] = False
@@ -428,8 +427,7 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
     else:
         _PROC_GLOBAL_CACHE_STAT[0] += 1
         raw_df = load_stock_data(code, update_with_today_data=False,
-                                 spot_df=None,
-                                 flow_rank_df=None)
+                                 spot_df=None)
         if raw_df is None or len(raw_df) < 100:
             _PROC_GLOBAL_HIST_FAIL_SET.add(code)
             _PROC_GLOBAL_IND_CACHE[code] = False
@@ -451,7 +449,7 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
     # ================================================================
     if update_with_today_data:
         hist = _last_raw_df_for_append
-        df_with_today = _append_today_data(hist.copy(), code, spot_df, flow_rank_df)
+        df_with_today = _append_today_data(hist.copy(), code, spot_df)
         nm, pr = _get_name_value()
         df_with_today['stock_name'] = nm
         df_with_today['stock_value'] = pr
