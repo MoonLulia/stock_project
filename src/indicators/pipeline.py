@@ -1,5 +1,7 @@
 ﻿"""指标组合流水线：从行情到带指标 DataFrame 的完整组装链（实盘场景）。"""
 
+import pandas as pd
+
 from src.data.loader import load_stock_history
 from src.data.tools import append_today_row, attach_name_value
 from .indicator_compute import compute_indicators_realtime
