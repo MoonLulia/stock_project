@@ -1,4 +1,4 @@
-"""回测引擎：编排数据加载→股票池解析→批量回测→结果汇总的完整流程，具体回测逻辑委托给 StockBacktestWorker。"""
+﻿"""回测引擎：编排数据加载→股票池解析→批量回测→结果汇总的完整流程，具体回测逻辑委托给 StockBacktestWorker。"""
 
 # ---------- 标准库 ----------
 import logging
@@ -7,13 +7,12 @@ from typing import Optional
 # ---------- 本地模块 ----------
 from .config import BacktestConfig
 from src.utils.paths import (
-    STOCK_SPOT_PARQUET, STOCK_FUND_RANK_PARQUET,
+    STOCK_SPOT_PARQUET,
 )
 from src.utils.storage import read_parquet_safe
 from src.rules.stock_filters import apply_standard_filters
 from src.data.akshare_contracts import (
     apply_contract, SPOT_SCHEMA,
-    FUND_FLOW_RANK_SCHEMA,
 )
 from src.strategies import get_backtest_strategy_names, get_backtest_strategy_class
 from .pool_resolver import StockPoolResolver
@@ -83,15 +82,9 @@ class StockStrategyBacktester:
 
         # 1. 加载数据（回测全程离线，固定读本地 CSV）
         spot_df = read_parquet_safe(STOCK_SPOT_PARQUET)
-        flow_rank_df = read_parquet_safe(STOCK_FUND_RANK_PARQUET)
-
         spot_df = apply_contract(spot_df, SPOT_SCHEMA, expected_en_cols=set(SPOT_SCHEMA.values()))
-        flow_rank_df = apply_contract(flow_rank_df, FUND_FLOW_RANK_SCHEMA, expected_en_cols=set(FUND_FLOW_RANK_SCHEMA.values()))
-
         # 2. 数据清洗
         spot_df = apply_standard_filters(spot_df)
-        flow_rank_df = apply_standard_filters(flow_rank_df)
-
         # 3. 解析股票池（直接调 resolver）
         stock_code_list = self._pool_resolver.resolve(spot_df)
         logger.info(f"开始批量回测 {len(stock_code_list)} 只股票")
@@ -112,7 +105,6 @@ class StockStrategyBacktester:
             worker_fn=worker,
             stock_codes=stock_code_list,
             spot_df=spot_df,
-            flow_rank_df=flow_rank_df,
             max_workers=max_workers,
             desc="股票回测进度",
         )
