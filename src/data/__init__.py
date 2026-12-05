@@ -20,9 +20,9 @@ from .fetcher import (
     fetch_index_stock_info,
 )
 from .loader import (
-    load_stock_data,
-    load_etf_data,
-    load_lof_data,
+    load_stock_history,
+    load_etf_history,
+    load_lof_history,
 )
 from .updater import (
     get_ex_dividend_stock_codes,
@@ -60,9 +60,9 @@ __all__ = [
     'fetch_lhb_detail',
     'fetch_fund_flow_rank',
     'fetch_index_stock_info',
-    'load_stock_data',
-    'load_etf_data',
-    'load_lof_data',
+    'load_stock_history',
+    'load_etf_history',
+    'load_lof_history',
     'get_ex_dividend_stock_codes',
     'update_stock_daily',
     'update_stock_fund_flow',

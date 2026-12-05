@@ -9,7 +9,7 @@ import pandas as pd
 # ---------- 本地模块 ----------
 from src.utils.paths import STOCK_INDICATORS_DIR
 from src.utils.storage import read_parquet_safe, atomic_write_parquet
-from src.data.loader import load_stock_data
+from src.data.loader import load_stock_history, append_today_row, attach_name_value
 from .indicator_compute import compute_indicators_backtest, compute_indicators_realtime
 
 logger = logging.getLogger(__name__)
@@ -32,22 +32,17 @@ def load_and_compute_indicators_backtest(
         try:
             df = read_parquet_safe(indicator_path)
             if not df.empty:
-                if spot_df is not None and stock_code in spot_df.index:
-                    spot = spot_df.loc[stock_code]
-                    df['stock_name'] = spot.get('stock_name', stock_code)
-                    df['stock_value'] = float(spot.get('circulating_market_cap', 0.0))
-                else:
-                    df['stock_name'] = stock_code
-                    df['stock_value'] = 0.0
+                df = attach_name_value(df, stock_code, spot_df)
                 return df
         except Exception as e:
             logger.warning(f"读取缓存失败 {stock_code}: {e}，将重新计算")
 
-    raw_df = load_stock_data(stock_code,  spot_df)
+    raw_df = load_stock_history(stock_code)
     if raw_df is None or len(raw_df) < 100:
         logger.warning(f"{stock_code} 原始数据不足100行，跳过")
         return None
     df = compute_indicators_backtest(raw_df, stock_code=stock_code)
+    df = attach_name_value(df, stock_code, spot_df)
     STOCK_INDICATORS_DIR.mkdir(parents=True, exist_ok=True)
     atomic_write_parquet(df, indicator_path)
     return df
@@ -63,10 +58,10 @@ def load_and_compute_indicators_realtime(
     【实盘】加载原始数据 + 计算指标（不写缓存，直接计算）。
     调用 compute_indicators_realtime 只算策略用到的 ~18 列。
     """
-    raw_df = load_stock_data(
-        stock_code,
-        spot_df,
-    )
+    raw_df = load_stock_history(stock_code)
     if raw_df is None or len(raw_df) < 100:
         return None
-    return compute_indicators_realtime(raw_df, stock_code=stock_code)
+    raw_df = append_today_row(raw_df, stock_code, spot_df)
+    df = compute_indicators_realtime(raw_df, stock_code=stock_code)
+    df = attach_name_value(df, stock_code, spot_df)
+    return df
