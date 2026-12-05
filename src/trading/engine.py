@@ -20,7 +20,7 @@ from src.utils.paths import (
 from src.utils.storage import atomic_write_csv, read_runtime_csv
 from src.data.internal_contracts import CHOSEN_STOCK_SCHEMA, POSITION_SCHEMA
 from src.utils.stock_code import coerce_code
-from src.indicators.indicator_loader import load_and_compute_indicators_realtime
+from src.indicators.pipeline import build_realtime_indicator_df
 from src.core import get_trading_strategy_class, get_trading_strategy_names
 from .executor import (
     execute_buy_action_and_update_records,
@@ -352,9 +352,7 @@ def buy_stock_action(spot_df, flow_rank_df):
         strategy_name = row['策略名称']
 
         # 基于下单时刻的最新行情 重算指标（铁律①：OBV 全量重算）
-        stock_data = load_and_compute_indicators_realtime(
-            stock_code, spot_df, flow_rank_df
-        )
+        stock_data = build_realtime_indicator_df(stock_code, spot_df)
         if stock_data is None:
             data_fail_count += 1
             logger.warning(
@@ -518,9 +516,7 @@ def sell_stock_action(spot_df, flow_rank_df):
         if today_sell_status == 1:
             continue
 
-        stock_data = load_and_compute_indicators_realtime(
-            stock_code, spot_df, flow_rank_df
-        )
+        stock_data = build_realtime_indicator_df(stock_code, spot_df)
         if stock_data is None:
             continue
 

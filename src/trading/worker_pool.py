@@ -15,7 +15,7 @@ import pandas as pd
 
 # ---------- 本地模块 ----------
 from src.indicators.indicator_core import get_indicator_namespace
-from src.indicators.indicator_loader import load_and_compute_indicators_realtime
+from src.indicators.pipeline import build_realtime_indicator_df
 from src.indicators.indicator_compute import compute_indicators_realtime
 from src.core import get_trading_strategy_class, get_trading_strategy_names
 from src.trading.selection_filter import (
@@ -352,7 +352,8 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
     """【P0 重构版 · 子进程内 · 单股核心加载函数】
     每支股票调用 1 次：IND_CACHE 省 CPU + mmap 读省内存 + NAME_VALUE_CACHE 省解析。
     """
-    from src.data.loader import load_stock_history, append_today_row
+    from src.data.loader import load_stock_history
+    from src.data.tools import append_today_row
 
     spot_df = _PROC_GLOBAL_SPOT_DF
     flow_rank_df = _PROC_GLOBAL_FLOW_RANK_DF
@@ -559,9 +560,8 @@ def choose_single_stock_action(
             spot_df, flow_rank_df
         )
     else:
-        stock_data = load_and_compute_indicators_realtime(
-            stock_code, update_with_today_data,
-            spot_df, flow_rank_df
+        stock_data = build_realtime_indicator_df(
+            stock_code, spot_df
         )
 
     if stock_data is None:

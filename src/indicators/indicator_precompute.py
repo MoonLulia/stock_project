@@ -12,7 +12,6 @@ from tqdm import tqdm
 # ---------- 本地模块 ----------
 from src.utils.paths import STOCK_DAILY_DIR, STOCK_INDICATORS_DIR
 from src.utils.storage import atomic_write_parquet
-from src.data.loader import load_stock_history
 from src.indicators.indicator_compute import compute_indicators_backtest
 from src.utils.logger import setup_logger
 
