@@ -1,4 +1,4 @@
-﻿"""指标构建器：带 IO 的指标加载入口（数据加载 + 纯计算调度 + 缓存管理）。"""
+﻿"""指标加载器：带 IO 的指标加载入口（缓存读取 + 实盘计算调度）。"""
 
 # ---------- 标准库 ----------
 import logging
@@ -8,23 +8,17 @@ import pandas as pd
 
 # ---------- 本地模块 ----------
 from src.utils.paths import STOCK_INDICATORS_DIR
-from src.utils.storage import read_parquet_safe, atomic_write_parquet
+from src.utils.storage import read_parquet_safe
 from src.data.loader import load_stock_history, append_today_row, attach_name_value
-from .indicator_compute import compute_indicators_backtest, compute_indicators_realtime
+from .indicator_compute import compute_indicators_realtime
 
 logger = logging.getLogger(__name__)
 
 
-def load_and_compute_indicators_backtest(
-    stock_code: str,
-    spot_df: pd.DataFrame = None,
-    flow_rank_df: pd.DataFrame = None,
-) -> pd.DataFrame:
+def read_indicator_cache(stock_code: str, spot_df: pd.DataFrame = None) -> pd.DataFrame | None:
     """
-    【回测/预计算】加载原始数据 + 计算指标（带 Parquet 缓存）。
-    优先从 stock_indicators_df/ 读取缓存。若缓存缺失则从原始数据
-    重新计算并写回缓存。
-    注意：回测永远用纯历史数据，不会追加今日行情。
+    【回测】只读预计算好的指标缓存 Parquet。
+    命中返回指标 DataFrame；miss 返回 None（说明 precompute 漏了，不该静默重算）。
     """
     indicator_path = STOCK_INDICATORS_DIR / f"{stock_code}.parquet"
 
@@ -35,27 +29,18 @@ def load_and_compute_indicators_backtest(
                 df = attach_name_value(df, stock_code, spot_df)
                 return df
         except Exception as e:
-            logger.warning(f"读取缓存失败 {stock_code}: {e}，将重新计算")
+            logger.warning(f"读取缓存失败 {stock_code}: {e}")
 
-    raw_df = load_stock_history(stock_code)
-    if raw_df is None or len(raw_df) < 100:
-        logger.warning(f"{stock_code} 原始数据不足100行，跳过")
-        return None
-    df = compute_indicators_backtest(raw_df, stock_code=stock_code)
-    df = attach_name_value(df, stock_code, spot_df)
-    STOCK_INDICATORS_DIR.mkdir(parents=True, exist_ok=True)
-    atomic_write_parquet(df, indicator_path)
-    return df
+    logger.warning(f"指标缓存 miss: {stock_code}（请确认 indicator_precompute 已覆盖此股票）")
+    return None
 
 
 def load_and_compute_indicators_realtime(
     stock_code: str,
-    
     spot_df: pd.DataFrame = None,
-    flow_rank_df: pd.DataFrame = None,
-) -> pd.DataFrame:
+) -> pd.DataFrame | None:
     """
-    【实盘】加载原始数据 + 计算指标（不写缓存，直接计算）。
+    【实盘】加载原始数据 + 追加今日实时行情 + 计算精简指标（不读不写缓存）。
     调用 compute_indicators_realtime 只算策略用到的 ~18 列。
     """
     raw_df = load_stock_history(stock_code)

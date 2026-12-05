@@ -13,7 +13,7 @@ from src.indicators.indicator_core import (
     is_limit_up_day, is_limit_down_day,
     is_price_at_limit_up, is_price_at_limit_down,
 )
-from src.indicators.indicator_loader import load_and_compute_indicators_backtest
+from src.indicators.indicator_loader import read_indicator_cache
 from .position import PositionManager
 from .performance import PerformanceCalculator
 
@@ -107,22 +107,20 @@ class StockBacktestWorker:
         self,
         stock_code: str,
         spot_df: pd.DataFrame,
-        flow_rank_df: pd.DataFrame,
     ) -> Tuple[str, bool, Optional[Dict], Optional[List], Optional[pd.DataFrame], Optional[List]]:
         """执行单只股票的完整回测
 
         参数:
             stock_code: 6 位股票代码
             spot_df: 行情快照 DataFrame
-            flow_rank_df: 资金流 DataFrame
 
         返回:
             与 __call__ 相同的元组格式
         """
         # ----- 1. 加载数据 -----
-        stock_data = load_and_compute_indicators_backtest(
+        stock_data = read_indicator_cache(
             stock_code,
-            spot_df, flow_rank_df,
+            spot_df,
         )
         if stock_data is None:
             return stock_code, False, None, None, None, None
