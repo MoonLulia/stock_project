@@ -357,7 +357,6 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
 
     spot_df = _PROC_GLOBAL_SPOT_DF
     flow_rank_df = _PROC_GLOBAL_FLOW_RANK_DF
-    today_ts = _PROC_GLOBAL_TODAY_TS
 
     # ==========================
     # 0. 失败哨兵
@@ -411,13 +410,6 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
             _PROC_GLOBAL_HIST_FAIL_SET.add(code)
             _PROC_GLOBAL_IND_CACHE[code] = False
             return None
-        last_date = raw_df['date'].iloc[-1]
-        if today_ts is not None and pd.to_datetime(last_date) >= today_ts:
-            raw_df = raw_df.iloc[:-1].reset_index(drop=True)   # 铁律②：缓存不含今日行
-        if len(raw_df) < 100:
-            _PROC_GLOBAL_HIST_FAIL_SET.add(code)
-            _PROC_GLOBAL_IND_CACHE[code] = False
-            return None
         nm, pr = _get_name_value()
         raw_df['stock_name'] = nm
         raw_df['stock_value'] = pr
@@ -428,13 +420,6 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
         _PROC_GLOBAL_CACHE_STAT[0] += 1
         raw_df = load_stock_history(code)
         if raw_df is None or len(raw_df) < 100:
-            _PROC_GLOBAL_HIST_FAIL_SET.add(code)
-            _PROC_GLOBAL_IND_CACHE[code] = False
-            return None
-        last_date = raw_df['date'].iloc[-1]
-        if today_ts is not None and pd.to_datetime(last_date) >= today_ts:
-            raw_df = raw_df.iloc[:-1].reset_index(drop=True)
-        if len(raw_df) < 100:
             _PROC_GLOBAL_HIST_FAIL_SET.add(code)
             _PROC_GLOBAL_IND_CACHE[code] = False
             return None
