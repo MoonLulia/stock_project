@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.utils.paths import STOCK_DAILY_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR
 from src.utils.storage import read_parquet_safe
 from src.data import akshare_contracts as contracts
 from src.data.akshare_contracts import apply_contract
@@ -13,7 +14,7 @@ def load_stock_history(stock_code: str) -> pd.DataFrame | None:
     """读取单只股票的日线历史行情（apply_contract 转英文列名）。"""
     return _load_history_parquet(
         contracts.STOCK_HIST_SCHEMA,
-        Path(__file__).resolve().parents[2] / 'market_data' / 'raw' / 'stock_daily_hist',
+        STOCK_DAILY_DIR,
         stock_code,
     )
 
@@ -22,7 +23,7 @@ def load_etf_history(etf_code: str) -> pd.DataFrame | None:
     """读取 ETF 日线历史行情。"""
     return _load_history_parquet(
         contracts.ETF_HIST_SCHEMA,
-        Path(__file__).resolve().parents[2] / 'market_data' / 'raw' / 'etf_daily_hist',
+        ETF_DAILY_DIR,
         etf_code,
     )
 
@@ -31,7 +32,7 @@ def load_lof_history(lof_code: str) -> pd.DataFrame | None:
     """读取 LOF 日线历史行情。"""
     return _load_history_parquet(
         contracts.LOF_HIST_SCHEMA,
-        Path(__file__).resolve().parents[2] / 'market_data' / 'raw' / 'lof_daily_hist',
+        LOF_DAILY_DIR,
         lof_code,
     )
 
