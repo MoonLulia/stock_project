@@ -352,7 +352,7 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
     """【P0 重构版 · 子进程内 · 单股核心加载函数】
     每支股票调用 1 次：IND_CACHE 省 CPU + mmap 读省内存 + NAME_VALUE_CACHE 省解析。
     """
-    from src.data.loader import load_stock_data, _append_today_data
+    from src.data.loader import load_stock_data, append_today_row
 
     spot_df = _PROC_GLOBAL_SPOT_DF
     flow_rank_df = _PROC_GLOBAL_FLOW_RANK_DF
@@ -449,7 +449,7 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
     # ================================================================
     if update_with_today_data:
         hist = _last_raw_df_for_append
-        df_with_today = _append_today_data(hist.copy(), code, spot_df)
+        df_with_today = append_today_row(hist.copy(), code, spot_df)
         nm, pr = _get_name_value()
         df_with_today['stock_name'] = nm
         df_with_today['stock_value'] = pr
