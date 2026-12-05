@@ -43,7 +43,7 @@ def load_and_compute_indicators_backtest(
         except Exception as e:
             logger.warning(f"读取缓存失败 {stock_code}: {e}，将重新计算")
 
-    raw_df = load_stock_data(stock_code, False, spot_df)
+    raw_df = load_stock_data(stock_code,  spot_df)
     if raw_df is None or len(raw_df) < 100:
         logger.warning(f"{stock_code} 原始数据不足100行，跳过")
         return None
@@ -55,7 +55,7 @@ def load_and_compute_indicators_backtest(
 
 def load_and_compute_indicators_realtime(
     stock_code: str,
-    update_with_today_data: bool = True,
+    
     spot_df: pd.DataFrame = None,
     flow_rank_df: pd.DataFrame = None,
 ) -> pd.DataFrame:
@@ -65,7 +65,6 @@ def load_and_compute_indicators_realtime(
     """
     raw_df = load_stock_data(
         stock_code,
-        update_with_today_data,
         spot_df,
     )
     if raw_df is None or len(raw_df) < 100:

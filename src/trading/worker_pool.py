@@ -405,8 +405,7 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
         return None
     if ind_cached is None:
         _PROC_GLOBAL_CACHE_STAT[1] += 1
-        raw_df = load_stock_data(code, update_with_today_data=False,
-                                 spot_df=None)
+        raw_df = load_stock_data(code)
         if raw_df is None or len(raw_df) < 100:
             _PROC_GLOBAL_HIST_FAIL_SET.add(code)
             _PROC_GLOBAL_IND_CACHE[code] = False
@@ -426,8 +425,7 @@ def _cached_load_and_compute_global(code, update_with_today_data, spot_df_arg=No
         _last_raw_df_for_append = raw_df
     else:
         _PROC_GLOBAL_CACHE_STAT[0] += 1
-        raw_df = load_stock_data(code, update_with_today_data=False,
-                                 spot_df=None)
+        raw_df = load_stock_data(code)
         if raw_df is None or len(raw_df) < 100:
             _PROC_GLOBAL_HIST_FAIL_SET.add(code)
             _PROC_GLOBAL_IND_CACHE[code] = False
