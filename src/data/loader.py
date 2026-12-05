@@ -1,4 +1,4 @@
-﻿"""数据加载器：读取本地 Parquet、列名映射、基础清洗。"""
+﻿"""数据加载器：读取本地 Parquet + schema 映射，返回纯行情 DataFrame。"""
 
 # ---------- 标准库 ----------
 import logging
@@ -8,18 +8,49 @@ from datetime import datetime
 import pandas as pd
 
 # ---------- 本地模块 ----------
-from src.utils.paths import STOCK_DAILY_DIR, STOCK_FUND_FLOW_DIR, STOCK_INDICATORS_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR
-from src.utils.storage import (
-    read_parquet_safe,
-    atomic_write_parquet,
-)
+from src.utils.paths import STOCK_DAILY_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR
+from src.utils.storage import read_parquet_safe
 from src.data.akshare_contracts import (
     apply_contract,
-    STOCK_HIST_SCHEMA, FUND_FLOW_SCHEMA,
-    ETF_HIST_SCHEMA, LOF_HIST_SCHEMA,
+    STOCK_HIST_SCHEMA, ETF_HIST_SCHEMA, LOF_HIST_SCHEMA,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def load_stock_history(stock_code: str) -> pd.DataFrame:
+    """读取单只股票的日线 Parquet，返回纯历史行情（无今日行，无 stock_name/value）。"""
+    hist_df = read_parquet_safe(STOCK_DAILY_DIR / f"{stock_code}.parquet")
+    if hist_df.empty:
+        return pd.DataFrame()
+
+    df = apply_contract(hist_df, STOCK_HIST_SCHEMA, sort_by='date',
+                        expected_en_cols=set(STOCK_HIST_SCHEMA.values()))
+    df['date'] = pd.to_datetime(df['date'])
+    df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
+    return df
+
+
+def load_etf_history(stock_code: str) -> pd.DataFrame | None:
+    """读取单只 ETF 的日线 Parquet，返回纯历史行情。"""
+    df = read_parquet_safe(ETF_DAILY_DIR / f"{stock_code}.parquet")
+    if df.empty:
+        return None
+    df = apply_contract(df, ETF_HIST_SCHEMA, sort_by='date', expected_en_cols=set(ETF_HIST_SCHEMA.values()))
+    df['date'] = pd.to_datetime(df['date'])
+    df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
+    return df
+
+
+def load_lof_history(stock_code: str) -> pd.DataFrame | None:
+    """读取单只 LOF 的日线 Parquet，返回纯历史行情。"""
+    df = read_parquet_safe(LOF_DAILY_DIR / f"{stock_code}.parquet")
+    if df.empty:
+        return None
+    df = apply_contract(df, LOF_HIST_SCHEMA, sort_by='date', expected_en_cols=set(LOF_HIST_SCHEMA.values()))
+    df['date'] = pd.to_datetime(df['date'])
+    df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
+    return df
 
 
 def append_today_row(df: pd.DataFrame, stock_code: str,
@@ -59,133 +90,16 @@ def append_today_row(df: pd.DataFrame, stock_code: str,
     return df
 
 
-
-def load_stock_data(stock_code, spot_df=None):
-    """
-    读取单只股票的日线 Parquet，返回纯行情（不含资金流）。
-    有 spot_df 则自动追加今日实时行情行；无 spot_df 则返回纯历史。
-    """
-    hist_df = read_parquet_safe(STOCK_DAILY_DIR / f"{stock_code}.parquet")
-    if hist_df.empty:
-        return pd.DataFrame()
-
-    df = apply_contract(hist_df, STOCK_HIST_SCHEMA, sort_by='date',
-                        expected_en_cols=set(STOCK_HIST_SCHEMA.values()))
-    df['date'] = pd.to_datetime(df['date'])
-    df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
-
-    df = append_today_row(df, stock_code, spot_df)
-
+def attach_name_value(df: pd.DataFrame, stock_code: str,
+                      spot_df: pd.DataFrame,
+                      name_col: str = 'stock_name',
+                      value_col: str = 'circulating_market_cap') -> pd.DataFrame:
+    """给行情 DataFrame 附加 stock_name / stock_value 元信息列。"""
     if spot_df is not None and stock_code in spot_df.index:
         spot = spot_df.loc[stock_code]
-        df['stock_name'] = spot.get('stock_name', stock_code)
-        df['stock_value'] = float(spot.get('circulating_market_cap', 0.0))
+        df['stock_name'] = spot.get(name_col, stock_code)
+        df['stock_value'] = float(spot.get(value_col, 0.0))
     else:
         df['stock_name'] = stock_code
         df['stock_value'] = 0.0
     return df
-
-
-def load_stock_with_flow(stock_code, spot_df=None, flow_rank_df=None):
-    """
-    读取单只股票的日线行情 + 历史资金流 merge 后返回。
-    有 spot_df 则自动追加今日实时行情行；有 flow_rank_df 则补今日资金流列。
-
-    注意：全项目目前没有策略/指标真正消费资金流列，这个函数是为未来预留的。
-    当前默认走 load_stock_data（纯行情）。
-    """
-    hist_df = read_parquet_safe(STOCK_DAILY_DIR / f"{stock_code}.parquet")
-    if hist_df.empty:
-        return pd.DataFrame()
-
-    flow_df = read_parquet_safe(STOCK_FUND_FLOW_DIR / f"{stock_code}.parquet")
-    if not flow_df.empty:
-        flow_df = flow_df.drop(columns=['收盘价', '涨跌幅'], errors='ignore')
-        df = pd.merge(hist_df, flow_df, on='日期', how='left')
-    else:
-        df = hist_df
-
-    column_map = {**STOCK_HIST_SCHEMA, **FUND_FLOW_SCHEMA}
-    expected_cols = (set(STOCK_HIST_SCHEMA.values())
-                     | (set(FUND_FLOW_SCHEMA.values()) - {'close_price', 'price_change_pct'}))
-    df = apply_contract(df, column_map, sort_by='date',
-                        expected_en_cols=expected_cols)
-    df['date'] = pd.to_datetime(df['date'])
-    df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
-
-    df = append_today_row(df, stock_code, spot_df)
-    if flow_rank_df is not None and stock_code in flow_rank_df.index:
-        today_str = datetime.now().strftime('%Y-%m-%d')
-        flow = flow_rank_df.loc[stock_code]
-        mask = df['date'] == pd.Timestamp(today_str)
-        if mask.any():
-            idx = df.index[mask][-1]
-            df.loc[idx, 'main_net_inflow_amount'] = float(flow.get('main_net_inflow_amount', 0.0))
-            df.loc[idx, 'main_net_inflow_pct'] = float(flow.get('main_net_inflow_pct', 0.0))
-            df.loc[idx, 'huge_net_inflow_amount'] = float(flow.get('huge_net_inflow_amount', 0.0))
-            df.loc[idx, 'huge_net_inflow_pct'] = float(flow.get('huge_net_inflow_pct', 0.0))
-            df.loc[idx, 'large_net_inflow_amount'] = float(flow.get('large_net_inflow_amount', 0.0))
-            df.loc[idx, 'large_net_inflow_pct'] = float(flow.get('large_net_inflow_pct', 0.0))
-            df.loc[idx, 'medium_net_inflow_amount'] = float(flow.get('medium_net_inflow_amount', 0.0))
-            df.loc[idx, 'medium_net_inflow_pct'] = float(flow.get('medium_net_inflow_pct', 0.0))
-            df.loc[idx, 'small_net_inflow_amount'] = float(flow.get('small_net_inflow_amount', 0.0))
-            df.loc[idx, 'small_net_inflow_pct'] = float(flow.get('small_net_inflow_pct', 0.0))
-
-    if spot_df is not None and stock_code in spot_df.index:
-        spot = spot_df.loc[stock_code]
-        df['stock_name'] = spot.get('stock_name', stock_code)
-        df['stock_value'] = float(spot.get('circulating_market_cap', 0.0))
-    else:
-        df['stock_name'] = stock_code
-        df['stock_value'] = 0.0
-    return df
-
-
-def load_etf_data(stock_code, etf_spot_df=None):
-    """加载并预处理单只ETF数据（Parquet）。有 etf_spot_df 则自动追加今日行。"""
-    try:
-        df = read_parquet_safe(ETF_DAILY_DIR / f"{stock_code}.parquet")
-        if df.empty:
-            return None
-        df = apply_contract(df, ETF_HIST_SCHEMA, sort_by='date', expected_en_cols=set(ETF_HIST_SCHEMA.values()))
-        df['date'] = pd.to_datetime(df['date'])
-        df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
-
-        df = append_today_row(df, stock_code, etf_spot_df)
-
-        if etf_spot_df is not None and stock_code in etf_spot_df.index:
-            spot = etf_spot_df.loc[stock_code]
-            df['stock_value'] = float(spot.get('circulating_market_cap', 0.0))
-            df['stock_name'] = spot.get('etf_name', stock_code)
-        else:
-            df['stock_value'] = 0.0
-            df['stock_name'] = '无对应名称'
-        return df
-    except Exception as e:
-        logger.error(f"加载ETF {stock_code} 失败: {e}")
-        return None
-
-
-def load_lof_data(stock_code, lof_spot_df=None):
-    """加载并预处理单只LOF数据（Parquet）。有 lof_spot_df 则自动追加今日行。"""
-    try:
-        df = read_parquet_safe(LOF_DAILY_DIR / f"{stock_code}.parquet")
-        if df.empty:
-            return None
-        df = apply_contract(df, LOF_HIST_SCHEMA, sort_by='date', expected_en_cols=set(LOF_HIST_SCHEMA.values()))
-        df['date'] = pd.to_datetime(df['date'])
-        df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
-
-        df = append_today_row(df, stock_code, lof_spot_df)
-
-        if lof_spot_df is not None and stock_code in lof_spot_df.index:
-            spot = lof_spot_df.loc[stock_code]
-            df['stock_value'] = float(spot.get('circulating_market_cap', 0.0))
-            df['stock_name'] = spot.get('lof_name', stock_code)
-        else:
-            df['stock_value'] = 0.0
-            df['stock_name'] = '无对应名称'
-        return df
-    except Exception as e:
-        logger.error(f"加载LOF {stock_code} 失败: {e}")
-        return None
