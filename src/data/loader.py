@@ -4,10 +4,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.utils.paths import STOCK_DAILY_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR
+import logging
+
+from src.utils.paths import STOCK_DAILY_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR, STOCK_INDICATORS_DIR
 from src.utils.storage import read_parquet_safe
 from src.data import akshare_contracts as contracts
 from src.data.akshare_contracts import apply_contract
+
+logger = logging.getLogger(__name__)
 
 
 def load_stock_history(stock_code: str) -> pd.DataFrame | None:
@@ -52,3 +56,22 @@ def _load_history_parquet(schema: dict, directory: Path, code: str) -> pd.DataFr
     df['date'] = pd.to_datetime(df['date'])
     df = df.sort_values('date').reset_index(drop=True)
     return df
+
+
+def load_indicator_cache(stock_code: str) -> pd.DataFrame | None:
+    """只读 indicator_precompute 预计算好的指标缓存（纯 IO，不做组装）。
+
+    命中返回指标 DataFrame；miss 返回 None 并打 warning（不静默重算）。
+    """
+    indicator_path = STOCK_INDICATORS_DIR / f"{stock_code}.parquet"
+
+    if indicator_path.exists():
+        try:
+            df = read_parquet_safe(indicator_path)
+            if df is not None and not df.empty:
+                return df
+        except Exception as e:
+            logger.warning(f"读取指标缓存失败 {stock_code}: {e}")
+
+    logger.warning(f"指标缓存 miss: {stock_code}（请确认 indicator_precompute 已覆盖此股票）")
+    return None

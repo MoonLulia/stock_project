@@ -13,7 +13,7 @@ from src.indicators.indicator_core import (
     is_limit_up_day, is_limit_down_day,
     is_price_at_limit_up, is_price_at_limit_down,
 )
-from src.indicators.cache import read_indicator_cache
+from src.indicators.pipeline import build_backtest_indicator_df
 from .position import PositionManager
 from .performance import PerformanceCalculator
 
@@ -116,7 +116,7 @@ class StockBacktestWorker:
             与 __call__ 相同的元组格式
         """
         # ----- 1. 加载数据 -----
-        stock_data = read_indicator_cache(
+        stock_data = build_backtest_indicator_df(
             stock_code,
             spot_df,
         )
