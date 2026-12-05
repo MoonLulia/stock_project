@@ -1,4 +1,4 @@
-"""实盘执行器：买卖指令执行 + 券商接口对接。"""
+﻿"""实盘执行器：买卖指令执行 + 券商接口对接。"""
 
 # ---------- 标准库 ----------
 import time
@@ -744,11 +744,9 @@ class TradeAction:
             if current_date == trade_date:
 
                 # 控制是否添加当日数据
-                update_with_today_data = True
                 # 读取对应的股票数据csv文件
                 stock_data = load_and_compute_indicators_realtime(
-                    stock_code, update_with_today_data,
-                    spot_df, flow_rank_df
+                    stock_code, spot_df, flow_rank_df
                 )
                 # 当数据加载失败时直接跳过
                 if stock_data is None:

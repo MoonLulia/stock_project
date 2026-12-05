@@ -352,10 +352,8 @@ def buy_stock_action(spot_df, flow_rank_df):
         strategy_name = row['策略名称']
 
         # 基于下单时刻的最新行情 重算指标（铁律①：OBV 全量重算）
-        update_with_today_data = True
         stock_data = load_and_compute_indicators_realtime(
-            stock_code, update_with_today_data,
-            spot_df, flow_rank_df
+            stock_code, spot_df, flow_rank_df
         )
         if stock_data is None:
             data_fail_count += 1
@@ -520,10 +518,8 @@ def sell_stock_action(spot_df, flow_rank_df):
         if today_sell_status == 1:
             continue
 
-        update_with_today_data = True
         stock_data = load_and_compute_indicators_realtime(
-            stock_code, update_with_today_data,
-            spot_df, flow_rank_df
+            stock_code, spot_df, flow_rank_df
         )
         if stock_data is None:
             continue

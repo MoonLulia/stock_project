@@ -60,11 +60,10 @@ def append_today_row(df: pd.DataFrame, stock_code: str,
 
 
 
-def load_stock_data(stock_code, update_with_today_data=False,
-                    spot_df=None):
+def load_stock_data(stock_code, spot_df=None):
     """
     读取单只股票的日线 Parquet，返回纯行情（不含资金流）。
-    若 update_with_today_data 为 True，则尝试追加今日实时行情数据。
+    有 spot_df 则自动追加今日实时行情行；无 spot_df 则返回纯历史。
     """
     hist_df = read_parquet_safe(STOCK_DAILY_DIR / f"{stock_code}.parquet")
     if hist_df.empty:
@@ -75,8 +74,7 @@ def load_stock_data(stock_code, update_with_today_data=False,
     df['date'] = pd.to_datetime(df['date'])
     df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
 
-    if update_with_today_data:
-        df = append_today_row(df, stock_code, spot_df)
+    df = append_today_row(df, stock_code, spot_df)
 
     if spot_df is not None and stock_code in spot_df.index:
         spot = spot_df.loc[stock_code]
@@ -88,11 +86,10 @@ def load_stock_data(stock_code, update_with_today_data=False,
     return df
 
 
-def load_stock_with_flow(stock_code, update_with_today_data=False,
-                         spot_df=None, flow_rank_df=None):
+def load_stock_with_flow(stock_code, spot_df=None, flow_rank_df=None):
     """
     读取单只股票的日线行情 + 历史资金流 merge 后返回。
-    若 update_with_today_data 为 True，则今日数据也会从 flow_rank_df 补资金流列。
+    有 spot_df 则自动追加今日实时行情行；有 flow_rank_df 则补今日资金流列。
 
     注意：全项目目前没有策略/指标真正消费资金流列，这个函数是为未来预留的。
     当前默认走 load_stock_data（纯行情）。
@@ -116,24 +113,23 @@ def load_stock_with_flow(stock_code, update_with_today_data=False,
     df['date'] = pd.to_datetime(df['date'])
     df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
 
-    if update_with_today_data:
-        df = append_today_row(df, stock_code, spot_df)
-        if flow_rank_df is not None and stock_code in flow_rank_df.index:
-            today_str = datetime.now().strftime('%Y-%m-%d')
-            flow = flow_rank_df.loc[stock_code]
-            mask = df['date'] == pd.Timestamp(today_str)
-            if mask.any():
-                idx = df.index[mask][-1]
-                df.loc[idx, 'main_net_inflow_amount'] = float(flow.get('main_net_inflow_amount', 0.0))
-                df.loc[idx, 'main_net_inflow_pct'] = float(flow.get('main_net_inflow_pct', 0.0))
-                df.loc[idx, 'huge_net_inflow_amount'] = float(flow.get('huge_net_inflow_amount', 0.0))
-                df.loc[idx, 'huge_net_inflow_pct'] = float(flow.get('huge_net_inflow_pct', 0.0))
-                df.loc[idx, 'large_net_inflow_amount'] = float(flow.get('large_net_inflow_amount', 0.0))
-                df.loc[idx, 'large_net_inflow_pct'] = float(flow.get('large_net_inflow_pct', 0.0))
-                df.loc[idx, 'medium_net_inflow_amount'] = float(flow.get('medium_net_inflow_amount', 0.0))
-                df.loc[idx, 'medium_net_inflow_pct'] = float(flow.get('medium_net_inflow_pct', 0.0))
-                df.loc[idx, 'small_net_inflow_amount'] = float(flow.get('small_net_inflow_amount', 0.0))
-                df.loc[idx, 'small_net_inflow_pct'] = float(flow.get('small_net_inflow_pct', 0.0))
+    df = append_today_row(df, stock_code, spot_df)
+    if flow_rank_df is not None and stock_code in flow_rank_df.index:
+        today_str = datetime.now().strftime('%Y-%m-%d')
+        flow = flow_rank_df.loc[stock_code]
+        mask = df['date'] == pd.Timestamp(today_str)
+        if mask.any():
+            idx = df.index[mask][-1]
+            df.loc[idx, 'main_net_inflow_amount'] = float(flow.get('main_net_inflow_amount', 0.0))
+            df.loc[idx, 'main_net_inflow_pct'] = float(flow.get('main_net_inflow_pct', 0.0))
+            df.loc[idx, 'huge_net_inflow_amount'] = float(flow.get('huge_net_inflow_amount', 0.0))
+            df.loc[idx, 'huge_net_inflow_pct'] = float(flow.get('huge_net_inflow_pct', 0.0))
+            df.loc[idx, 'large_net_inflow_amount'] = float(flow.get('large_net_inflow_amount', 0.0))
+            df.loc[idx, 'large_net_inflow_pct'] = float(flow.get('large_net_inflow_pct', 0.0))
+            df.loc[idx, 'medium_net_inflow_amount'] = float(flow.get('medium_net_inflow_amount', 0.0))
+            df.loc[idx, 'medium_net_inflow_pct'] = float(flow.get('medium_net_inflow_pct', 0.0))
+            df.loc[idx, 'small_net_inflow_amount'] = float(flow.get('small_net_inflow_amount', 0.0))
+            df.loc[idx, 'small_net_inflow_pct'] = float(flow.get('small_net_inflow_pct', 0.0))
 
     if spot_df is not None and stock_code in spot_df.index:
         spot = spot_df.loc[stock_code]
@@ -145,8 +141,8 @@ def load_stock_with_flow(stock_code, update_with_today_data=False,
     return df
 
 
-def load_etf_data(stock_code, update_with_today_data=False, etf_spot_df=None):
-    """加载并预处理单只ETF数据（Parquet）"""
+def load_etf_data(stock_code, etf_spot_df=None):
+    """加载并预处理单只ETF数据（Parquet）。有 etf_spot_df 则自动追加今日行。"""
     try:
         df = read_parquet_safe(ETF_DAILY_DIR / f"{stock_code}.parquet")
         if df.empty:
@@ -155,8 +151,7 @@ def load_etf_data(stock_code, update_with_today_data=False, etf_spot_df=None):
         df['date'] = pd.to_datetime(df['date'])
         df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
 
-        if update_with_today_data:
-            df = append_today_row(df, stock_code, etf_spot_df)
+        df = append_today_row(df, stock_code, etf_spot_df)
 
         if etf_spot_df is not None and stock_code in etf_spot_df.index:
             spot = etf_spot_df.loc[stock_code]
@@ -171,8 +166,8 @@ def load_etf_data(stock_code, update_with_today_data=False, etf_spot_df=None):
         return None
 
 
-def load_lof_data(stock_code, update_with_today_data=False, lof_spot_df=None):
-    """加载并预处理单只LOF数据（Parquet）"""
+def load_lof_data(stock_code, lof_spot_df=None):
+    """加载并预处理单只LOF数据（Parquet）。有 lof_spot_df 则自动追加今日行。"""
     try:
         df = read_parquet_safe(LOF_DAILY_DIR / f"{stock_code}.parquet")
         if df.empty:
@@ -181,8 +176,7 @@ def load_lof_data(stock_code, update_with_today_data=False, lof_spot_df=None):
         df['date'] = pd.to_datetime(df['date'])
         df = df.drop_duplicates(subset='date', keep='last').reset_index(drop=True)
 
-        if update_with_today_data:
-            df = append_today_row(df, stock_code, lof_spot_df)
+        df = append_today_row(df, stock_code, lof_spot_df)
 
         if lof_spot_df is not None and stock_code in lof_spot_df.index:
             spot = lof_spot_df.loc[stock_code]

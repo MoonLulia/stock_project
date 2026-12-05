@@ -38,7 +38,7 @@ def _get_precompute_max_workers(cpu_cores: int) -> int:
 
 def process_one_stock(stock_code):
     try:
-        raw_df = load_stock_data(stock_code, update_with_today_data=False)
+        raw_df = load_stock_data(stock_code)
         if raw_df.empty:
             return None
         df = compute_indicators_backtest(raw_df, stock_code=stock_code)
