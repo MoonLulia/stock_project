@@ -18,10 +18,6 @@ class BaseStrategy(ABC):
       - buy_signal(ind, i)   ← 回测买入信号
       - sell_signal(ind, i, current_trade) ← 回测卖出信号
 
-    🔴 卖出铁律（引擎层已强制执行，禁止绕过）
-
-      P买 × 账户门槛 ≤ P实 < P高 × 0.98 → 立即卖出锁定利润
-
     「实盘交易参数」集中说明：
     以下类变量是每个实盘策略的全局配置，请在子类顶部显式声明和修改。
     """
