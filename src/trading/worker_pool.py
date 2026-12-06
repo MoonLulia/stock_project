@@ -27,12 +27,12 @@ logger = logging.getLogger(__name__)
 # ------------------------------------------------------------------------------
 
 # --- 行情数据源（每轮主进程广播覆盖） ---
-_PROC_GLOBAL_SPOT_DF: Optional[pd.DataFrame] = None
+_PROC_GLOBAL_SPOT_DF: Optional[pd.DataFrame] = None               # 全市场实时行情快照（每轮 spot_df）
 _PROC_GLOBAL_FUND_RANK_DF: Optional[pd.DataFrame] = None         # 全市场资金流排名截面（今日实时）
 
 # --- 策略/股票池配置（每轮主进程广播覆盖） ---
-_PROC_GLOBAL_ENABLED_STRATEGIES: Optional[List[str]] = None
-_PROC_GLOBAL_SHARED_STOCKS: Optional[List[str]] = None
+_PROC_GLOBAL_ENABLED_STRATEGIES: Optional[List[str]] = None       # scheduler 下发的本轮启用策略名
+_PROC_GLOBAL_SHARED_STOCKS: Optional[List[str]] = None            # 股票池代码列表（分桶前全集）
 
 # --- 日期/轮次锚点（幂等去重用） ---
 _PROC_GLOBAL_TODAY_TS: Optional[Any] = None                      # 从 spot_df 取，防跨午夜漂移
