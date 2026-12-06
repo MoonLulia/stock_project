@@ -111,12 +111,14 @@ def run(config: TradingConfig = None,
             #     logger.warning(f"📥 资金流排名拉取失败（{type(_e).__name__}），本轮跳过今日资金流: {_e}")
             #     fund_rank_df = None
 
-            # 交易顺序：先卖（释放资金）→ 再选股（用释放的资金）→ 最后买入
+            # 先卖释放账户资金（给后续选股买入腾出现金）
             sell_stock_action(spot_df, fund_rank_df)
+            # 再批量选股（多进程 worker_pool 跑全市场）
             choose_stock_action(
                 spot_df, fund_rank_df,
                 enabled_strategies=enabled_list, stock_pool_config=config.stock_pool,
             )
+            # 最后买入（单股复核 + 调 position_manager.execute_buy 下单）
             buy_stock_action(spot_df, fund_rank_df)
 
             # 盘中不 sleep：跑完一轮立即启动下一轮，行情数据不会等你
@@ -128,14 +130,16 @@ def run(config: TradingConfig = None,
             # 销毁 worker 池，释放线程资源
             destroy_resident_pool(graceful=True)
 
-            # 收盘后持仓相关：推送持仓消息 → 持仓天数+1 重置今日交易状态
+            # 收盘后微信推送当日持仓截图
             trade_action.send_stock_message_all()
+            # 持仓天数+1，重置今日买入/卖出/加仓状态标记
             daily_rollover()
 
-            # 日线 & 资金流落盘（约 30 分钟） → 预计算消费这些数据算指标（约 2-3 分钟）
-            # precompute_all 内部 glob STOCK_DAILY_DIR/*.parquet，必须等前两步落盘完成
+            # 拉取全市场最新日线数据落盘（约 30 分钟）
             update_stock_daily()
+            # 拉取全市场个股历史资金流落盘（约 30 分钟）
             update_stock_fund_flow()
+            # 全量预计算所有股票技术指标（消费前两步落盘数据，约 2-3 分钟）
             precompute_all()
 
             logger.info(f"🏁 股票自动交易程序，执行完毕！！！！！")
