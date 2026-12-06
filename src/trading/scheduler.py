@@ -5,7 +5,7 @@ import time
 import logging
 
 # ---------- 本地模块 ----------
-from src.rules.market_rules import is_trading_day, is_trading_time, should_run_trading, is_close_of_day
+from src.rules.trading_calendar import is_trading_day, is_trading_time, should_run_trading, is_close_of_day
 from src.data.updater import (
     update_stock_spot,
     update_stock_daily,
@@ -47,7 +47,7 @@ def run(config: TradingConfig = None,
     logger.info(f"📋 启用策略: {enabled_list if enabled_list is not None else '全部'}")
 
     # ========== 确保交易日历 Parquet 存在 ==========
-    # market_rules.is_trading_day() 依赖此 Parquet 判断交易日（覆盖法定节假日 + 调休），
+    # trading_calendar.is_trading_day() 依赖此 Parquet 判断交易日（覆盖法定节假日 + 调休），
     # Parquet 不存在会直接 raise RuntimeError——不做静默降级（降级误判比崩溃更危险）。
     # update_trade_calendar 内部会判断 Parquet 覆盖距离（默认 >= 7 天就跳过远程请求），
     # 避免无意义 HTTP 请求被新浪风控。
@@ -73,7 +73,7 @@ def run(config: TradingConfig = None,
 
     # 主程序循环
     while True:
-        # 所有时间判断都委托给 market_rules.py，scheduler 只调函数
+        # 所有时间判断都委托给 trading_calendar.py，scheduler 只调函数
         if should_run_trading():
             logger.info(f"⏰ 交易时段：行情获取 → 卖出 → 选股 → 买入")
 

@@ -19,7 +19,7 @@ import requests as std_requests
 # ---------- 本地模块 ----------
 from .akshare_src.func import fetch_paginated_data as _patched_fetch_paginated_data
 from src.utils.secrets import secrets
-from src.rules.market_rules import is_trading_time as _is_trading_time
+from src.rules.trading_calendar import is_trading_time as _is_trading_time
 
 logger = logging.getLogger(__name__)
 

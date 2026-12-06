@@ -1201,7 +1201,7 @@ stock_trade.py
   │
   ├── TradingScheduler（src/trading/scheduler.py）
   │   └── run() — 盘中持续轮询（跑完立即下一轮），非盘中 30 秒轮询检查
-  │       │   所有时段判断委托 market_rules.py 的 should_run_trading() / is_close_of_day()
+  │       │   所有时段判断委托 trading_calendar.py 的 should_run_trading() / is_close_of_day()
   │       │
   │       ├── should_run_trading()=True（09:30~14:57 盘中）
   │       │   ├── update_stock_spot()           ← 拉全量实时行情（A 股全部）→ fetcher 剥序号列 → 落盘 STOCK_SPOT_PARQUET
@@ -1377,7 +1377,7 @@ ind.high_price[i] == ind.low_price[i]                          # 全天只有一
 
 ##### 涨跌停幅度识别（跨引擎通用）
 
-`src/rules/market_rules.py` 的 `get_limit_pct_by_code(stock_code)`
+`src/rules/trading_calendar.py` 的 `get_limit_pct_by_code(stock_code)`
 
 | 板块 | 代码前缀 | limit_pct | 涨停（0.5% 容差） | 跌停（0.5% 容差） |
 |------|---------|-----------|-------------------|-------------------|

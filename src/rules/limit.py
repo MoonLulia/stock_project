@@ -1,7 +1,7 @@
 ﻿"""涨跌停判断：实盘侧实时判断 + 回测侧预计算+查询，统一 0.5% 容差标准。
 
 两个场景、两套函数，但判断标准完全统一：
-  - 涨跌停幅由 market_rules.get_limit_pct_by_code 决定（主板10%/创业科创板20%/ST5%）
+  - 涨跌停幅由 trading_calendar.get_limit_pct_by_code 决定（主板10%/创业科创板20%/ST5%）
   - 0.5% 容差常量 _LIMIT_TOLERANCE（A 股涨跌停附近流动性差，提前放行/拦截）
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -50,7 +50,7 @@ import logging
 import pandas as pd
 
 # ---------- 本地模块 ----------
-from src.rules.market_rules import get_limit_pct_by_code
+from src.rules.trading_calendar import get_limit_pct_by_code
 
 logger = logging.getLogger(__name__)
 
