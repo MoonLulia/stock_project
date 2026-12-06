@@ -255,21 +255,18 @@ def _ctx_force_update_and_report(wide_args):
     """
     global _PROC_GLOBAL_WORKER_ID, _PROC_GLOBAL_SPOT_DF, _PROC_GLOBAL_ENABLED_STRATEGIES
 
-    buckets = None
-    fund_rank_df = None
     if isinstance(wide_args, bytes):
         import pickle as _pickle
         wide_args = _pickle.loads(wide_args)
 
-    # payload 顺序：数据源 → 配置 → 锚点 → 分桶（与 _proc_update_context 签名对齐）
+    # payload 顺序 = _proc_update_context 签名顺序：数据源 → 配置 → 锚点 → 分桶
+    # 注：payload 由主进程当前代码组装，此处解包不会遇到"旧版格式"，不需要 fallback
     if len(wide_args) >= 6:
         (spot_df, fund_rank_df, enabled_strategies, today_ts, round_id, buckets, *_) = wide_args
     elif len(wide_args) >= 5:
         (spot_df, fund_rank_df, enabled_strategies, today_ts, round_id, *_) = wide_args
-    elif len(wide_args) >= 3:
-        (spot_df, enabled_strategies, today_ts, *_) = wide_args   # 旧版 fallback
     else:
-        (spot_df, enabled_strategies, today_ts, round_id, *_) = wide_args   # 旧版 fallback
+        (spot_df, fund_rank_df, enabled_strategies, *_) = wide_args
 
     try:
         _proc_update_context(
