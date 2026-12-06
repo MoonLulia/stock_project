@@ -21,7 +21,7 @@ from src.rules.fees import (
 from src.utils.storage import atomic_write_csv, read_runtime_csv
 from src.core.registry import get_strategy_class
 from src.data.internal_contracts import POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA
-from .executor import TradeAction
+from .gui_automation import TradeAction
 
 logger = logging.getLogger(__name__)
 
