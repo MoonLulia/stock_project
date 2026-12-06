@@ -20,7 +20,6 @@ from pywinauto import Application
 from src.indicators.indicator_core import get_indicator_namespace
 from src.utils.paths import (
     RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV, RUNTIME_CHOSEN_STOCK_CSV,
-    STOCK_FUND_RANK_PARQUET,
     ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, SCREENSHOT_DIR
 )
 from src.rules.fees import (
@@ -34,7 +33,7 @@ from src.utils.storage import atomic_write_csv, read_runtime_csv
 from src.indicators.indicator_pipeline import build_realtime_indicator_df
 from src.core.registry import get_strategy_class
 from src.data.loader import load_stock_spot_snapshot
-from src.data.internal_contracts import POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA
+from src.data.internal_contracts import POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA
 from src.utils.code_normalize import coerce_code
 
 logger = logging.getLogger(__name__)
@@ -1061,7 +1060,7 @@ def execute_sell_action_and_update_records(
         # 尝试解析为浮点数
         try:
             ratio = float(sell_ratio)
-        except:
+        except Exception:
             ratio = 1.0  # 默认全仓
 
 
