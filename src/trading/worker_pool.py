@@ -3,11 +3,8 @@
 # ---------- 标准库 ----------
 import os
 import time as _time
-import threading
-import multiprocessing
 import logging
 import traceback as _tb
-from datetime import datetime
 from typing import Dict, List, Tuple, Any, Optional
 
 # ---------- 第三方库 ----------
@@ -28,19 +25,19 @@ logger = logging.getLogger(__name__)
 # ------------------------------------------------------------------------------
 # 【子进程端 · 进程私有全局变量】ONLY 子进程读写，主进程从不直接访问
 # ------------------------------------------------------------------------------
-_PROC_GLOBAL_SPOT_DF = None
-_PROC_GLOBAL_FLOW_RANK_DF = None
-_PROC_GLOBAL_ENABLED_STRATEGIES = None
-_PROC_GLOBAL_SHARED_STOCKS = None
-_PROC_GLOBAL_IND_CACHE = None            # {code: ind_df} 指标结果缓存（不含今日行）
-_PROC_GLOBAL_NAME_VALUE_CACHE = None     # {code: (name, value)} 省每轮重复 try/except 3s+
-_PROC_GLOBAL_HIST_FAIL_SET = None        # {code} 读失败/长度不足，省重复IO
-_PROC_GLOBAL_CACHE_STAT = None           # [hit, miss]
-_PROC_GLOBAL_TODAY_TS = None             # 从 spot_df 取，防跨午夜漂移
-_PROC_GLOBAL_LAST_ROUND_ID = None        # 同轮去重赋值
-_BIND_BUCKETS = None                     # list[list[str]]，长度=N进程
-_PROC_GLOBAL_WORKER_ID = -1              # ∈ [0, N)，永久不变
-_PROC_GLOBAL_LAST_BIND_ROUND_ID = None   # 同round_id重复抢到→空返回
+_PROC_GLOBAL_SPOT_DF: Optional[pd.DataFrame] = None
+_PROC_GLOBAL_FLOW_RANK_DF: Optional[pd.DataFrame] = None
+_PROC_GLOBAL_ENABLED_STRATEGIES: Optional[List[str]] = None
+_PROC_GLOBAL_SHARED_STOCKS: Optional[List[str]] = None
+_PROC_GLOBAL_IND_CACHE: Optional[Dict[str, Any]] = None          # {code: ind_df} 指标结果缓存（不含今日行）
+_PROC_GLOBAL_NAME_VALUE_CACHE: Optional[Dict[str, Any]] = None   # {code: (name, value)} 省每轮重复 try/except 3s+
+_PROC_GLOBAL_HIST_FAIL_SET: Optional[set] = None                 # {code} 读失败/长度不足，省重复IO
+_PROC_GLOBAL_CACHE_STAT: Optional[List[int]] = None              # [hit, miss]
+_PROC_GLOBAL_TODAY_TS: Optional[Any] = None                      # 从 spot_df 取，防跨午夜漂移
+_PROC_GLOBAL_LAST_ROUND_ID: Optional[Any] = None                 # 同轮去重赋值
+_BIND_BUCKETS: Optional[List[List[str]]] = None                  # list[list[str]]，长度=N进程
+_PROC_GLOBAL_WORKER_ID: int = -1                                 # ∈ [0, N)，永久不变
+_PROC_GLOBAL_LAST_BIND_ROUND_ID: Optional[Any] = None            # 同round_id重复抢到→空返回
 
 
 # ------------------------------------------------------------------------------
@@ -512,11 +509,6 @@ def choose_single_stock_action(
     执行：数据加载 → 完整性校验 → 涨跌停精筛 → 策略逐一 detect_signal
     返回：list[[code, name, strategy, time_str], ...]，未命中返回 []
     """
-    if enabled_strategies is None:
-        strategy_names = get_strategy_names()
-    else:
-        strategy_names = enabled_strategies
-
     stock_rows = []
 
     # ---- 数据加载：OBV 等非增量指标必须全量重算（铁律①）----
@@ -549,7 +541,7 @@ def choose_single_stock_action(
         return stock_rows
 
     # ---- 各策略逐一检测 ----
-    for strategy_name in strategy_names:
+    for strategy_name in enabled_strategies:
         try:
             trading_strategy_class = get_strategy_class(strategy_name)
             if trading_strategy_class is None:
