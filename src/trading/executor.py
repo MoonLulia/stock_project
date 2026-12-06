@@ -701,10 +701,6 @@ class TradeAction:
         # 执行股票实时行情数据获取操作（本地读取）
         spot_df = load_stock_spot_snapshot().set_index('stock_code', drop=False)
 
-        # 资金流数据不获取
-        flow_rank_df = None
-
-
 
         # 启动微信页面
         self.start_message_app()

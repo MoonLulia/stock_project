@@ -75,10 +75,6 @@ def run(config: TradingConfig = None,
         if should_run_trading():
             logger.info(f"⏰ 交易时段：行情获取 → 卖出 → 选股 → 买入")
 
-            # 个股资金流排名暂时不盘中获取（push2 限流太严，过于消耗 IP），
-            # 固定传 None 给 sell/choose/buy；需要时由 updater 在盘后或手动触发
-            flow_rank_df = None
-
             t0 = time.time()
             try:
                 spot_df = update_stock_spot()
@@ -101,12 +97,12 @@ def run(config: TradingConfig = None,
             )
 
             # 交易顺序：先卖（释放资金）→ 再选股（用释放的资金）→ 最后买入
-            sell_stock_action(spot_df, flow_rank_df)
+            sell_stock_action(spot_df)
             choose_stock_action(
-                spot_df, flow_rank_df,
+                spot_df,
                 enabled_list, stock_pool_config=config.stock_pool
             )
-            buy_stock_action(spot_df, flow_rank_df)
+            buy_stock_action(spot_df)
 
             # 盘中不 sleep：跑完一轮立即启动下一轮，行情数据不会等你
 
