@@ -1,81 +1,8 @@
-﻿"""数据源访问层：fetcher.py 从 akshare 抓取数据，loader.py 读本地 parquet 缓存，updater.py 更新缓存文件。"""
+﻿"""数据层包：公共 API 在各子模块中直接导入，不在 __init__.py 层做重导出。
 
-from .fetcher import (
-    fetch_realtime_spot,
-    fetch_daily_hist,
-    fetch_minute_hist,
-    fetch_fund_flow,
-    fetch_hot_rank,
-    fetch_etf_spot,
-    fetch_etf_hist,
-    fetch_lof_spot,
-    fetch_lof_hist,
-    fetch_index_daily,
-    fetch_board_industry_name,
-    fetch_board_industry_cons,
-    fetch_stock_cyq,
-    fetch_trade_calendar,
-    fetch_lhb_detail,
-    fetch_fund_flow_rank,
-    fetch_index_stock_info,
-)
-from .loader import (
-    load_stock_history,
-    load_etf_history,
-    load_lof_history,
-)
-from .updater import (
-    get_ex_dividend_stock_codes,
-    update_stock_daily,
-    update_stock_fund_flow,
-    update_etf_daily,
-    update_lof_daily,
-    update_stock_cyq,
-    update_index_daily,
-    update_board_industry_cons,
-    update_trade_calendar,
-    update_stock_spot,
-    update_etf_spot,
-    update_lof_spot,
-    update_fund_flow_rank,
-    update_index_stock_info,
-    update_hot_rank,
-)
-
-__all__ = [
-    'fetch_realtime_spot',
-    'fetch_daily_hist',
-    'fetch_minute_hist',
-    'fetch_fund_flow',
-    'fetch_hot_rank',
-    'fetch_etf_spot',
-    'fetch_etf_hist',
-    'fetch_lof_spot',
-    'fetch_lof_hist',
-    'fetch_index_daily',
-    'fetch_board_industry_name',
-    'fetch_board_industry_cons',
-    'fetch_stock_cyq',
-    'fetch_trade_calendar',
-    'fetch_lhb_detail',
-    'fetch_fund_flow_rank',
-    'fetch_index_stock_info',
-    'load_stock_history',
-    'load_etf_history',
-    'load_lof_history',
-    'get_ex_dividend_stock_codes',
-    'update_stock_daily',
-    'update_stock_fund_flow',
-    'update_etf_daily',
-    'update_lof_daily',
-    'update_stock_cyq',
-    'update_index_daily',
-    'update_board_industry_cons',
-    'update_trade_calendar',
-    'update_stock_spot',
-    'update_etf_spot',
-    'update_lof_spot',
-    'update_fund_flow_rank',
-    'update_index_stock_info',
-    'update_hot_rank',
-]
+  读本地数据:  from src.data.loader import load_stock_history, ...
+  纯工具:     from src.data.tools import append_today_row, ...
+  写磁盘:     from src.data.updater import update_stock_daily, ...
+  列名契约:   from src.data.akshare_contracts import apply_contract, ...
+  运行时契约: from src.data.internal_contracts import ACCOUNT_SCHEMA, ...
+"""
