@@ -24,7 +24,7 @@ from src.indicators.indicator_precompute import precompute_all
 
 logger = logging.getLogger(__name__)
 
-_IDLE_POLL_SECONDS = 5
+_IDLE_POLL_SECONDS = 5  # 非交易时段（盘前等待/午间休市/收盘后）主循环 sleep 间隔，5 秒足够
 
 
 def run(config: TradingConfig = None,
