@@ -25,7 +25,6 @@ logger = logging.getLogger(__name__)
 # 【子进程端 · 进程私有全局变量】ONLY 子进程读写，主进程从不直接访问
 # ------------------------------------------------------------------------------
 _PROC_GLOBAL_SPOT_DF: Optional[pd.DataFrame] = None
-_PROC_GLOBAL_FLOW_RANK_DF: Optional[pd.DataFrame] = None
 _PROC_GLOBAL_ENABLED_STRATEGIES: Optional[List[str]] = None
 _PROC_GLOBAL_SHARED_STOCKS: Optional[List[str]] = None
 _PROC_GLOBAL_IND_CACHE: Optional[Dict[str, Any]] = None          # {code: ind_df} 指标结果缓存（不含今日行）
@@ -114,7 +113,7 @@ def _proc_pool_init():
     """
     global _PROC_GLOBAL_IND_CACHE, _PROC_GLOBAL_NAME_VALUE_CACHE
     global _PROC_GLOBAL_HIST_FAIL_SET, _PROC_GLOBAL_CACHE_STAT
-    global _PROC_GLOBAL_SPOT_DF, _PROC_GLOBAL_FLOW_RANK_DF
+    global _PROC_GLOBAL_SPOT_DF
     global _PROC_GLOBAL_ENABLED_STRATEGIES, _PROC_GLOBAL_TODAY_TS
     global _PROC_GLOBAL_LAST_ROUND_ID, _BIND_BUCKETS, _PROC_GLOBAL_WORKER_ID
     global _PROC_GLOBAL_LAST_BIND_ROUND_ID
@@ -124,7 +123,6 @@ def _proc_pool_init():
     _PROC_GLOBAL_HIST_FAIL_SET = set()
     _PROC_GLOBAL_CACHE_STAT = [0, 0]
     _PROC_GLOBAL_SPOT_DF = None
-    _PROC_GLOBAL_FLOW_RANK_DF = None
     _PROC_GLOBAL_ENABLED_STRATEGIES = None
     _PROC_GLOBAL_TODAY_TS = pd.Timestamp('2100-01-01')
     _PROC_GLOBAL_LAST_ROUND_ID = None
@@ -181,16 +179,16 @@ def _proc_assign_worker_id_staggered(map_and_idx):
 # 【上下文广播 · 抢占式概率覆盖 + 幂等去重】
 # ==============================================================================
 
-def _proc_update_context(spot_df, flow_rank_df, enabled_strategies, today_ts,
+def _proc_update_context(spot_df, enabled_strategies, today_ts,
                          round_id=None, buckets=None):
     """【上下文广播 · 第1层防护】抢占式概率覆盖 + round_id 幂等去重。
 
     覆盖内容（每轮必变，缓存类跨轮保留）：
-        spot_df / flow_rank_df / enabled_strategies / today_ts（实时数据）
+        spot_df / enabled_strategies / today_ts（实时数据）
         buckets（分桶结果，可选，传入则同时设置 _BIND_BUCKETS）
         CACHE_STAT 清零 / LAST_ROUND_ID 记录（本轮统计重置）
     """
-    global _PROC_GLOBAL_SPOT_DF, _PROC_GLOBAL_FLOW_RANK_DF
+    global _PROC_GLOBAL_SPOT_DF
     global _PROC_GLOBAL_ENABLED_STRATEGIES, _PROC_GLOBAL_TODAY_TS
     global _PROC_GLOBAL_CACHE_STAT, _PROC_GLOBAL_LAST_ROUND_ID
     global _BIND_BUCKETS
@@ -203,7 +201,6 @@ def _proc_update_context(spot_df, flow_rank_df, enabled_strategies, today_ts,
         enabled_strategies = get_strategy_names()
 
     _PROC_GLOBAL_SPOT_DF = spot_df
-    _PROC_GLOBAL_FLOW_RANK_DF = flow_rank_df
     _PROC_GLOBAL_ENABLED_STRATEGIES = enabled_strategies
     _PROC_GLOBAL_TODAY_TS = today_ts
     if buckets is not None:
@@ -220,8 +217,8 @@ def _ctx_force_update_and_report(wide_args):
 
     主进程侧对返回结果按 worker_id 去重 → 得到已覆盖集合。若 size==N 则全部通过。
     wide_args: 兼容三种格式
-        (spot_df, flow_rank_df, enabled_strategies, today_ts, round_id)              旧版 5tuple
-        (spot_df, flow_rank_df, enabled_strategies, today_ts, round_id, buckets)    6tuple（合并分桶广播）
+        (spot_df, enabled_strategies, today_ts, round_id)              旧版 4tuple
+        (spot_df, enabled_strategies, today_ts, round_id, buckets)    5tuple（合并分桶广播）
         bytes = pickle.dumps(tuple)：主进程预先序列化，apply_async 只传 bytes（零开销 passthrough）
     """
     global _PROC_GLOBAL_WORKER_ID, _PROC_GLOBAL_SPOT_DF, _PROC_GLOBAL_ENABLED_STRATEGIES
@@ -231,13 +228,13 @@ def _ctx_force_update_and_report(wide_args):
         import pickle as _pickle
         wide_args = _pickle.loads(wide_args)
 
-    if len(wide_args) >= 6:
-        (spot_df, flow_rank_df, enabled_strategies, today_ts, round_id, buckets, *_) = wide_args
+    if len(wide_args) >= 5:
+        (spot_df, enabled_strategies, today_ts, round_id, buckets, *_) = wide_args
     else:
-        (spot_df, flow_rank_df, enabled_strategies, today_ts, round_id) = wide_args
+        (spot_df, enabled_strategies, today_ts, round_id) = wide_args
 
     try:
-        _proc_update_context(spot_df, flow_rank_df, enabled_strategies, today_ts,
+        _proc_update_context(spot_df, enabled_strategies, today_ts,
                              round_id, buckets=buckets)
     except Exception:
         pass
@@ -254,7 +251,7 @@ def _ctx_force_update_and_report(wide_args):
     return (wid, 1 if spot_ok else 0, 1 if strat_ok else 0, strat_n)
 
 
-def _broadcast_ctx_and_verify(pool, processes, spot_df, flow_rank_df,
+def _broadcast_ctx_and_verify(pool, processes, spot_df,
                               enabled_strategies, today_ts, round_id,
                               buckets=None,
                               multiplier=30, max_retries=5, logger=None):
@@ -268,7 +265,7 @@ def _broadcast_ctx_and_verify(pool, processes, spot_df, flow_rank_df,
         enabled_strategies = get_strategy_names()
 
     import pickle as _pickle
-    payload = (spot_df, flow_rank_df, enabled_strategies, today_ts, round_id, buckets)
+    payload = (spot_df, enabled_strategies, today_ts, round_id, buckets)
     payload_bytes = _pickle.dumps(payload)
     covered = {}
     last_missing_count = None
@@ -344,7 +341,7 @@ def _ctx_check_sentinel(_):
 # 【缓存加载器 · P0 重构版】子进程内单股核心加载（IND_CACHE + mmap + NAME_CACHE）
 # ==============================================================================
 
-def _cached_load_and_compute_global(code, spot_df_arg=None, flow_rank_df_arg=None):
+def _cached_load_and_compute_global(code, spot_df_arg=None):
     """【P0 重构版 · 子进程内 · 单股核心加载函数】
     每支股票调用 1 次：IND_CACHE 省 CPU + mmap 读省内存 + NAME_VALUE_CACHE 省解析。
     """
@@ -352,7 +349,6 @@ def _cached_load_and_compute_global(code, spot_df_arg=None, flow_rank_df_arg=Non
     from src.data.tools import append_today_row
 
     spot_df = _PROC_GLOBAL_SPOT_DF
-    flow_rank_df = _PROC_GLOBAL_FLOW_RANK_DF
 
     # ==========================
     # 0. 失败哨兵
@@ -462,7 +458,6 @@ def _bind_worker(round_id_and_dummy):
 def _chunk_worker_global(chunk_codes):
     """【子进程内 · 批量处理】一个 chunk 批量跑策略检测。"""
     spot_df = _PROC_GLOBAL_SPOT_DF
-    flow_rank_df = _PROC_GLOBAL_FLOW_RANK_DF
     enabled_strategies = _PROC_GLOBAL_ENABLED_STRATEGIES
 
     if spot_df is None or enabled_strategies is None:
@@ -480,7 +475,6 @@ def _chunk_worker_global(chunk_codes):
             rows = choose_single_stock_action(
                 code,
                 spot_df,
-                flow_rank_df,
                 None,
                 enabled_strategies,
             )
@@ -497,7 +491,7 @@ def _chunk_worker_global(chunk_codes):
 
 def choose_single_stock_action(
         stock_code,
-        spot_df, flow_rank_df,
+        spot_df,
         shared_stocks,
         enabled_strategies=None,
 ):
@@ -511,7 +505,7 @@ def choose_single_stock_action(
     # ---- 数据加载：OBV 等非增量指标必须全量重算（铁律①）----
     stock_data = _cached_load_and_compute_global(
         stock_code,
-        spot_df, flow_rank_df
+        spot_df
     )
 
     if stock_data is None:
