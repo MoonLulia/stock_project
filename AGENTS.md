@@ -436,11 +436,27 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 
 | 维度 | 回测引擎 | 实盘引擎 |
 |------|----------|----------|
-| 入口函数 | `indicator_pipeline.build_backtest_indicator_df()` | `indicator_pipeline.build_realtime_indicator_df()` |
-| 数据源 | 直接读 `stock_indicators/` Parquet 缓存（**预计算时已经算好全部指标**） | `stock_daily_hist/` 原始日线 + `append_today_row` 追今日实时行情 |
-| 计算函数 | **不计算**（缓存就是最终成品） | `indicator_compute.compute_indicators_realtime()` — 精简版（**45 列**，快 40-50%；`load_fund_flow=True`，含 10 列资金流） |
+| 入口函数 | `indicator_pipeline.build_backtest_indicator_df()` | **sell/buy**：`indicator_pipeline.build_realtime_indicator_df()` <br> **choose_stock**：`worker_pool._cached_load_and_compute_global()`（内联不走 pipeline，见下文） |
+| 数据源 | 直接读 `stock_indicators/` Parquet 缓存（**预计算时已经算好全部指标**） | 两条路径相同：`loader.load_stock_history()` 读日线 Parquet → `tools.append_today_row()` 拼今日实时行情 |
+| 计算函数 | **不计算**（缓存就是最终成品） | 两条路径相同：`indicator_compute.compute_indicators_realtime()` — 精简版（**45 列**，快 40-50%；含 10 列资金流） |
 | 是否碰缓存 | ✅ 只读缓存，**不会主动检查是否过期** | ❌ 每次强制重新计算，完全不碰 `stock_indicators/` |
 | 缓存写入方 | `indicator_precompute.py` → `indicator_pipeline.build_precompute_indicator_df()` → `indicator_compute.compute_indicators_backtest()` — 全量（**88 列**），收盘后全量重算 → 写入 `stock_indicators/` | 不写缓存 |
+
+#### 实盘指标加载的两条路径（为什么分叉）
+
+两条路径的**核心步骤完全相同**：读日线 → 拼今日行情 → 算指标 → 补 `stock_name`/`stock_value`。差异只在最后一步（补 name/value 的方式）和性能优化层：
+
+| 步骤 | pipeline 路径（sell_stock_action / buy_stock_action） | worker_pool 内联路径（choose_stock_action） |
+|---|---|---|
+| 读日线 | `loader.load_stock_history(code)` | **同** |
+| 拼今日行情 | `tools.append_today_row(raw_df, code, spot_df)` | **同** |
+| 算指标 | `compute_indicators_realtime(df, code)` | **同** |
+| 补 name/value | `tools.attach_name_value(df, code, spot_df)` | 内部 `_get_name_value()` + `df['stock_name'] = nm` 手动赋值 |
+| 性能优化 | 无（单股只调一次，无需缓存） | **IND_CACHE**（子进程内指标结果缓存，同一子进程多策略复用省 CPU）+ **NAME_VALUE_CACHE**（避免反复从 spot_df 切片）+ **常驻进程池**（4-5GB 内存换省掉 fork 开销） |
+
+**为什么 choose_stock 不走 pipeline？** pipeline 是"组装链"，每只股票调一次没问题。但 choose_stock 在 `multiprocessing.Pool` 里跑 28 个子进程，每进程处理约 200 只股票、每只股票要过多个策略检测——如果每只都走 pipeline，CPU 开销是现在的 2-3 倍。worker_pool 的内联路径把"算指标"这个 CPU 密集产物缓存在子进程内存里（`_PROC_GLOBAL_IND_CACHE`），同一子进程内多策略复用，这是盘中选股能跑完的关键性能设计。
+
+**维护注意**：`attach_name_value` 里如果改了字段名（比如 `circulating_market_cap` 换成别的），必须同步改 `worker_pool._cached_load_and_compute_global` 内部的 `_get_name_value()` —— 两个地方手动维护同一份逻辑。
 
 #### 列级差异（精确到每一列）
 
@@ -1227,15 +1243,17 @@ scheduler.py 盘中持续轮询（交易时段）
   ├─ update_stock_spot() → fetcher 剥序号列 → 落盘 STOCK_SPOT_PARQUET ← 拉全量实时行情（同一份 DataFrame）
   │
   ├─ sell_stock_action()                ← 先卖
-  │     读持仓 CSV → 逐支加载日线 ind（从同一份 spot_df 合成今日数据）
+  │     读持仓 CSV → indicator_pipeline.build_realtime_indicator_df(code, spot_df)
+  │       → load_stock_history → append_today_row → compute_indicators_realtime → attach_name_value
   │       → 一字板不卖（跳过）→ 化境卖出 check_hua_jing_sell_30min（拉30minK线）
   │
-  ├─ choose_stock_action()              ← 选股（worker_pool.py 多进程）
-  │     全市场前置过滤 → 每支加载日线 ind（从同一份 spot_df 合成今日数据）
+  ├─ choose_stock_action()              ← 选股（worker_pool.py 多进程，**内联不走 pipeline**）
+  │     全市场前置过滤 → worker_pool._cached_load_and_compute_global(code)
+  │       → load_stock_history → append_today_row → compute_indicators_realtime（IND_CACHE 子进程内缓存复用）
   │       → detect_signal → dict 丢弃，只记 [code,strategy] 到 CSV
   │
   └─ buy_stock_action()                 ← 后买
-        读选股 CSV → 逐支加载日线 ind（从同一份 spot_df 合成今日数据）
+        读选股 CSV → indicator_pipeline.build_realtime_indicator_df(code, spot_df)   ← 和 sell 同一条 pipeline
           → detect_signal（第二次调，数据与 choose_stock 完全相同）
           → should_buy → 执行下单
 ```
