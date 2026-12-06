@@ -10,10 +10,10 @@ from src.data.updater import (
     update_stock_spot,
     update_stock_daily,
     update_stock_fund_flow,
-    update_fund_flow_rank,
+    # update_fund_flow_rank,   # TODO: 暂时停用盘中资金流排名拉取，启用时取消注释
     update_trade_calendar,
 )
-from src.data.loader import load_fund_flow_rank
+# from src.data.loader import load_fund_flow_rank   # TODO: 同上
 from src.data.akshare_contracts import (
     apply_contract, SPOT_SCHEMA,
 )
@@ -98,17 +98,17 @@ def run(config: TradingConfig = None,
                 f"耗时 {fetch_sec:.1f}秒"
             )
 
-            # ---------- 盘中资金流排名 ----------
-            # push2 限流最严，单独 try/except 保护——拉不到就传 None，上层自然降级
+            # ---------- 盘中资金流排名（暂时停用） ----------
+            # TODO: 启用时取消注释下方 try/except 块，同时恢复顶部 import
             fund_rank_df = None
-            try:
-                update_fund_flow_rank()
-                fund_rank_df = load_fund_flow_rank()
-                if fund_rank_df is not None and not fund_rank_df.empty:
-                    fund_rank_df = fund_rank_df.set_index('stock_code', drop=False)
-            except Exception as _e:
-                logger.warning(f"📥 资金流排名拉取失败（{type(_e).__name__}），本轮跳过今日资金流: {_e}")
-                fund_rank_df = None
+            # try:
+            #     update_fund_flow_rank()
+            #     fund_rank_df = load_fund_flow_rank()
+            #     if fund_rank_df is not None and not fund_rank_df.empty:
+            #         fund_rank_df = fund_rank_df.set_index('stock_code', drop=False)
+            # except Exception as _e:
+            #     logger.warning(f"📥 资金流排名拉取失败（{type(_e).__name__}），本轮跳过今日资金流: {_e}")
+            #     fund_rank_df = None
 
             # 交易顺序：先卖（释放资金）→ 再选股（用释放的资金）→ 最后买入
             sell_stock_action(spot_df, fund_rank_df)
