@@ -8,11 +8,7 @@ from typing import Any, List
 import pandas as pd
 
 # ---------- 本地模块 ----------
-from src.utils.storage import read_parquet_safe
-from src.utils.paths import BOARD_INDUSTRY_PARQUET
-from src.data.akshare_contracts import (
-    apply_contract, BOARD_CONS_SCHEMA,
-)
+from src.data.loader import load_board_industry
 
 logger = logging.getLogger(__name__)
 
@@ -76,8 +72,7 @@ class StockPoolResolver:
             list: 股票代码列表（整数格式，后续统一 zfill(6)）
         """
         try:
-            board_df = read_parquet_safe(BOARD_INDUSTRY_PARQUET)
-            board_df = apply_contract(board_df, BOARD_CONS_SCHEMA, expected_en_cols=set(BOARD_CONS_SCHEMA.values()))
+            board_df = load_board_industry()
             if 'board_name' not in board_df.columns or 'stock_code' not in board_df.columns:
                 logger.error(
                     f"板块成分表列缺失，期望 ['board_name', 'stock_code']，"
