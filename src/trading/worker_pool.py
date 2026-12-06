@@ -23,20 +23,33 @@ logger = logging.getLogger(__name__)
 
 # ------------------------------------------------------------------------------
 # 【子进程端 · 进程私有全局变量】ONLY 子进程读写，主进程从不直接访问
+#   按语义分组：数据源 → 配置 → 轮次锚点 → 缓存层 → 统计 → 分桶绑定
 # ------------------------------------------------------------------------------
+
+# --- 行情数据源（每轮主进程广播覆盖） ---
 _PROC_GLOBAL_SPOT_DF: Optional[pd.DataFrame] = None
+_PROC_GLOBAL_FUND_RANK_DF: Optional[pd.DataFrame] = None         # 全市场资金流排名截面（今日实时）
+
+# --- 策略/股票池配置（每轮主进程广播覆盖） ---
 _PROC_GLOBAL_ENABLED_STRATEGIES: Optional[List[str]] = None
 _PROC_GLOBAL_SHARED_STOCKS: Optional[List[str]] = None
+
+# --- 日期/轮次锚点（幂等去重用） ---
+_PROC_GLOBAL_TODAY_TS: Optional[Any] = None                      # 从 spot_df 取，防跨午夜漂移
+_PROC_GLOBAL_LAST_ROUND_ID: Optional[Any] = None                 # 同轮去重赋值
+_PROC_GLOBAL_LAST_BIND_ROUND_ID: Optional[Any] = None            # 同round_id重复抢到→空返回
+
+# --- 缓存层（跨轮保留，省 IO/CPU） ---
 _PROC_GLOBAL_IND_CACHE: Optional[Dict[str, Any]] = None          # {code: ind_df} 指标结果缓存（不含今日行）
 _PROC_GLOBAL_NAME_VALUE_CACHE: Optional[Dict[str, Any]] = None   # {code: (name, value)} 省每轮重复 try/except 3s+
 _PROC_GLOBAL_HIST_FAIL_SET: Optional[set] = None                 # {code} 读失败/长度不足，省重复IO
+
+# --- 缓存统计（每轮清零） ---
 _PROC_GLOBAL_CACHE_STAT: Optional[List[int]] = None              # [hit, miss]
-_PROC_GLOBAL_TODAY_TS: Optional[Any] = None                      # 从 spot_df 取，防跨午夜漂移
-_PROC_GLOBAL_LAST_ROUND_ID: Optional[Any] = None                 # 同轮去重赋值
+
+# --- 分桶绑定 ---
 _BIND_BUCKETS: Optional[List[List[str]]] = None                  # list[list[str]]，长度=N进程
 _PROC_GLOBAL_WORKER_ID: int = -1                                 # ∈ [0, N)，永久不变
-_PROC_GLOBAL_LAST_BIND_ROUND_ID: Optional[Any] = None            # 同round_id重复抢到→空返回
-_PROC_GLOBAL_FUND_RANK_DF: Optional[pd.DataFrame] = None         # 全市场资金流排名截面（今日实时）
 
 
 # ------------------------------------------------------------------------------
@@ -112,25 +125,38 @@ def _proc_pool_init():
         极端场景：刚 spawn 就抢到 chunk 任务（理论不可能）。取未来值不会
         把 Parquet 中"正常的最后一天"错误截掉。
     """
-    global _PROC_GLOBAL_IND_CACHE, _PROC_GLOBAL_NAME_VALUE_CACHE
-    global _PROC_GLOBAL_HIST_FAIL_SET, _PROC_GLOBAL_CACHE_STAT
-    global _PROC_GLOBAL_SPOT_DF
-    global _PROC_GLOBAL_ENABLED_STRATEGIES, _PROC_GLOBAL_TODAY_TS
-    global _PROC_GLOBAL_LAST_ROUND_ID, _BIND_BUCKETS, _PROC_GLOBAL_WORKER_ID
-    global _PROC_GLOBAL_LAST_BIND_ROUND_ID, _PROC_GLOBAL_FUND_RANK_DF
+    # global 声明顺序 = 变量定义顺序（语义分组）
+    global _PROC_GLOBAL_SPOT_DF, _PROC_GLOBAL_FUND_RANK_DF
+    global _PROC_GLOBAL_ENABLED_STRATEGIES, _PROC_GLOBAL_SHARED_STOCKS
+    global _PROC_GLOBAL_TODAY_TS, _PROC_GLOBAL_LAST_ROUND_ID, _PROC_GLOBAL_LAST_BIND_ROUND_ID
+    global _PROC_GLOBAL_IND_CACHE, _PROC_GLOBAL_NAME_VALUE_CACHE, _PROC_GLOBAL_HIST_FAIL_SET
+    global _PROC_GLOBAL_CACHE_STAT
+    global _BIND_BUCKETS, _PROC_GLOBAL_WORKER_ID
 
+    # --- 行情数据源 ---
+    _PROC_GLOBAL_SPOT_DF = None
+    _PROC_GLOBAL_FUND_RANK_DF = None
+
+    # --- 策略/股票池配置 ---
+    _PROC_GLOBAL_ENABLED_STRATEGIES = None
+    _PROC_GLOBAL_SHARED_STOCKS = None
+
+    # --- 日期/轮次锚点 ---
+    _PROC_GLOBAL_TODAY_TS = pd.Timestamp('2100-01-01')
+    _PROC_GLOBAL_LAST_ROUND_ID = None
+    _PROC_GLOBAL_LAST_BIND_ROUND_ID = None
+
+    # --- 缓存层 ---
     _PROC_GLOBAL_IND_CACHE = {}
     _PROC_GLOBAL_NAME_VALUE_CACHE = {}
     _PROC_GLOBAL_HIST_FAIL_SET = set()
+
+    # --- 缓存统计 ---
     _PROC_GLOBAL_CACHE_STAT = [0, 0]
-    _PROC_GLOBAL_SPOT_DF = None
-    _PROC_GLOBAL_ENABLED_STRATEGIES = None
-    _PROC_GLOBAL_TODAY_TS = pd.Timestamp('2100-01-01')
-    _PROC_GLOBAL_LAST_ROUND_ID = None
+
+    # --- 分桶绑定 ---
     _BIND_BUCKETS = None
     _PROC_GLOBAL_WORKER_ID = -1  # -1 = 尚未分配（Step2.5 前）
-    _PROC_GLOBAL_LAST_BIND_ROUND_ID = None
-    _PROC_GLOBAL_FUND_RANK_DF = None
 
 
 # ==============================================================================
@@ -190,10 +216,11 @@ def _proc_update_context(spot_df, enabled_strategies, today_ts,
         buckets（分桶结果，可选，传入则同时设置 _BIND_BUCKETS）
         CACHE_STAT 清零 / LAST_ROUND_ID 记录（本轮统计重置）
     """
-    global _PROC_GLOBAL_SPOT_DF
-    global _PROC_GLOBAL_ENABLED_STRATEGIES, _PROC_GLOBAL_TODAY_TS
-    global _PROC_GLOBAL_CACHE_STAT, _PROC_GLOBAL_LAST_ROUND_ID
-    global _BIND_BUCKETS, _PROC_GLOBAL_FUND_RANK_DF
+    global _PROC_GLOBAL_SPOT_DF, _PROC_GLOBAL_FUND_RANK_DF
+    global _PROC_GLOBAL_ENABLED_STRATEGIES
+    global _PROC_GLOBAL_TODAY_TS, _PROC_GLOBAL_LAST_ROUND_ID
+    global _PROC_GLOBAL_CACHE_STAT
+    global _BIND_BUCKETS
 
     if round_id is not None and _PROC_GLOBAL_LAST_ROUND_ID == round_id:
         return   # 同轮已完整赋值过，幂等跳过
