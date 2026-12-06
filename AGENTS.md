@@ -155,13 +155,50 @@ import akshare as ak
 
 # ---------- 本地模块 ----------
 from src.utils.paths import PROJECT_ROOT
-from src.core import BaseStrategy
+from src.core.base_strategy import BaseStrategy
 ```
 
 - 顺序固定：**标准库 → 第三方库 → 本地模块**（PEP 8 规定）
 - 每组之间空一行，marker 与紧接的 import 之间不留空行
 - 即使只有一组（如只有标准库），也要写 marker，保持全项目视觉一致
 - 判断标准库：`import xxx` 里 `xxx` 是 Python `sys.stdlib_module_names` 里的模块（`logging`、`os`、`typing`、`datetime`、`abc`、`collections` 等）
+
+##### `__init__.py` 与导入层级规范（强制）
+
+**核心原则：公共 API 直接在子模块暴露，禁止在 `__init__.py` 层做无意义的重导出。**
+
+###### `__init__.py` 的唯二合法用途
+
+| 合法用途 | 示例 | 说明 |
+|---|---|---|
+| **有实际逻辑代码** | `src/strategies/__init__.py` 里的自动发现 + 懒加载代理函数 | 这不是"重导出"，是包本身承担了运行时逻辑 |
+| **仅一个引导 docstring** | 所有其他包 `__init__.py` 形如 `"""数据层包：公共 API 在各子模块中直接导入。"""` | 没有任何 `from .xxx import` 重导出语句 |
+
+**硬性禁止**：
+- ❌ `from .submodule import SomeClass, some_func, __all__ = [...]` 这种纯重导出写法——制造了一层假门面，AI 跨会话会误以为符号来自包本身而跳转子模块定位
+- ❌ `__all__` 列表——Python 会根据 `__all__` 决定 `from package import *` 的行为，但本项目从不使用 `import *`，所以 `__all__` 完全是噪音
+
+###### 导入必须直达子模块
+
+```python
+# ✅ 正确：直达子模块
+from src.core.base_strategy import BaseStrategy
+from src.core.field_def import FieldDef
+from src.core.registry import register_strategy_class
+
+# ❌ 错误：包级重导出（已全局清理，禁止新增）
+from src.core import BaseStrategy, FieldDef, register_strategy_class
+```
+
+**统一映射**：
+
+| 符号 | 正确子模块路径 |
+|---|---|
+| `BaseStrategy` | `src.core.base_strategy` |
+| `FieldDef` | `src.core.field_def` |
+| `register_strategy_class` / `get_trading_strategy_class` / `get_backtest_strategy_class` / `get_trading_strategy_names` / `get_backtest_strategy_names` | `src.core.registry` |
+
+**例外仅一处**：`src.strategies` 包——`src/strategies/__init__.py` 有实际逻辑（自动发现所有策略文件、懒加载触发装饰器注册），且导出了 `_ensure_discovered` 内部函数。但即使这个包，也**只导出运行时必须暴露的符号**，不做额外重导出。
 
 #### 异常处理
 
@@ -719,7 +756,9 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 每个策略一个类，继承 `BaseStrategy`，同时实现回测接口和实盘接口：
 
 ```python
-from src.core import register_strategy_class, BaseStrategy, FieldDef
+from src.core.base_strategy import BaseStrategy
+from src.core.field_def import FieldDef
+from src.core.registry import register_strategy_class
 
 STRATEGY_NAME = "策略中文名"
 
