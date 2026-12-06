@@ -1,10 +1,10 @@
-﻿"""策略注册表：回测/实盘策略类注册与查询，懒加载发现钩子，策略名称自动解析。"""
+﻿"""策略注册表：回测/实盘统一策略类注册与查询，懒加载发现钩子，策略名称自动解析。"""
 
 # ---------- 标准库 ----------
 import logging
 import sys
 from dataclasses import dataclass
-from typing import Dict, Optional, Type
+from typing import Dict, Iterator, Optional, Type
 
 logger = logging.getLogger(__name__)
 
@@ -13,8 +13,7 @@ logger = logging.getLogger(__name__)
 class StrategyEntry:
     name: str
     module_name: str
-    backtest_strategy_class: Optional[Type] = None
-    trading_strategy_class: Optional[Type] = None
+    strategy_class: Optional[Type] = None
 
 
 _REGISTRY: Dict[str, StrategyEntry] = {}
@@ -46,22 +45,18 @@ def _resolve_strategy_name(cls):
     return cls.name
 
 
-# ===== 注册装饰器 =====
 def register_strategy_class(cls):
-    """注册统一策略类（同时注册为回测和实盘）"""
+    """注册统一策略类（回测与实盘共用）"""
     name = _resolve_strategy_name(cls)
-    existing = _REGISTRY.get(name)
-    if existing:
-        existing.backtest_strategy_class = cls
-        existing.trading_strategy_class = cls
+    if name in _REGISTRY:
+        _REGISTRY[name].strategy_class = cls
     else:
         _REGISTRY[name] = StrategyEntry(
             name=name,
             module_name=cls.__module__,
-            backtest_strategy_class=cls,
-            trading_strategy_class=cls,
+            strategy_class=cls,
         )
-    logger.debug(f"统一策略已注册: {name}")
+    logger.debug(f"策略已注册: {name}")
     return cls
 
 
@@ -88,41 +83,31 @@ def _ensure_discovered():
         logger.debug("策略自动发现跳过（src.strategies 包可能不存在）")
 
 
-# ===== 查询函数 =====
-def get_backtest_strategy_class(name: str):
-    """获取回测策略类"""
+def get_strategy_class(name: str):
+    """获取指定名称的策略类（回测/实盘共用）"""
     _ensure_discovered()
     entry = _REGISTRY.get(name)
-    if entry and entry.backtest_strategy_class is not None:
-        return entry.backtest_strategy_class
+    if entry and entry.strategy_class is not None:
+        return entry.strategy_class
     return None
 
 
-def get_trading_strategy_class(name: str):
-    """获取实盘策略类"""
+def get_strategy_names() -> list:
+    """获取所有已注册策略名称"""
     _ensure_discovered()
-    entry = _REGISTRY.get(name)
-    if entry and entry.trading_strategy_class is not None:
-        return entry.trading_strategy_class
-    return None
+    return [n for n, e in _REGISTRY.items() if e.strategy_class is not None]
 
 
-def get_backtest_strategy_names() -> list:
-    """获取所有回测策略名称"""
+def iter_registry_entries() -> Iterator[tuple]:
+    """公开迭代器：遍历 (name, StrategyEntry)，替代直接 import 私有 _REGISTRY。"""
     _ensure_discovered()
-    return [n for n, e in _REGISTRY.items() if e.backtest_strategy_class is not None]
-
-
-def get_trading_strategy_names() -> list:
-    """获取所有实盘策略名称"""
-    _ensure_discovered()
-    return [n for n, e in _REGISTRY.items() if e.trading_strategy_class is not None]
+    yield from _REGISTRY.items()
 
 
 __all__ = [
+    "StrategyEntry",
     "register_strategy_class",
-    "get_backtest_strategy_class",
-    "get_trading_strategy_class",
-    "get_backtest_strategy_names",
-    "get_trading_strategy_names",
+    "get_strategy_class",
+    "get_strategy_names",
+    "iter_registry_entries",
 ]

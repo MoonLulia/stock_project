@@ -13,7 +13,7 @@ import pandas as pd
 # ---------- 本地模块 ----------
 from src.utils.storage import read_runtime_csv
 from src.data.internal_contracts import ACCOUNT_SCHEMA, CHOSEN_STOCK_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA
-from src.strategies import get_trading_strategy_names
+from src.strategies import get_strategy_names
 from src.utils.paths import RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_CHOSEN_STOCK_CSV, RUNTIME_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV
 
 # ---------- 辅助函数 ----------
@@ -55,7 +55,7 @@ def get_scheme_bar_figure():
         fig.update_layout(title="暂无数据", annotations=[{"text": "尚未检测到任何策略", "xref": "paper", "yref": "paper", "showarrow": False}])
         return fig
     # 从注册表获取所有实盘策略名称
-    all_strategy_names = get_trading_strategy_names()
+    all_strategy_names = get_strategy_names()
     # 统计 CSV 中各策略的数量（列名现在是"策略名称"）
     counts = df['策略名称'].value_counts().to_dict()
     strategy_names = all_strategy_names

@@ -141,12 +141,12 @@ def register_strategy_excel_fields(register_field_fn):
                            number_format, align, owner=?) 函数
     """
     from src.strategies import _ensure_discovered
-    from src.core.registry import _REGISTRY
+    from src.core.registry import iter_registry_entries
 
     _ensure_discovered()
 
-    for name, entry in _REGISTRY.items():
-        cls = entry.backtest_strategy_class
+    for name, entry in iter_registry_entries():
+        cls = entry.strategy_class
         if cls is None:
             continue
         excel_fields = getattr(cls, "excel_fields", []) or []

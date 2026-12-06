@@ -21,7 +21,7 @@ from src.utils.storage import atomic_write_csv, read_runtime_csv
 from src.data.internal_contracts import CHOSEN_STOCK_SCHEMA, POSITION_SCHEMA
 from src.utils.stock_code import coerce_code
 from src.indicators.indicator_pipeline import build_realtime_indicator_df
-from src.core.registry import get_trading_strategy_class, get_trading_strategy_names
+from src.core.registry import get_strategy_class, get_strategy_names
 from .executor import (
     execute_buy_action_and_update_records,
     execute_sell_action_and_update_records,
@@ -85,7 +85,7 @@ def choose_stock_action(spot_df, flow_rank_df, enabled_strategies=None, stock_po
     global detected_stocks, last_detected_count
 
     if enabled_strategies is None:
-        enabled_strategies = get_trading_strategy_names()
+        enabled_strategies = get_strategy_names()
         logger.warning(f"choose_stock_action 未传 enabled_strategies，动态加载所有已注册实盘策略：{enabled_strategies}")
 
     logger.info("🔍 股票交易方案检测分类程序，开始执行")
@@ -379,7 +379,7 @@ def buy_stock_action(spot_df, flow_rank_df):
         expect_sell_price = buy_price
 
         # 策略二次确认：先 detect_signal → 再 should_buy
-        trading_strategy_class = get_trading_strategy_class(strategy_name)
+        trading_strategy_class = get_strategy_class(strategy_name)
         if trading_strategy_class is None:
             class_missing_count += 1
             logger.warning(
@@ -535,7 +535,7 @@ def sell_stock_action(spot_df, flow_rank_df):
         profit_ratio_decimal = (ind.close_price[i] / buy_price - 1.0) if buy_price and buy_price > 0 else 0.0
         profit_ratio_display = f"{profit_ratio_decimal * 100:.2f}%"
 
-        trading_strategy_class = get_trading_strategy_class(strategy_name)
+        trading_strategy_class = get_strategy_class(strategy_name)
         strategy_sell_ratio = (
             getattr(trading_strategy_class, 'default_sell_ratio', '1/1')
             if trading_strategy_class is not None else '1/1'

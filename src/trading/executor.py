@@ -32,7 +32,7 @@ from src.rules.fees import (
 )
 from src.utils.storage import atomic_write_csv, read_runtime_csv
 from src.indicators.indicator_pipeline import build_realtime_indicator_df
-from src.core.registry import get_trading_strategy_class
+from src.core.registry import get_strategy_class
 from src.data.loader import load_stock_spot_snapshot
 from src.data.internal_contracts import POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA
 from src.utils.stock_code import coerce_code
@@ -62,7 +62,7 @@ def _get_trading_strategy_max_positions(strategy_name: str) -> int:
     所有实盘策略类必须自身定义「max_positions_per_account」类属性。
     找不到（策略未注册或属性未定义）兜底返回 0，防止误开仓。
     """
-    cls = get_trading_strategy_class(strategy_name)
+    cls = get_strategy_class(strategy_name)
     if cls is not None:
         val = getattr(cls, 'max_positions_per_account', None)
         if isinstance(val, int) and val >= 0:

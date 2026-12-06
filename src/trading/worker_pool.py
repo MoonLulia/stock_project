@@ -17,7 +17,7 @@ import pandas as pd
 from src.indicators.indicator_core import get_indicator_namespace
 from src.indicators.indicator_pipeline import build_realtime_indicator_df
 from src.indicators.indicator_compute import compute_indicators_realtime
-from src.core.registry import get_trading_strategy_class, get_trading_strategy_names
+from src.core.registry import get_strategy_class, get_strategy_names
 from src.trading.selection_filter import (
     is_at_limit_up, is_at_limit_down, get_limit_pct_by_code,
 )
@@ -204,7 +204,7 @@ def _proc_update_context(spot_df, flow_rank_df, enabled_strategies, today_ts,
 
     # 兜底：None → 默认策略列表
     if enabled_strategies is None:
-        enabled_strategies = get_trading_strategy_names()
+        enabled_strategies = get_strategy_names()
 
     _PROC_GLOBAL_SPOT_DF = spot_df
     _PROC_GLOBAL_FLOW_RANK_DF = flow_rank_df
@@ -269,7 +269,7 @@ def _broadcast_ctx_and_verify(pool, processes, spot_df, flow_rank_df,
         异常 = RuntimeError（补派 N 轮仍有 worker 未覆盖）
     """
     if enabled_strategies is None:
-        enabled_strategies = get_trading_strategy_names()
+        enabled_strategies = get_strategy_names()
 
     import pickle as _pickle
     payload = (spot_df, flow_rank_df, enabled_strategies, today_ts, round_id, buckets)
@@ -513,7 +513,7 @@ def choose_single_stock_action(
     返回：list[[code, name, strategy, time_str], ...]，未命中返回 []
     """
     if enabled_strategies is None:
-        strategy_names = get_trading_strategy_names()
+        strategy_names = get_strategy_names()
     else:
         strategy_names = enabled_strategies
 
@@ -551,7 +551,7 @@ def choose_single_stock_action(
     # ---- 各策略逐一检测 ----
     for strategy_name in strategy_names:
         try:
-            trading_strategy_class = get_trading_strategy_class(strategy_name)
+            trading_strategy_class = get_strategy_class(strategy_name)
             if trading_strategy_class is None:
                 continue
             strategy_instance = trading_strategy_class()

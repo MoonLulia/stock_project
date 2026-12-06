@@ -8,10 +8,8 @@ from typing import List
 
 # ---------- 本地模块 ----------
 from src.core.registry import (
-    get_backtest_strategy_class as _get_backtest_strategy_class,
-    get_trading_strategy_class as _get_trading_strategy_class,
-    get_backtest_strategy_names as _get_backtest_strategy_names,
-    get_trading_strategy_names as _get_trading_strategy_names,
+    get_strategy_class as _get_strategy_class,
+    get_strategy_names as _get_strategy_names,
 )
 
 logger = logging.getLogger(__name__)
@@ -23,7 +21,7 @@ _SKIP_DIRS = {"deprecated", "__pycache__"}
 
 
 def _discover_strategies() -> set:
-    """自动发现本目录下的所有策略文件（每个文件同时注册回测+实盘）"""
+    """自动发现本目录下的所有策略文件"""
     loaded_stems = set()
     root_dir = Path(__file__).parent
     for file in root_dir.glob("*.py"):
@@ -50,29 +48,17 @@ def _ensure_discovered():
         _initialized = True
 
 
-def get_backtest_strategy_names():
+def get_strategy_names():
     _ensure_discovered()
-    return _get_backtest_strategy_names()
+    return _get_strategy_names()
 
 
-def get_trading_strategy_names():
+def get_strategy_class(name):
     _ensure_discovered()
-    return _get_trading_strategy_names()
-
-
-def get_backtest_strategy_class(name):
-    _ensure_discovered()
-    return _get_backtest_strategy_class(name)
-
-
-def get_trading_strategy_class(name):
-    _ensure_discovered()
-    return _get_trading_strategy_class(name)
+    return _get_strategy_class(name)
 
 
 __all__ = [
-    "get_backtest_strategy_class",
-    "get_trading_strategy_class",
-    "get_backtest_strategy_names",
-    "get_trading_strategy_names",
+    "get_strategy_class",
+    "get_strategy_names",
 ]
