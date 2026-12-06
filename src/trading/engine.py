@@ -220,10 +220,10 @@ def choose_stock_action(spot_df, fund_rank_df=None,
 
     _broadcast_ctx_and_verify(
         pool, processes,
-        spot_df,
-        enabled_strategies, _today_ts, _round_id,
+        spot_df, fund_rank_df=fund_rank_df,
+        enabled_strategies=enabled_strategies, today_ts=_today_ts,
+        round_id=_round_id,
         buckets=buckets,
-        fund_rank_df=fund_rank_df,
         multiplier=30,
         max_retries=5,
         logger=logger,

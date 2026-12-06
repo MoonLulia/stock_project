@@ -207,8 +207,9 @@ def _proc_assign_worker_id_staggered(map_and_idx):
 # 【上下文广播 · 抢占式概率覆盖 + 幂等去重】
 # ==============================================================================
 
-def _proc_update_context(spot_df, enabled_strategies, today_ts,
-                         round_id=None, buckets=None, fund_rank_df=None):
+def _proc_update_context(spot_df, fund_rank_df=None,
+                         enabled_strategies=None, today_ts=None,
+                         round_id=None, buckets=None):
     """【上下文广播 · 第1层防护】抢占式概率覆盖 + round_id 幂等去重。
 
     覆盖内容（每轮必变，缓存类跨轮保留）：
@@ -260,16 +261,22 @@ def _ctx_force_update_and_report(wide_args):
         import pickle as _pickle
         wide_args = _pickle.loads(wide_args)
 
+    # payload 顺序：数据源 → 配置 → 锚点 → 分桶（与 _proc_update_context 签名对齐）
     if len(wide_args) >= 6:
-        (spot_df, enabled_strategies, today_ts, round_id, buckets, fund_rank_df, *_) = wide_args
+        (spot_df, fund_rank_df, enabled_strategies, today_ts, round_id, buckets, *_) = wide_args
     elif len(wide_args) >= 5:
-        (spot_df, enabled_strategies, today_ts, round_id, buckets, *_) = wide_args
+        (spot_df, fund_rank_df, enabled_strategies, today_ts, round_id, *_) = wide_args
+    elif len(wide_args) >= 3:
+        (spot_df, enabled_strategies, today_ts, *_) = wide_args   # 旧版 fallback
     else:
-        (spot_df, enabled_strategies, today_ts, round_id) = wide_args
+        (spot_df, enabled_strategies, today_ts, round_id, *_) = wide_args   # 旧版 fallback
 
     try:
-        _proc_update_context(spot_df, enabled_strategies, today_ts,
-                             round_id, buckets=buckets, fund_rank_df=fund_rank_df)
+        _proc_update_context(
+            spot_df, fund_rank_df=fund_rank_df,
+            enabled_strategies=enabled_strategies, today_ts=today_ts,
+            round_id=round_id, buckets=buckets,
+        )
     except Exception:
         pass
 
@@ -286,8 +293,9 @@ def _ctx_force_update_and_report(wide_args):
 
 
 def _broadcast_ctx_and_verify(pool, processes, spot_df,
-                              enabled_strategies, today_ts, round_id,
-                              buckets=None, fund_rank_df=None,
+                              fund_rank_df=None,
+                              enabled_strategies=None, today_ts=None,
+                              round_id=None, buckets=None,
                               multiplier=30, max_retries=5, logger=None):
     """【上下文广播 · 主进程侧封装】幂等冗余派分 + collect + 补派（100% 强保证）。
 
@@ -299,7 +307,8 @@ def _broadcast_ctx_and_verify(pool, processes, spot_df,
         enabled_strategies = get_strategy_names()
 
     import pickle as _pickle
-    payload = (spot_df, enabled_strategies, today_ts, round_id, buckets, fund_rank_df)
+    # payload 顺序：数据源 → 配置 → 锚点 → 分桶（与 _proc_update_context / _ctx_force_update_and_report 对齐）
+    payload = (spot_df, fund_rank_df, enabled_strategies, today_ts, round_id, buckets)
     payload_bytes = _pickle.dumps(payload)
     covered = {}
     last_missing_count = None
