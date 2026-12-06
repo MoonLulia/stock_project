@@ -26,7 +26,7 @@ from src.rules.stock_filters import filter_st_stocks, filter_mainboard_only
 from src.rules.limit import (
     is_at_limit_up, is_at_limit_down, get_limit_pct_by_code,
 )
-from .executor import (
+from .trade_records import (
     execute_buy_action_and_update_records,
     execute_sell_action_and_update_records,
 )
