@@ -11,6 +11,7 @@ import pandas as pd
 from src.utils.paths import (
     STOCK_DAILY_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR, STOCK_INDICATORS_DIR,
     STOCK_SPOT_PARQUET, BOARD_INDUSTRY_PARQUET, TRADE_CAL_PARQUET,
+    STOCK_FUND_FLOW_DIR, STOCK_FUND_RANK_PARQUET,
 )
 from src.utils.storage import read_parquet_safe
 from src.data import akshare_contracts as contracts
@@ -120,4 +121,42 @@ def load_trade_calendar() -> pd.DataFrame | None:
     if df is None or df.empty:
         logger.warning("交易日历为空或不存在")
         return None
+    return df
+
+
+def load_stock_fund_flow(stock_code: str) -> pd.DataFrame | None:
+    """读取单只股票的资金流时间序列（apply_contract 转英文列名，按 date 升序）。
+
+    盘后由 updater.update_stock_fund_flow() 批量落盘到 stock_fund_flow/{code}.parquet。
+    未来策略需要主力净流入等资金维度指标时，通过本接口获取后按需 merge。
+    """
+    path = STOCK_FUND_FLOW_DIR / f"{stock_code}.parquet"
+    df = read_parquet_safe(path)
+    if df is None or df.empty:
+        return None
+    try:
+        df = apply_contract(df, contracts.FUND_FLOW_SCHEMA,
+                            expected_en_cols=set(contracts.FUND_FLOW_SCHEMA.values()))
+    except ValueError as e:
+        raise ValueError(f"列名校验失败 {path}: {e}") from e
+    df['date'] = pd.to_datetime(df['date'])
+    df = df.sort_values('date').reset_index(drop=True)
+    return df
+
+
+def load_fund_flow_rank() -> pd.DataFrame | None:
+    """读取全市场个股资金流排名截面快照。
+
+    由 updater.update_fund_flow_rank() 落盘到 fund_flow_rank.parquet。
+    未来策略需要主力净流入排名等全市场资金维度数据时，通过本接口获取。
+    """
+    df = read_parquet_safe(STOCK_FUND_RANK_PARQUET)
+    if df is None or df.empty:
+        logger.warning("个股资金流排名为空或不存在")
+        return None
+    try:
+        df = apply_contract(df, contracts.FUND_FLOW_RANK_SCHEMA,
+                            expected_en_cols=set(contracts.FUND_FLOW_RANK_SCHEMA.values()))
+    except ValueError as e:
+        raise ValueError(f"列名校验失败 {STOCK_FUND_RANK_PARQUET}: {e}") from e
     return df
