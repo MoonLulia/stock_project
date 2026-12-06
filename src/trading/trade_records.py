@@ -26,20 +26,6 @@ from .executor import TradeAction
 logger = logging.getLogger(__name__)
 
 
-def _get_trading_strategy_max_positions(strategy_name: str) -> int:
-    """获取策略在单账户下的最大持仓数
-
-    所有实盘策略类必须自身定义「max_positions_per_account」类属性。
-    找不到（策略未注册或属性未定义）兜底返回 0，防止误开仓。
-    """
-    cls = get_strategy_class(strategy_name)
-    if cls is not None:
-        val = getattr(cls, 'max_positions_per_account', None)
-        if isinstance(val, int) and val >= 0:
-            return val
-    return 0
-
-
 def execute_buy_action_and_update_records(
         stock_code, stock_name, strategy_name, account_types,
         buy_price, buy_reason, buy_ratio, position_days,
@@ -105,7 +91,8 @@ def execute_buy_action_and_update_records(
             )
             continue
         strategy_count = len(filtered_df[filtered_df['策略名称'] == strategy_name])
-        max_allowed = _get_trading_strategy_max_positions(strategy_name)
+        cls = get_strategy_class(strategy_name)
+        max_allowed = getattr(cls, 'max_positions_per_account', 0) if cls is not None else 0
         if max_allowed == 0:
             logger.warning(
                 f"跳过买入：策略[{strategy_name}]的 max_positions_per_account=0，"
