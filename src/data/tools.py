@@ -11,7 +11,6 @@ from .loader import load_stock_fund_flow
 
 # ---------- 模块级常量 ----------
 _FUND_DROP_COLS = ['close_price', 'price_change_pct']
-
 _FUND_FLOW_COLS = [
     'main_net_inflow_amount', 'main_net_inflow_pct',
     'huge_net_inflow_amount', 'huge_net_inflow_pct',
@@ -33,14 +32,6 @@ _SPOT_COL_MAP = {
     'price_change_amount': 'price_change_amount',
     'turnover_rate': 'turnover_rate',
 }
-
-_FUND_FLOW_COLS = [
-    'main_net_inflow_amount', 'main_net_inflow_pct',
-    'huge_net_inflow_amount', 'huge_net_inflow_pct',
-    'large_net_inflow_amount', 'large_net_inflow_pct',
-    'medium_net_inflow_amount', 'medium_net_inflow_pct',
-    'small_net_inflow_amount', 'small_net_inflow_pct',
-]
 
 
 def _fill_from(new_row: dict, src_row: pd.Series, col_map: dict[str, str]):
