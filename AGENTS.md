@@ -467,10 +467,10 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 | CCI | cci | ✅ | ❌ | 无实盘策略引用 |
 | SAR | sar | ✅ | ❌ | 同上 |
 | MTM | mtm, mamtm | ✅ | ❌ | 同上 |
-| **涨跌停列** | limit_status, upper_limit_price, lower_limit_price（`attach_limit_columns` 输出） | ✅ | ❌ | 实盘用 `filters.is_at_limit_up()` 直接算百分比，不依赖 ind 列 |
+| **涨跌停列** | limit_status, upper_limit_price, lower_limit_price（`attach_backtest_limit_columns` 输出） | ✅ | ❌ | 实盘用 `filters.is_at_limit_up()` 直接算百分比，不依赖 ind 列 |
 | **筹码** | winner | ✅ | ✅ | — |
-| **周线** | weekly_ma5 | ✅ | ✅ | 实盘只算 weekly_ma5（`add_weekly_ma5_to_daily`） |
-| **周线全量** | weekly_ma5/10/20/30/60, weekly_vol_ma*, weekly_kdj*, weekly_macd*, weekly_boll*, weekly_obv*, weekly_rsi* ...（`add_weekly_indicators_to_daily` 输出） | ✅ | ❌ | 砍掉 30+ 个从未引用的 weekly_* 列 |
+| **周线** | weekly_ma5 | ✅ | ✅ | 实盘只算 weekly_ma5（`add_realtime_weekly_ma5_to_daily`） |
+| **周线全量** | weekly_ma5/10/20/30/60, weekly_vol_ma*, weekly_kdj*, weekly_macd*, weekly_boll*, weekly_obv*, weekly_rsi* ...（`add_backtest_weekly_indicators_to_daily` 输出） | ✅ | ❌ | 砍掉 30+ 个从未引用的 weekly_* 列 |
 
 **新增策略引用新指标时**：只需在 `indicator_core.py` 的 `ESSENTIAL_INDICATORS` 列表中追加对应 key（如加 `'cci'`），`compute_indicators_realtime` 下次运行自动补回该指标列，不需要改 compute 层代码。
 

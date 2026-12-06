@@ -56,7 +56,7 @@ from src.rules.market_rules import get_limit_pct_by_code
 #   只是数据源不同（日线 vs 实时快照）。
 #
 # 【数据流链路】
-#   indicator_precompute.py / compute_indicators_backtest 调 attach_limit_columns()
+#   indicator_precompute.py / compute_indicators_backtest 调 attach_backtest_limit_columns()
 #     → compute_limit_prices()   算 upper_limit_price / lower_limit_price
 #     → compute_limit_status()   算 limit_status（'U'/'D'/空）
 #   → 写入 Parquet 缓存（回测）或仅内存（实盘）
@@ -123,7 +123,7 @@ def compute_limit_status(df: pd.DataFrame, stock_code) -> pd.Series:
     return status
 
 
-def attach_limit_columns(df: pd.DataFrame, stock_code=None) -> pd.DataFrame:
+def attach_backtest_limit_columns(df: pd.DataFrame, stock_code=None) -> pd.DataFrame:
     """为 df 补充涨跌停三列：limit_status / upper_limit_price / lower_limit_price。
 
     所有需要涨跌停指标的场景统一走这里（precompute、pipeline.compute_indicators 等），
@@ -669,11 +669,11 @@ def _compute_indicator_set(df, prefix, indicator_keys):
     return df
 
 
-def compute_all_indicators(df, prefix=''):
+def compute_backtest_indicators(df, prefix=''):
     return _compute_indicator_set(df, prefix, FULL_INDICATORS)
 
 
-def compute_indicators_essential(df, prefix=''):
+def compute_realtime_indicators(df, prefix=''):
     return _compute_indicator_set(df, prefix, ESSENTIAL_INDICATORS)
 
 
@@ -739,13 +739,13 @@ def _merge_weekly_to_daily(working_copy, weekly, prefix):
     return merged
 
 
-def add_weekly_indicators_to_daily(daily_df, prefix='weekly_'):
+def add_backtest_weekly_indicators_to_daily(daily_df, prefix='weekly_'):
     working_copy, weekly = _prepare_weekly_frame(daily_df)
     weekly = _compute_indicator_set(weekly, prefix, FULL_INDICATORS)
     return _merge_weekly_to_daily(working_copy, weekly, prefix)
 
 
-def add_weekly_ma5_to_daily(daily_df, prefix='weekly_'):
+def add_realtime_weekly_ma5_to_daily(daily_df, prefix='weekly_'):
     working_copy, weekly = _prepare_weekly_frame(daily_df)
     weekly_close = weekly['close_price']
     weekly[f'{prefix}ma5'] = weekly_close.rolling(window=5, min_periods=5).mean().round(2)
