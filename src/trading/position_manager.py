@@ -1,4 +1,4 @@
-﻿"""实盘交易记录层：买卖/加仓操作的费用计算 + CSV 记录维护（纯逻辑，与 GUI 解耦）。"""
+﻿"""实盘持仓管理器：GUI 下单执行 + 费用精算 + CSV 三表（持仓/账户/日志）维护。"""
 
 # ---------- 标准库 ----------
 import logging
@@ -26,7 +26,7 @@ from .gui_automation import TradeAction
 logger = logging.getLogger(__name__)
 
 
-def buy(
+def execute_buy(
         stock_code, stock_name, strategy_name, account_types,
         buy_price, buy_reason, buy_ratio, position_days,
         today_buy_status, today_sell_status, today_add_position_status, expect_sell_price
@@ -153,7 +153,7 @@ def buy(
     return actually_bought
 
 
-def sell(
+def execute_sell(
         stock_code, stock_name, strategy_name, account_type,
         buy_price, buy_quantity, sell_price, sell_reason, sell_ratio, expect_sell_price
 ):

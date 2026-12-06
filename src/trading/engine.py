@@ -27,8 +27,8 @@ from src.rules.limit import (
     is_at_limit_up, is_at_limit_down, get_limit_pct_by_code,
 )
 from .position_manager import (
-    buy,
-    sell,
+    execute_buy,
+    execute_sell,
 )
 from .worker_pool import (
     # 高层 API
@@ -604,7 +604,7 @@ def buy_stock_action(spot_df, fund_rank_df=None):
                 )
                 continue
 
-            actual_bought = buy(
+            actual_bought = execute_buy(
                 stock_code, stock_name, strategy_name, account_types,
                 buy_price, buy_reason, buy_ratio, position_days,
                 today_buy_status, today_sell_status, today_add_position_status, expect_sell_price
@@ -785,7 +785,7 @@ def sell_stock_action(spot_df, fund_rank_df=None):
                 )
                 continue
 
-            sell(
+            execute_sell(
                 stock_code, stock_name, strategy_name, account_type,
                 buy_price, buy_quantity, sell_price, sell_reason, sell_ratio, expect_sell_price
             )
