@@ -113,7 +113,7 @@ def execute_buy(
             f"买入价格:{buy_price}\n买入数量:{buy_quantity}\n"
         )
 
-        trade_action.execute_buy(stock_code, account_type, buy_ratio, buy_quantity)
+        trade_action.place_buy_order(stock_code, account_type, buy_ratio, buy_quantity)
 
         buy_date = datetime.now().strftime('%Y-%m-%d')
         buy_time = datetime.now().strftime('%H:%M:%S')
@@ -202,7 +202,7 @@ def execute_sell(
         f"卖出价格:{sell_price}\n卖出数量:{sell_quantity}\n"
     )
 
-    trade_action.execute_sell(stock_code, account_type, sell_ratio, sell_quantity)
+    trade_action.place_sell_order(stock_code, account_type, sell_ratio, sell_quantity)
 
     sell_date = datetime.now().strftime('%Y-%m-%d')
     sell_time = datetime.now().strftime('%H:%M:%S')
@@ -288,7 +288,7 @@ def add_position(
     )
 
     buy_ratio = "1/1"
-    trade_action.execute_buy(stock_code, account_type, buy_ratio, add_position_quantity)
+    trade_action.place_buy_order(stock_code, account_type, buy_ratio, add_position_quantity)
 
     add_position_date = datetime.now().strftime('%Y-%m-%d')
     add_position_time = datetime.now().strftime('%H:%M:%S')
