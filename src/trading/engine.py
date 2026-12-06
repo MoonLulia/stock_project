@@ -1,4 +1,4 @@
-"""实盘交易引擎核心：交易循环驱动 + 策略调度与信号判定。"""
+﻿"""实盘交易引擎核心：交易循环驱动 + 策略调度与信号判定。"""
 
 # ---------- 标准库 ----------
 import threading
@@ -26,9 +26,9 @@ from src.rules.stock_filters import filter_st_stocks, filter_mainboard_only
 from src.rules.limit import (
     is_at_limit_up, is_at_limit_down, get_limit_pct_by_code,
 )
-from .trade_records import (
-    execute_buy_action_and_update_records,
-    execute_sell_action_and_update_records,
+from .position_manager import (
+    buy,
+    sell,
 )
 from .worker_pool import (
     # 高层 API
@@ -604,7 +604,7 @@ def buy_stock_action(spot_df, fund_rank_df=None):
                 )
                 continue
 
-            actual_bought = execute_buy_action_and_update_records(
+            actual_bought = buy(
                 stock_code, stock_name, strategy_name, account_types,
                 buy_price, buy_reason, buy_ratio, position_days,
                 today_buy_status, today_sell_status, today_add_position_status, expect_sell_price
@@ -785,7 +785,7 @@ def sell_stock_action(spot_df, fund_rank_df=None):
                 )
                 continue
 
-            execute_sell_action_and_update_records(
+            sell(
                 stock_code, stock_name, strategy_name, account_type,
                 buy_price, buy_quantity, sell_price, sell_reason, sell_ratio, expect_sell_price
             )

@@ -1,4 +1,4 @@
-"""交易调度器：定时任务调度 + 交易时段控制。"""
+﻿"""交易调度器：定时任务调度 + 交易时段控制。"""
 
 # ---------- 标准库 ----------
 import time
@@ -19,7 +19,7 @@ from src.data.akshare_contracts import (
 )
 from src.proxy.akshare_src.func import OutsideTradingWindowError
 from src.trading.gui_automation import TradeAction
-from src.trading.trade_records import post_market_position_update
+from src.trading.position_manager import daily_rollover
 from src.trading.engine import choose_stock_action, buy_stock_action, sell_stock_action
 from src.trading.worker_pool import destroy_resident_pool
 from src.trading.config import TradingConfig
@@ -130,7 +130,7 @@ def run(config: TradingConfig = None,
 
             # 收盘后持仓消息推送 + 通达信持仓同步
             trade_action.send_stock_message_all()
-            post_market_position_update()
+            daily_rollover()
 
             # 日线 & 资金流：updater 内部批量拉取（有 tqdm 进度条 + logger 反馈），约 30 分钟
             update_stock_daily()
