@@ -10,8 +10,9 @@ import pandas as pd
 from .indicator_core import (
     compute_backtest_indicators, add_backtest_weekly_indicators_to_daily,
     compute_realtime_indicators, add_realtime_weekly_ma5_to_daily,
-    attach_backtest_limit_columns, compute_winner_column,
+    compute_winner_column,
 )
+from src.rules.limit import attach_backtest_limit_columns
 
 logger = logging.getLogger(__name__)
 
