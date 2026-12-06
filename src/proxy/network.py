@@ -19,7 +19,7 @@ import requests as std_requests
 # ---------- 本地模块 ----------
 from .akshare_src.func import fetch_paginated_data as _patched_fetch_paginated_data
 from src.utils.secrets import secrets
-from src.rules.trading_calendar import is_trading_time as _is_trading_time
+from src.rules.trading_calendar import is_trading_time
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +137,7 @@ class ProxyManager:
     # ==========================================================================
 
     def _apply_time_based_policy(self):
-        is_trading = _is_trading_time()
+        is_trading = is_trading_time()
         mode_name = "盘中快模式" if is_trading else "盘后省模式"
         if self._last_mode == mode_name:
             return
