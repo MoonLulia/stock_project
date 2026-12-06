@@ -427,6 +427,81 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 
 `default_proxy_manager.set_profile("spot" / "hist" / "fund")` 是反爬压力的内部实现，不属于对外暴露的异常契约。调用方不需要感知 profile 存在，只需要按 3 条铁律对待 fetcher 的返回值和异常。
 
+### loader.py 统一契约（强制）
+
+**位置**：`src/data/loader.py`。**核心职责**——本地数据读取 + 消费侧 Dtype 归一化的**唯一边界**：所有本地 Parquet/CSV 读取必须走这里，禁止业务代码直接 `pd.read_parquet`。
+
+#### loader 只做四件事
+
+| # | 职责 | 说明 |
+|---|------|------|
+| 1 | 拼正确的 Parquet/CSV 路径 | 从 `src/utils/paths.py` 拿常量，不硬编码路径 |
+| 2 | `read_parquet_safe` 读文件 | 必须走 storage 工具链（防 Windows Defender 半写损坏） |
+| 3 | `apply_contract` 列名翻译 | 磁盘存中文列（保真快照），消费端统一转英文列 |
+| 4 | **Dtype 归一化** | `date` 列强制 `pd.to_datetime`、代码列强制 `str`（防 `000034` 被 pandas 读成 `34`）——**这是全项目唯一应该做 dtype 归一化的地方** |
+
+#### loader 绝不做
+
+| 禁止 | 理由 |
+|------|------|
+| 远程拉取 | 职责分离，远程归 fetcher |
+| 落盘写文件 | 职责分离，写入归 updater |
+| 业务推算（如 merge 资金流、补今日行） | 业务组装归 pipeline / tools.py |
+| 中间层反复 `pd.to_datetime` / `strftime` | dtype 归一化只在 loader 做一次，下游全程 Timestamp/str 直接用 |
+| `try/except` 包裹后静默返回 None | 文件不存在 → 让 `read_parquet_safe` 返回空 → loader 返回 None，调用方决定降级策略 |
+
+#### 为什么中间层不能做 dtype 归一化
+
+**反模式实例（已修复）**：之前 `tools.append_today_row` 里有 4 次日期格式转换——`datetime.now().strftime('%Y-%m-%d')` → `pd.to_datetime(df['date'].iloc[-1]) >= pd.to_datetime(today_str)` → `pd.Timestamp(today_str)` 塞新行 → concat 完再 `pd.to_datetime(df['date'])` 整列转一次。
+
+**根因**：不确定 df['date'] 是 str 还是 Timestamp，所以每一步都防御性转换。但 Parquet 读出来本来就是 `datetime64[ms]`，loader 已经做了归一化——中间层的防御全是冗余的。
+
+**正确做法**：dtype 不确定的问题**在 loader 边界层解决一次**，下游全程放心用。如果未来某个 updater 改了存法把 date 列写成 object dtype，loader 那一行 `pd.to_datetime` 就能兜住，下游零感知。
+
+#### 输出契约（调用方可依赖）
+
+所有 `load_*_history()` / `load_*_snapshot()` 函数返回的 DataFrame 满足：
+
+| 列 | Dtype | 保证 |
+|----|-------|------|
+| `date` | `datetime64[ns]`（或 Parquet 原生 `datetime64[ms]`） | 升序排列，无 NaT |
+| `stock_code` / `股票代码` | `str` | 6 位，如 `"000001"` / `"600519.SH"` |
+| OHLCV 等数值列 | `float64` / `int64` | 无 object dtype |
+
+### updater.py 统一契约（强制）
+
+**位置**：`src/data/updater.py`。**核心职责**——调 fetcher 拿远程数据 + `atomic_write_parquet` 落盘 + 缓存过期策略。
+
+#### updater 只做四件事
+
+| # | 职责 | 说明 |
+|---|------|------|
+| 1 | 调 fetcher 获取远程数据 | `fetch_stock_daily()` / `fetch_stock_spot()` 等，**不直接调 akshare** |
+| 2 | 列名对齐 | akshare 返回中文列 → `apply_contract` 转英文后再存（或者保持中文存，让 loader 转），**必须和 loader 消费侧契约一致** |
+| 3 | Dtype 落盘规范 | 日期列存 `datetime64[ms]`（Parquet 原生支持，读取自动还原）、代码列存 `str` —— **不要存 object dtype 的日期字符串** |
+| 4 | 缓存过期 / 增量策略 | `update_stock_daily()` 判断本地覆盖到哪天 → 决定增量补还是全量重拉；`update_trade_calendar()` 判断覆盖距离 → 决定跳过还是重拉 |
+
+#### updater 绝不做
+
+| 禁止 | 理由 |
+|------|------|
+| 直接 `import akshare` / 调 `ak.*` | 远程 API 适配全归 fetcher |
+| 业务推算（如算指标、merge 资金流） | 落盘是原始快照，业务组装归 pipeline |
+| `pd.to_datetime` 后又 `strftime` 回去存字符串 | Parquet 原生支持 datetime，没必要转字符串落盘 |
+| 异常静默吞掉 | fetcher 抛异常让它上抛，批量更新用 ThreadPoolExecutor 隔离单条失败 |
+
+#### 读写闭环契约
+
+fetcher → updater → Parquet 落盘 → loader → pipeline → 策略消费，全链路 dtype 不退化：
+
+```
+fetcher 返回 df（akshare 原始 dtype）
+  → updater 用 atomic_write_parquet 落盘
+    → Parquet 原生 datetime64[ms] 日期 / str 代码
+      → loader 读入 + pd.to_datetime（边界层归一化，兜底）
+        → 下游全程 Timestamp，不再转换
+```
+
 ### 数据源
 
 - **akshare**：实时行情、历史日线、资金流、行业板块（主力数据源）
@@ -444,19 +519,20 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 
 #### 实盘指标加载的两条路径（为什么分叉）
 
-两条路径的**核心步骤完全相同**：读日线 → 拼今日行情 → 算指标 → 补 `stock_name`/`stock_value`。差异只在最后一步（补 name/value 的方式）和性能优化层：
+两条路径的**核心步骤完全相同**：读日线 → merge 历史资金流 → 拼今日行情 → 算指标 → 补元信息（`stock_name`/`stock_value`）。差异只在性能优化层：
 
 | 步骤 | pipeline 路径（sell_stock_action / buy_stock_action） | worker_pool 内联路径（choose_stock_action） |
 |---|---|---|
 | 读日线 | `loader.load_stock_history(code)` | **同** |
-| 拼今日行情 | `tools.append_today_row(raw_df, code, spot_df)` | **同** |
+| merge 历史资金流 | `tools.merge_fund_flow(raw_df, code)` | **同** |
+| 拼今日行情 | `tools.append_today_row(raw_df, code, spot_df, fund_rank_df)` | **同** |
 | 算指标 | `compute_indicators_realtime(df, code)` | **同** |
-| 补 name/value | `tools.attach_name_value(df, code, spot_df)` | 内部 `_get_name_value()` + `df['stock_name'] = nm` 手动赋值 |
-| 性能优化 | 无（单股只调一次，无需缓存） | **IND_CACHE**（子进程内指标结果缓存，同一子进程多策略复用省 CPU）+ **NAME_VALUE_CACHE**（避免反复从 spot_df 切片）+ **常驻进程池**（4-5GB 内存换省掉 fork 开销） |
+| 补元信息 | `tools.attach_name_value(df, code, spot_df)` | **同**（已统一复用 tools 函数） |
+| 性能优化 | 无（单股只调一次，无需缓存） | **IND_CACHE**（子进程内指标结果缓存，同一子进程多策略复用省 CPU）+ **HIST_FAIL_SET**（记录读不到/长度不足的股票下次跳过）+ **常驻进程池**（4-5GB 内存换省掉 fork 开销） |
 
 **为什么 choose_stock 不走 pipeline？** pipeline 是"组装链"，每只股票调一次没问题。但 choose_stock 在 `multiprocessing.Pool` 里跑 28 个子进程，每进程处理约 200 只股票、每只股票要过多个策略检测——如果每只都走 pipeline，CPU 开销是现在的 2-3 倍。worker_pool 的内联路径把"算指标"这个 CPU 密集产物缓存在子进程内存里（`_PROC_GLOBAL_IND_CACHE`），同一子进程内多策略复用，这是盘中选股能跑完的关键性能设计。
 
-**维护注意**：`attach_name_value` 里如果改了字段名（比如 `circulating_market_cap` 换成别的），必须同步改 `worker_pool._cached_load_and_compute_global` 内部的 `_get_name_value()` —— 两个地方手动维护同一份逻辑。
+**维护注意**：所有数据组装逻辑（merge 资金流、append 今日行、补元信息）**单点封装在 `src/data/tools.py`**，pipeline 和 worker_pool 都直接调用——不存在"两处手动维护同一份逻辑"的问题。
 
 #### 列级差异（精确到每一列）
 
