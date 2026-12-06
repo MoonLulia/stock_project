@@ -1,7 +1,7 @@
-﻿"""涨跌停判断：实盘侧实时判断 + 回测侧预计算+查询，统一 0.5% 容差标准。
+﻿"""涨跌停判断：板块涨跌停幅查表 + 实盘侧实时判断 + 回测侧预计算+查询，统一 0.5% 容差标准。
 
 两个场景、两套函数，但判断标准完全统一：
-  - 涨跌停幅由 trading_calendar.get_limit_pct_by_code 决定（主板10%/创业科创板20%/ST5%）
+  - 涨跌停幅由本模块 get_limit_pct_by_code 决定（主板10%/创业科创板20%/北交所30%）
   - 0.5% 容差常量 _LIMIT_TOLERANCE（A 股涨跌停附近流动性差，提前放行/拦截）
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -50,12 +50,31 @@ import logging
 import pandas as pd
 
 # ---------- 本地模块 ----------
-from src.rules.trading_calendar import get_limit_pct_by_code
 
 logger = logging.getLogger(__name__)
 
 _LIMIT_EPSILON = 1e-9
 _LIMIT_TOLERANCE = 0.005
+
+
+# ==================== 公共工具：板块涨跌停幅查表 ====================
+
+
+def get_limit_pct_by_code(stock_code: str) -> float:
+    """根据股票代码前缀判断所属板块，返回对应的涨跌停幅度（小数，如 0.10=10%）
+
+    A股涨跌停规则（简化版，不处理ST股等特殊情况）：
+    - 主板（60/00开头常规股）：10%
+    - 科创板（688开头）、创业板（300/301开头）：20%
+    - 北交所（4/8开头）：30%
+    - 其它未识别情况：保守按 10% 处理（宁可少过滤，也不错误放行）
+    """
+    code = str(stock_code).strip()
+    if code.startswith('688') or code.startswith('300') or code.startswith('301'):
+        return 0.20
+    if code.startswith('4') or code.startswith('8'):
+        return 0.30
+    return 0.10
 
 
 # ==================== 实盘侧：基于实时行情判断 ====================
