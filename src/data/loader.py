@@ -4,18 +4,25 @@
 都应通过这里暴露的函数进行，禁止在业务代码里直接 read_parquet / 拼路径。
 """
 
+# ---------- 标准库 ----------
 import logging
 
+# ---------- 第三方库 ----------
 import pandas as pd
 
+# ---------- 本地模块 ----------
 from src.utils.paths import (
     STOCK_DAILY_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR, STOCK_INDICATORS_DIR,
     STOCK_SPOT_PARQUET, BOARD_INDUSTRY_PARQUET, TRADE_CAL_PARQUET,
     STOCK_FUND_FLOW_DIR, STOCK_FUND_RANK_PARQUET,
 )
 from src.utils.storage import read_parquet_safe
-import src.data.akshare_contracts as contracts
-from src.data.akshare_contracts import apply_contract
+from src.data.akshare_contracts import (
+    apply_contract,
+    STOCK_HIST_SCHEMA, ETF_HIST_SCHEMA, LOF_HIST_SCHEMA,
+    SPOT_SCHEMA, BOARD_CONS_SCHEMA,
+    FUND_FLOW_SCHEMA, FUND_FLOW_RANK_SCHEMA,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +34,8 @@ def load_stock_history(stock_code: str) -> pd.DataFrame | None:
     if df is None or df.empty:
         return None
     try:
-        df = apply_contract(df, contracts.STOCK_HIST_SCHEMA,
-                            expected_en_cols=set(contracts.STOCK_HIST_SCHEMA.values()))
+        df = apply_contract(df, STOCK_HIST_SCHEMA,
+                            expected_en_cols=set(STOCK_HIST_SCHEMA.values()))
     except ValueError as e:
         raise ValueError(f"列名校验失败 {path}: {e}") from e
     df['date'] = pd.to_datetime(df['date'])
@@ -43,8 +50,8 @@ def load_etf_history(etf_code: str) -> pd.DataFrame | None:
     if df is None or df.empty:
         return None
     try:
-        df = apply_contract(df, contracts.ETF_HIST_SCHEMA,
-                            expected_en_cols=set(contracts.ETF_HIST_SCHEMA.values()))
+        df = apply_contract(df, ETF_HIST_SCHEMA,
+                            expected_en_cols=set(ETF_HIST_SCHEMA.values()))
     except ValueError as e:
         raise ValueError(f"列名校验失败 {path}: {e}") from e
     df['date'] = pd.to_datetime(df['date'])
@@ -59,8 +66,8 @@ def load_lof_history(lof_code: str) -> pd.DataFrame | None:
     if df is None or df.empty:
         return None
     try:
-        df = apply_contract(df, contracts.LOF_HIST_SCHEMA,
-                            expected_en_cols=set(contracts.LOF_HIST_SCHEMA.values()))
+        df = apply_contract(df, LOF_HIST_SCHEMA,
+                            expected_en_cols=set(LOF_HIST_SCHEMA.values()))
     except ValueError as e:
         raise ValueError(f"列名校验失败 {path}: {e}") from e
     df['date'] = pd.to_datetime(df['date'])
@@ -94,8 +101,8 @@ def load_stock_spot_snapshot() -> pd.DataFrame | None:
         logger.warning("实时行情快照为空或不存在")
         return None
     try:
-        df = apply_contract(df, contracts.SPOT_SCHEMA,
-                            expected_en_cols=set(contracts.SPOT_SCHEMA.values()))
+        df = apply_contract(df, SPOT_SCHEMA,
+                            expected_en_cols=set(SPOT_SCHEMA.values()))
     except ValueError as e:
         raise ValueError(f"列名校验失败 {STOCK_SPOT_PARQUET}: {e}") from e
     return df
@@ -108,8 +115,8 @@ def load_board_industry() -> pd.DataFrame | None:
         logger.warning("行业板块映射表为空或不存在")
         return None
     try:
-        df = apply_contract(df, contracts.BOARD_CONS_SCHEMA,
-                            expected_en_cols=set(contracts.BOARD_CONS_SCHEMA.values()))
+        df = apply_contract(df, BOARD_CONS_SCHEMA,
+                            expected_en_cols=set(BOARD_CONS_SCHEMA.values()))
     except ValueError as e:
         raise ValueError(f"列名校验失败 {BOARD_INDUSTRY_PARQUET}: {e}") from e
     return df
@@ -135,8 +142,8 @@ def load_stock_fund_flow(stock_code: str) -> pd.DataFrame | None:
     if df is None or df.empty:
         return None
     try:
-        df = apply_contract(df, contracts.FUND_FLOW_SCHEMA,
-                            expected_en_cols=set(contracts.FUND_FLOW_SCHEMA.values()))
+        df = apply_contract(df, FUND_FLOW_SCHEMA,
+                            expected_en_cols=set(FUND_FLOW_SCHEMA.values()))
     except ValueError as e:
         raise ValueError(f"列名校验失败 {path}: {e}") from e
     df['date'] = pd.to_datetime(df['date'])
@@ -155,8 +162,8 @@ def load_fund_flow_rank() -> pd.DataFrame | None:
         logger.warning("个股资金流排名为空或不存在")
         return None
     try:
-        df = apply_contract(df, contracts.FUND_FLOW_RANK_SCHEMA,
-                            expected_en_cols=set(contracts.FUND_FLOW_RANK_SCHEMA.values()))
+        df = apply_contract(df, FUND_FLOW_RANK_SCHEMA,
+                            expected_en_cols=set(FUND_FLOW_RANK_SCHEMA.values()))
     except ValueError as e:
         raise ValueError(f"列名校验失败 {STOCK_FUND_RANK_PARQUET}: {e}") from e
     return df
