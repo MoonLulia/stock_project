@@ -8,7 +8,7 @@ from typing import Optional
 from .config import BacktestConfig
 from src.rules.stock_filters import apply_standard_filters
 from src.data.loader import load_stock_spot_snapshot
-from src.strategies import get_backtest_strategy_names, get_backtest_strategy_class
+from src.strategies import get_strategy_names, get_strategy_class
 from .pool_resolver import StockPoolResolver
 from .worker import StockBacktestWorker
 from .performance import PerformanceCalculator
@@ -50,12 +50,12 @@ class StockStrategyBacktester:
         else:
             enabled = self.config.enabled_strategies
             if enabled is None:
-                selected_names = get_backtest_strategy_names()
+                selected_names = get_strategy_names()
             else:
                 selected_names = enabled
             self.strategies = []
             for name in selected_names:
-                cls = get_backtest_strategy_class(name)
+                cls = get_strategy_class(name)
                 if cls:
                     self.strategies.append(cls())
                     logger.info(f"✅ 加载策略: {name}")

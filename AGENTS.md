@@ -196,7 +196,7 @@ from src.core import BaseStrategy, FieldDef, register_strategy_class
 |---|---|
 | `BaseStrategy` | `src.core.base_strategy` |
 | `FieldDef` | `src.core.field_def` |
-| `register_strategy_class` / `get_trading_strategy_class` / `get_backtest_strategy_class` / `get_trading_strategy_names` / `get_backtest_strategy_names` | `src.core.registry` |
+| `register_strategy_class` / `get_strategy_class` / `get_strategy_names` / `iter_registry_entries` | `src.core.registry` |
 
 **例外仅一处**：`src.strategies` 包——`src/strategies/__init__.py` 有实际逻辑（自动发现所有策略文件、懒加载触发装饰器注册），且导出了 `_ensure_discovered` 内部函数。但即使这个包，也**只导出运行时必须暴露的符号**，不做额外重导出。
 
