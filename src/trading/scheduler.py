@@ -132,11 +132,10 @@ def run(config: TradingConfig = None,
             trade_action.send_stock_message_all()
             daily_rollover()
 
-            # 日线 & 资金流：updater 内部批量拉取（有 tqdm 进度条 + logger 反馈），约 30 分钟
+            # 日线 & 资金流落盘（约 30 分钟） → 预计算消费这些数据算指标（约 2-3 分钟）
+            # precompute_all 内部 glob STOCK_DAILY_DIR/*.parquet，必须等前两步落盘完成
             update_stock_daily()
             update_stock_fund_flow()
-
-            # 预计算技术指标（同步执行，约 2-3 分钟）
             precompute_all()
 
             logger.info(f"🏁 股票自动交易程序，执行完毕！！！！！")
