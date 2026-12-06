@@ -92,7 +92,7 @@ def should_run_trading() -> bool:
 def is_close_of_day() -> bool:
     """是否收盘后执行数据更新的时段（15:00-15:59）
 
-    market_rules.py 定义的标准收盘窗口，scheduler 禁止手写 hour==15 判断。
+    trading_calendar.py 定义的标准收盘窗口，scheduler 禁止手写 hour==15 判断。
     """
     now = datetime.now()
     if now.hour != 15:

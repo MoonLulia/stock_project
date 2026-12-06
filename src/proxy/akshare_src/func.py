@@ -19,7 +19,7 @@ from akshare.utils import http
 from akshare.utils.tqdm import get_tqdm
 
 # ---------- 本地模块 ----------
-from src.rules.market_rules import is_trading_time
+from src.rules.trading_calendar import is_trading_time
 
 logger = logging.getLogger(__name__)
 
