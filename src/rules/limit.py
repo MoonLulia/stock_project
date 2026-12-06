@@ -1,10 +1,46 @@
-﻿"""涨跌停判断：回测侧预计算 + 查询 + 实盘侧实时判断，统一 0.5% 容差标准。
+﻿"""涨跌停判断：实盘侧实时判断 + 回测侧预计算+查询，统一 0.5% 容差标准。
 
 两个场景、两套函数，但判断标准完全统一：
   - 涨跌停幅由 market_rules.get_limit_pct_by_code 决定（主板10%/创业科创板20%/ST5%）
   - 0.5% 容差常量 _LIMIT_TOLERANCE（A 股涨跌停附近流动性差，提前放行/拦截）
-  - 回测侧基于日线 OHLC 预计算涨跌停列，查 DataFrame 列
-  - 实盘侧基于实时行情的 (current_price, prev_close) 算涨跌幅百分比
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+实盘侧（实时行情，逐只计算）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  输入：(stock_code, current_price, prev_close)  三个标量
+  函数：is_at_limit_up / is_at_limit_down
+  调用点：
+    selection_filter.apply_pre_filter_funnel  → 9 步粗筛 Step4（向量化批量）
+    worker_pool.choose_single_stock_action    → worker 精筛（单股）
+    engine._check_buy / _check_sell           → 下单前最终防线（单股）
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+回测侧（日线 OHLC，预计算列 + 查询）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  数据流：
+    离线预计算（跑一次）→ attach_backtest_limit_columns 给 DataFrame 加三列：
+      limit_status        'U' 涨停封死 / 'D' 跌停封死 / '' 正常
+      upper_limit_price   涨停参考价（前收 × (1+涨跌停幅)）
+      lower_limit_price   跌停参考价（前收 × (1-涨跌停幅)）
+    → 写入 Parquet 缓存
+    回测运行（读缓存）→ 四个查询函数按需查列：
+
+  双层拦截体系：
+    第一层 · 封死日快速拦截
+      函数：is_limit_up_day / is_limit_down_day
+      查列：limit_status
+      条件：high == low（当日一字板，全天无流动性）
+      时机：策略检测之前（连策略都不用跑）
+
+    第二层 · 委托价触及检查
+      函数：is_price_at_limit_up / is_price_at_limit_down
+      查列：upper_limit_price / lower_limit_price + close_price
+      条件：委托价 >= 涨停价 - 前收×0.5%  /  委托价 <= 跌停价 + 前收×0.5%
+      时机：策略返回具体 buy_price / sell_price 之后（最终合规性检查）
+
+  为什么两层？
+    第一层处理「完全无流动性」——封死日什么价都买不到卖不出，直接跳过最省 CPU。
+    第二层处理「接近涨跌停」——即使有流动性，委托价触及涨跌停板时实际操作也无法成交。
 """
 
 # ---------- 标准库 ----------
