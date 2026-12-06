@@ -20,7 +20,7 @@ from pywinauto import Application
 from src.indicators.indicator_core import get_indicator_namespace
 from src.utils.paths import (
     RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV, RUNTIME_CHOSEN_STOCK_CSV,
-    STOCK_SPOT_PARQUET, STOCK_FUND_RANK_PARQUET,
+    STOCK_FUND_RANK_PARQUET,
     ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, SCREENSHOT_DIR
 )
 from src.rules.fees import (
@@ -30,10 +30,10 @@ from src.rules.fees import (
     calc_buy_fees,
     calc_sell_fees,
 )
-from src.utils.storage import atomic_write_csv, read_parquet_safe, read_runtime_csv
+from src.utils.storage import atomic_write_csv, read_runtime_csv
 from src.indicators.indicator_pipeline import build_realtime_indicator_df
 from src.core import get_trading_strategy_class
-from src.data.akshare_contracts import apply_contract, SPOT_SCHEMA
+from src.data.loader import load_stock_spot_snapshot
 from src.data.internal_contracts import POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA
 from src.utils.stock_code import coerce_code
 
@@ -699,8 +699,7 @@ class TradeAction:
 
     def send_trade_log(self):
         # 执行股票实时行情数据获取操作（本地读取）
-        spot_df = read_parquet_safe(STOCK_SPOT_PARQUET)
-        spot_df = apply_contract(spot_df, SPOT_SCHEMA, expected_en_cols=set(SPOT_SCHEMA.values())).set_index('stock_code', drop=False)
+        spot_df = load_stock_spot_snapshot().set_index('stock_code', drop=False)
 
         # 资金流数据不获取
         flow_rank_df = None
@@ -756,7 +755,7 @@ class TradeAction:
                 # 今天下标(i - 1)的获取
                 i = len(stock_data) - 1
                 # 浮盈比例计算：内部用小数(0~1)，仅展示层才格式化百分比
-                
+
                 float_profit_ratio_decimal = (ind.close_price[i] / trade_price - 1.0) if trade_price and trade_price > 0 else 0.0
                 # 卖出时浮盈比例设置为0
                 if trade_type == "卖出":

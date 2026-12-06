@@ -6,14 +6,8 @@ from typing import Optional
 
 # ---------- 本地模块 ----------
 from .config import BacktestConfig
-from src.utils.paths import (
-    STOCK_SPOT_PARQUET,
-)
-from src.utils.storage import read_parquet_safe
 from src.rules.stock_filters import apply_standard_filters
-from src.data.akshare_contracts import (
-    apply_contract, SPOT_SCHEMA,
-)
+from src.data.loader import load_stock_spot_snapshot
 from src.strategies import get_backtest_strategy_names, get_backtest_strategy_class
 from .pool_resolver import StockPoolResolver
 from .worker import StockBacktestWorker
@@ -81,8 +75,7 @@ class StockStrategyBacktester:
         self.stock_results = {}
 
         # 1. 加载数据（回测全程离线，固定读本地 CSV）
-        spot_df = read_parquet_safe(STOCK_SPOT_PARQUET)
-        spot_df = apply_contract(spot_df, SPOT_SCHEMA, expected_en_cols=set(SPOT_SCHEMA.values()))
+        spot_df = load_stock_spot_snapshot()
         # 2. 数据清洗
         spot_df = apply_standard_filters(spot_df)
         # 3. 解析股票池（直接调 resolver）

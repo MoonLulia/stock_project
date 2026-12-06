@@ -8,7 +8,7 @@ from datetime import time, datetime, date
 import pandas as pd
 
 # ---------- 本地模块 ----------
-from src.utils.paths import TRADE_CAL_PARQUET
+from src.data.loader import load_trade_calendar
 
 logger = logging.getLogger(__name__)
 
@@ -35,17 +35,15 @@ def _load_trade_dates() -> set:
     if _trade_dates_cache is not None:
         return _trade_dates_cache
 
-    if not TRADE_CAL_PARQUET.exists():
+    df = load_trade_calendar()
+    if df is None:
         raise RuntimeError(
-            f"交易日历 Parquet 不存在: {TRADE_CAL_PARQUET}\n"
+            f"交易日历 Parquet 为空或不存在\n"
             f"调用方必须在使用 is_trading_day() 之前先调 update_trade_calendar() 准备数据"
         )
-
-    df = pd.read_parquet(TRADE_CAL_PARQUET)
-    if df.empty or 'trade_date' not in df.columns:
+    if 'trade_date' not in df.columns:
         raise RuntimeError(
-            f"交易日历 Parquet 格式异常: {TRADE_CAL_PARQUET}\n"
-            f"空 df 或缺 trade_date 列，请重新跑 update_trade_calendar()"
+            f"交易日历 Parquet 格式异常: 缺 trade_date 列，请重新跑 update_trade_calendar()"
         )
 
     _trade_dates_cache = set(df['trade_date'].tolist())

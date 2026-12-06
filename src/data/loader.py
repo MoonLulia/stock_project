@@ -6,7 +6,10 @@ import pandas as pd
 
 import logging
 
-from src.utils.paths import STOCK_DAILY_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR, STOCK_INDICATORS_DIR
+from src.utils.paths import (
+    STOCK_DAILY_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR, STOCK_INDICATORS_DIR,
+    STOCK_SPOT_PARQUET, BOARD_INDUSTRY_PARQUET, TRADE_CAL_PARQUET,
+)
 from src.utils.storage import read_parquet_safe
 from src.data import akshare_contracts as contracts
 from src.data.akshare_contracts import apply_contract
@@ -75,3 +78,35 @@ def load_indicator_cache(stock_code: str) -> pd.DataFrame | None:
 
     logger.warning(f"指标缓存 miss: {stock_code}（请确认 indicator_precompute 已覆盖此股票）")
     return None
+
+
+def load_stock_spot_snapshot() -> pd.DataFrame | None:
+    """读取全市场实时行情截面快照（当天一次性，所有股票一行，已 apply_contract 转英文列名）。"""
+    return _load_static_parquet(contracts.SPOT_SCHEMA, STOCK_SPOT_PARQUET, "实时行情快照")
+
+
+def load_board_industry() -> pd.DataFrame | None:
+    """读取行业板块成分映射表（静态低频数据，已 apply_contract 转英文列名）。"""
+    return _load_static_parquet(contracts.BOARD_CONS_SCHEMA, BOARD_INDUSTRY_PARQUET, "行业板块映射表")
+
+
+def load_trade_calendar() -> pd.DataFrame | None:
+    """读取交易日历（列名已是英文，无需 apply_contract）。"""
+    df = read_parquet_safe(TRADE_CAL_PARQUET)
+    if df is None or df.empty:
+        logger.warning("交易日历为空或不存在")
+        return None
+    return df
+
+
+def _load_static_parquet(schema: dict, path: Path, label: str) -> pd.DataFrame | None:
+    """通用静态 parquet 读取 + apply_contract（区别于 _load_history_parquet：不做 date 排序）。"""
+    df = read_parquet_safe(path)
+    if df is None or df.empty:
+        logger.warning(f"{label}为空或不存在")
+        return None
+    try:
+        df = apply_contract(df, schema, expected_en_cols=set(schema.values()))
+    except ValueError as e:
+        raise ValueError(f"列名校验失败 {path}: {e}") from e
+    return df
