@@ -520,14 +520,14 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 > **统一原则**：所有 `market_data/` 下的 Parquet/CSV 落盘逻辑**全部归 `updater.py`**。scheduler.py 只负责"盘中循环 + 交易逻辑调度"，调 `updater.update_stock_spot()` 拿 df 用于交易，不直接写 Parquet。
 > ETF/LOF/资金流/指数不在盘中自动刷新——push2 接口限流严格，只在盘后或手动触发时通过 updater 拉取。
 
-#### 指数成分股（Parquet，每指数一个文件，活跃使用）
+#### 指数成分股（Parquet，每指数一个文件，**无代码消费**）
 
 | 路径 | 文件 | 常量名 | 读取方 | 更新频率 | 内容 |
 |------|------|--------|--------|---------|------|
-| `market_data/raw/index_cons/` | `hs300.parquet` | `HS300_PARQUET` | scheduler.py（指数成分股选股） | 手动/盘后 | 沪深 300 成分股列表 |
-| ↑ | `zz500.parquet` | `ZZ500_PARQUET` | ↑ | ↑ | 中证 500 成分股列表 |
-| ↑ | `zz1000.parquet` | `ZZ1000_PARQUET` | ↑ | ↑ | 中证 1000 成分股列表 |
-| ↑ | `zz2000.parquet` | `ZZ2000_PARQUET` | ↑ | ↑ | 中证 2000 成分股列表 |
+| `market_data/raw/index_cons/` | `hs300_df.parquet` | — | **无代码消费** | 手动维护 | 沪深 300 成分股列表（手动放的，目前没有自动更新链路） |
+| ↑ | `zz500_df.parquet` | — | ↑ | ↑ | 中证 500 成分股列表 |
+| ↑ | `zz1000_df.parquet` | — | ↑ | ↑ | 中证 1000 成分股列表 |
+| ↑ | `zz2000_df.parquet` | — | ↑ | ↑ | 中证 2000 成分股列表 |
 
 #### 实盘运行时状态（CSV，进程间共享）
 
@@ -1669,13 +1669,4 @@ connect hexin.exe → set_focus + maximize（确保主窗口在最前可见）
 |---|---|---|
 | `{板块代码}.parquet` | 单板块成分股原始 16 列（严格保真） | `ak.stock_board_industry_cons_em(symbol)` |
 
-指数成分股目录（`index_cons/`）下的文件：
-
-| 业务文件名 | 含义 | 上游 API（仅参考） |
-|---|---|---|
-| `hs300.parquet` | 沪深 300 成分股 | `ak.index_stock_cons_csindex(symbol='000300')` |
-| `zz500.parquet` | 中证 500 成分股 | `ak.index_stock_cons_csindex(symbol='000905')` |
-| `zz1000.parquet` | 中证 1000 成分股 | `ak.index_stock_cons_csindex(symbol='000852')` |
-| `zz2000.parquet` | 中证 2000 成分股 | `ak.index_stock_cons_csindex(symbol='932000')` |
-
-常量定义在 `src/utils/paths.py`（如 `STOCK_SPOT_PARQUET`、`HS300_PARQUET`），文件名与常量值必须严格一致。
+> 指数成分股目录 `index_cons/` 下目前有 `hs300_df.parquet` 等 4 个手动维护的文件（无 `_df` 后缀的旧版本常量定义在 `paths.py` 但全项目零调用），目前没有 fetcher/updater 自动拉取链路，也没有代码消费。
