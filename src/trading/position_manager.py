@@ -26,7 +26,7 @@ from .gui_automation import TradeAction
 logger = logging.getLogger(__name__)
 
 
-def execute_buy_action_and_update_records(
+def buy(
         stock_code, stock_name, strategy_name, account_types,
         buy_price, buy_reason, buy_ratio, position_days,
         today_buy_status, today_sell_status, today_add_position_status, expect_sell_price
@@ -153,7 +153,7 @@ def execute_buy_action_and_update_records(
     return actually_bought
 
 
-def execute_sell_action_and_update_records(
+def sell(
         stock_code, stock_name, strategy_name, account_type,
         buy_price, buy_quantity, sell_price, sell_reason, sell_ratio, expect_sell_price
 ):
@@ -242,7 +242,7 @@ def execute_sell_action_and_update_records(
     atomic_write_csv(account_df, RUNTIME_ACCOUNT_DATA_CSV)
 
 
-def execute_add_position_action_and_update_records(
+def add_position(
         stock_code, stock_name, account_type, strategy_name,
         orig_buy_price, orig_buy_quantity, new_buy_price
 ):
@@ -318,7 +318,7 @@ def execute_add_position_action_and_update_records(
     atomic_write_csv(updated_log, RUNTIME_TRADE_LOG_CSV)
 
 
-def post_market_position_update():
+def daily_rollover():
     """收盘后更新持仓数据（持仓天数+1，重置今日状态）"""
     position_df = read_runtime_csv(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
     position_df['持仓天数'] = position_df['持仓天数'] + 1
