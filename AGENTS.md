@@ -436,11 +436,11 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 
 | 维度 | 回测引擎 | 实盘引擎 |
 |------|----------|----------|
-| 入口函数 | `load_and_compute_indicators_backtest()` | `load_and_compute_indicators_realtime()` |
-| 数据源 | 优先读 `stock_indicators/` Parquet 缓存 | `stock_daily_hist/` 原始日线 + 实时行情合成今日数据 |
-| 计算函数 | `compute_indicators_backtest()` — 全量（**88 列**，日线基础指标 35 + 周线镜像指标 35 + 涨跌停 3 + winner 1 + 原始行情 14；**预计算时 load_fund_flow=False，不含资金流列**） | `compute_indicators_realtime()` — 精简版（**45 列**，仅含实盘策略实际引用的日线指标 19 + weekly_ma5 1 + winner 1 + 原始行情+资金流 24，快 40-50%；**实盘时 load_fund_flow=True，含 10 列资金流**） |
-| 是否碰缓存 | ✅ 缓存存在就直接读，**不会主动检查是否过期** | ❌ 每次强制重新计算，完全不碰 `stock_indicators/` |
-| 缓存写入方 | `src/indicators/indicator_precompute.py` 收盘后全量重算 → 写入 `stock_indicators/` | 不写缓存 |
+| 入口函数 | `indicator_pipeline.build_backtest_indicator_df()` | `indicator_pipeline.build_realtime_indicator_df()` |
+| 数据源 | 直接读 `stock_indicators/` Parquet 缓存（**预计算时已经算好全部指标**） | `stock_daily_hist/` 原始日线 + `append_today_row` 追今日实时行情 |
+| 计算函数 | **不计算**（缓存就是最终成品） | `indicator_compute.compute_indicators_realtime()` — 精简版（**45 列**，快 40-50%；`load_fund_flow=True`，含 10 列资金流） |
+| 是否碰缓存 | ✅ 只读缓存，**不会主动检查是否过期** | ❌ 每次强制重新计算，完全不碰 `stock_indicators/` |
+| 缓存写入方 | `indicator_precompute.py` → `indicator_pipeline.build_precompute_indicator_df()` → `indicator_compute.compute_indicators_backtest()` — 全量（**88 列**），收盘后全量重算 → 写入 `stock_indicators/` | 不写缓存 |
 
 #### 列级差异（精确到每一列）
 
@@ -467,7 +467,7 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 | CCI | cci | ✅ | ❌ | 无实盘策略引用 |
 | SAR | sar | ✅ | ❌ | 同上 |
 | MTM | mtm, mamtm | ✅ | ❌ | 同上 |
-| **涨跌停列** | limit_status, upper_limit_price, lower_limit_price（`attach_backtest_limit_columns` 输出） | ✅ | ❌ | 实盘用 `filters.is_at_limit_up()` 直接算百分比，不依赖 ind 列 |
+| **涨跌停列** | limit_status, upper_limit_price, lower_limit_price（`rules.limit.attach_backtest_limit_columns` 输出） | ✅ | ❌ | 实盘用 `rules.limit.is_at_limit_up()` 直接算百分比，不依赖 ind 列 |
 | **筹码** | winner | ✅ | ✅ | — |
 | **周线** | weekly_ma5 | ✅ | ✅ | 实盘只算 weekly_ma5（`add_realtime_weekly_ma5_to_daily`） |
 | **周线全量** | weekly_ma5/10/20/30/60, weekly_vol_ma*, weekly_kdj*, weekly_macd*, weekly_boll*, weekly_obv*, weekly_rsi* ...（`add_backtest_weekly_indicators_to_daily` 输出） | ✅ | ❌ | 砍掉 30+ 个从未引用的 weekly_* 列 |
@@ -586,7 +586,7 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 
 | 文件 | 职责 | 列名风格 | 适用对象 |
 |------|------|---------|---------|
-| `akshare_contracts.py` | **上游 API 契约** — akshare 返回的 Parquet 原始中文列 → 消费端英文列 | 磁盘存中文（保真快照），消费端 `apply_contract()` 翻译为英文 | 所有从 Parquet 读取的模块（scheduler/executor/loader/backtest/indicator_loader） |
+| `akshare_contracts.py` | **上游 API 契约** — akshare 返回的 Parquet 原始中文列 → 消费端英文列 | 磁盘存中文（保真快照），消费端 `apply_contract()` 翻译为英文 | 所有从 Parquet 读取的模块（scheduler/executor/loader/backtest/indicator_pipeline） |
 | `internal_contracts.py` | **内部运行时契约** — executor/engine 自己定义的 CSV 格式 | 中文（给人看 + 通达信风格一致，无上游 API 风险） | `market_data/runtime/` 下 4 个 CSV（account / position / trade_log / chosen_stock） |
 
 ##### akshare_contracts.py 关键约束
@@ -1153,9 +1153,8 @@ stock_backtest.py
   ├── 实例化 BacktestConfig（import from `src/backtest/config.py`）
   │
   ├── StockStrategyBacktester（src/backtest/engine.py）
-  │   ├── load_and_compute_indicators_backtest()  ← 优先读 stock_indicators/ Parquet 缓存
-  │   │                                             缓存存在 → 直接读，不检查是否过期
-  │   │                                             缓存不存在 → 从原始日线重算并回写 Parquet
+  │   ├── indicator_pipeline.build_backtest_indicator_df()  ← 直接读 stock_indicators/ Parquet 缓存
+  │   │                                                       （预计算已经是全量成品，不重新计算）
   │   ├── StockPoolResolver                      ← 解析股票池
   │   ├── ProcessPoolExecutor(batch.py)          ← 并行调度
   │   └── StockBacktestWorker（src/backtest/worker.py）
@@ -1370,7 +1369,7 @@ ind.high_price[i] == ind.low_price[i]                          # 全天只有一
 **代码位置**：
 | 层 | 函数 / 位置 | 文件 |
 |---|---|---|
-| 回测 | `compute_limit_status()` 生成 `limit_status == 'U'` → `is_limit_up_day()` 读取 → worker.py 在化境卖出之前拦截 | `src/indicators/indicator_core.py` + `src/backtest/worker.py` |
+| 回测 | `compute_limit_status()` 生成 `limit_status == 'U'` → `is_limit_up_day()` 读取 → worker.py 在化境卖出之前拦截 | `src/rules/limit.py` + `src/backtest/worker.py` |
 | 实盘 | engine.py 内联判断，`is_one_coin_up=True` 时跳过整个卖出分支（化境卖出也不触发） | `src/trading/engine.py` |
 
 **（跨引擎通用）涨停判定统一用百分比容差（涨停 `≥ lim - 0.5%`，跌停 `≤ -lim + 0.5%`），不用 `round(prev*1.1, 2)` 精确匹配**——A 股交易所真实涨停价向上取整（ceil），round(2) 对约 50% 低价股会算出不同结果。百分比容差 100% 覆盖所有真实一字板。
@@ -1415,16 +1414,16 @@ IEEE754 双精度浮点中，0.1、0.005、0.195 等十进制数是无限循环�
 
 `1e-9` 是安全值：占 10 元股价的 0.00001 分，远小于任何真实交易精度；但足够覆盖 IEEE754 双精度在加减乘除后的截断误差（标准科学计算领域共识）。
 
-回测侧常量名 `_LIMIT_EPSILON` 定义在 `src/indicators/indicator_core.py`，实盘侧直接写 `1e-9`（`src/trading/engine.py` 和 `src/trading/selection_filter.py` 都是单文件，不需要抽常量）。
+回测侧常量名 `_LIMIT_EPSILON` 定义在 `src/rules/limit.py`（L56），实盘侧 `engine.py` 有一处内联的 `1e-9`（L553）。`selection_filter.py` 不自己算涨跌停，统一 import `rules.limit` 的函数。
 
 **全链路统一用 0.5% 容差（跨引擎通用）**：
 | 用途 | 函数 | 文件 |
 |------|------|------|
-| 实盘下单前拦截（不让买涨停股） | `selection_filter.is_at_limit_up(stock_code, price, prev_close)` | `src/trading/selection_filter.py` |
-| 实盘跌停卖出拦截 | `selection_filter.is_at_limit_down()` | `src/trading/selection_filter.py` |
-| 回测涨停买入拦截 | `indicator_core.is_price_at_limit_up(ind, i, buy_price)` | `src/indicators/indicator_core.py` |
-| 回测跌停卖出拦截 | `indicator_core.is_price_at_limit_down()` | `src/indicators/indicator_core.py` |
-| 回测一字板封死日检测 | `indicator_core.compute_limit_status()` | `src/indicators/indicator_core.py` |
+| 实盘下单前拦截（不让买涨停股） | `limit.is_at_limit_up(stock_code, price, prev_close)` | `src/rules/limit.py` |
+| 实盘跌停卖出拦截 | `limit.is_at_limit_down()` | `src/rules/limit.py` |
+| 回测涨停买入拦截 | `limit.is_price_at_limit_up(ind, i, buy_price)` | `src/rules/limit.py` |
+| 回测跌停卖出拦截 | `limit.is_price_at_limit_down()` | `src/rules/limit.py` |
+| 回测一字板封死日检测 | `limit.compute_limit_status()` | `src/rules/limit.py` |
 | 实盘一字板不卖 | `src/trading/engine.py` 内联实现 | `src/trading/engine.py` |
 | 策略自身识别涨停日 | `_is_limit_up()`（百分比比较） | 策略文件内部局部实现 |
 ---
