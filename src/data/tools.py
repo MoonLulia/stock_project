@@ -73,12 +73,12 @@ def append_today_row(df: pd.DataFrame, stock_code: str,
     if spot_df is None or stock_code not in spot_df.index:
         return df
 
-    today_str = datetime.now().strftime('%Y-%m-%d')
-    if pd.to_datetime(df['date'].iloc[-1]) >= pd.to_datetime(today_str):
+    today_ts = pd.Timestamp.now().normalize()
+    if df['date'].iloc[-1] >= today_ts:
         return df
 
     new_row = {col: 0.0 for col in df.columns}
-    new_row.update({'date': pd.Timestamp(today_str), 'stock_code': stock_code})
+    new_row.update({'date': today_ts, 'stock_code': stock_code})
 
     spot_row = spot_df.loc[stock_code]
     _fill_from(new_row, spot_row, _SPOT_COL_MAP)
@@ -88,7 +88,6 @@ def append_today_row(df: pd.DataFrame, stock_code: str,
         _fill_from(new_row, rank_row, {c: c for c in _FUND_FLOW_COLS})
 
     df = pd.concat([df, pd.DataFrame([new_row])], ignore_index=True)
-    df['date'] = pd.to_datetime(df['date'])
     df = df.sort_values('date').reset_index(drop=True)
     return df
 
