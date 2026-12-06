@@ -1,4 +1,4 @@
-﻿"""行情数据工具：今日行拼接 + 元信息补充（纯 DataFrame 操作，不碰 parquet）。"""
+﻿"""行情数据工具：资金流 merge + 今日行拼接 + 元信息补充（纯 DataFrame 操作，不碰 parquet）。"""
 
 # ---------- 标准库 ----------
 from datetime import datetime
@@ -6,7 +6,20 @@ from datetime import datetime
 # ---------- 第三方库 ----------
 import pandas as pd
 
+# ---------- 本地模块 ----------
+from .loader import load_stock_fund_flow
+
 # ---------- 模块级常量 ----------
+_FUND_DROP_COLS = ['close_price', 'price_change_pct']
+
+_FUND_FLOW_COLS = [
+    'main_net_inflow_amount', 'main_net_inflow_pct',
+    'huge_net_inflow_amount', 'huge_net_inflow_pct',
+    'large_net_inflow_amount', 'large_net_inflow_pct',
+    'medium_net_inflow_amount', 'medium_net_inflow_pct',
+    'small_net_inflow_amount', 'small_net_inflow_pct',
+]
+
 # 今日行字段映射表：{ df 目标列 : spot_df 源列 }
 _SPOT_COL_MAP = {
     'open_price': 'open_price',
@@ -35,6 +48,24 @@ def _fill_from(new_row: dict, src_row: pd.Series, col_map: dict[str, str]):
     for target_col, src_col in col_map.items():
         if src_col in src_row.index:
             new_row[target_col] = float(src_row.get(src_col, 0.0))
+
+
+def merge_fund_flow(df: pd.DataFrame, stock_code: str) -> pd.DataFrame:
+    """读本地资金流 Parquet → drop 重复列 → 按 date 左连接 merge。缺失列安全填 0.0。"""
+    flow_df = load_stock_fund_flow(stock_code)
+    if flow_df is None or flow_df.empty:
+        for _c in _FUND_FLOW_COLS:
+            df[_c] = 0.0
+        return df
+    flow_df = flow_df.drop(columns=[c for c in _FUND_DROP_COLS if c in flow_df.columns],
+                           errors='ignore')
+    df = df.merge(flow_df, on='date', how='left')
+    for _c in _FUND_FLOW_COLS:
+        if _c in df.columns:
+            df[_c] = df[_c].fillna(0.0)
+        else:
+            df[_c] = 0.0
+    return df
 
 
 def append_today_row(df: pd.DataFrame, stock_code: str,

@@ -10,36 +10,9 @@
 import pandas as pd
 
 # ---------- 本地模块 ----------
-from src.data.loader import load_stock_history, load_indicator_cache, load_stock_fund_flow
-from src.data.tools import append_today_row, attach_name_value
+from src.data.loader import load_stock_history, load_indicator_cache
+from src.data.tools import merge_fund_flow, append_today_row, attach_name_value
 from .indicator_compute import compute_indicators_realtime, compute_indicators_backtest
-
-_FLOW_DROP_COLS = ['close_price', 'price_change_pct']
-_FLOW_COLS = [
-    'main_net_inflow_amount', 'main_net_inflow_pct',
-    'huge_net_inflow_amount', 'huge_net_inflow_pct',
-    'large_net_inflow_amount', 'large_net_inflow_pct',
-    'medium_net_inflow_amount', 'medium_net_inflow_pct',
-    'small_net_inflow_amount', 'small_net_inflow_pct',
-]
-
-
-def _merge_fund_flow(df: pd.DataFrame, stock_code: str) -> pd.DataFrame:
-    """读本地资金流 Parquet → drop 重复列 → 按 date 左连接 merge。"""
-    flow_df = load_stock_fund_flow(stock_code)
-    if flow_df is None or flow_df.empty:
-        for _c in _FLOW_COLS:
-            df[_c] = 0.0
-        return df
-    flow_df = flow_df.drop(columns=[c for c in _FLOW_DROP_COLS if c in flow_df.columns],
-                           errors='ignore')
-    df = df.merge(flow_df, on='date', how='left')
-    for _c in _FLOW_COLS:
-        if _c in df.columns:
-            df[_c] = df[_c].fillna(0.0)
-        else:
-            df[_c] = 0.0
-    return df
 
 
 def build_realtime_indicator_df(stock_code: str,
@@ -52,7 +25,7 @@ def build_realtime_indicator_df(stock_code: str,
     raw_df = load_stock_history(stock_code)
     if raw_df is None or len(raw_df) < 100:
         return None
-    raw_df = _merge_fund_flow(raw_df, stock_code)
+    raw_df = merge_fund_flow(raw_df, stock_code)
     raw_df = append_today_row(raw_df, stock_code, spot_df, fund_rank_df)
     df = compute_indicators_realtime(raw_df, stock_code=stock_code)
     df = attach_name_value(df, stock_code, spot_df)
@@ -68,7 +41,7 @@ def build_precompute_indicator_df(stock_code: str) -> pd.DataFrame | None:
     raw_df = load_stock_history(stock_code)
     if raw_df is None or len(raw_df) < 100:
         return None
-    raw_df = _merge_fund_flow(raw_df, stock_code)
+    raw_df = merge_fund_flow(raw_df, stock_code)
     return compute_indicators_backtest(raw_df, stock_code=stock_code)
 
 

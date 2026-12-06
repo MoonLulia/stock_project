@@ -41,7 +41,6 @@ _PROC_GLOBAL_LAST_BIND_ROUND_ID: Optional[Any] = None            # 同round_id�
 
 # --- 缓存层（跨轮保留，省 IO/CPU） ---
 _PROC_GLOBAL_IND_CACHE: Optional[Dict[str, Any]] = None          # {code: ind_df} 指标结果缓存（不含今日行）
-_PROC_GLOBAL_NAME_VALUE_CACHE: Optional[Dict[str, Any]] = None   # {code: (name, value)} 省每轮重复 try/except 3s+
 _PROC_GLOBAL_HIST_FAIL_SET: Optional[set] = None                 # {code} 读失败/长度不足，省重复IO
 
 # --- 缓存统计（每轮清零） ---
@@ -129,7 +128,7 @@ def _proc_pool_init():
     global _PROC_GLOBAL_SPOT_DF, _PROC_GLOBAL_FUND_RANK_DF
     global _PROC_GLOBAL_ENABLED_STRATEGIES, _PROC_GLOBAL_SHARED_STOCKS
     global _PROC_GLOBAL_TODAY_TS, _PROC_GLOBAL_LAST_ROUND_ID, _PROC_GLOBAL_LAST_BIND_ROUND_ID
-    global _PROC_GLOBAL_IND_CACHE, _PROC_GLOBAL_NAME_VALUE_CACHE, _PROC_GLOBAL_HIST_FAIL_SET
+    global _PROC_GLOBAL_IND_CACHE, _PROC_GLOBAL_HIST_FAIL_SET
     global _PROC_GLOBAL_CACHE_STAT
     global _BIND_BUCKETS, _PROC_GLOBAL_WORKER_ID
 
@@ -148,7 +147,6 @@ def _proc_pool_init():
 
     # --- 缓存层 ---
     _PROC_GLOBAL_IND_CACHE = {}
-    _PROC_GLOBAL_NAME_VALUE_CACHE = {}
     _PROC_GLOBAL_HIST_FAIL_SET = set()
 
     # --- 缓存统计 ---
@@ -378,67 +376,24 @@ def _ctx_check_sentinel(_):
 
 
 # ==============================================================================
-# 【缓存加载器 · P0 重构版】子进程内单股核心加载（IND_CACHE + mmap + NAME_CACHE）
+# 【缓存加载器 · P0 重构版】子进程内单股核心加载（IND_CACHE + tools 统一封装）
 # ==============================================================================
 
 def _cached_load_and_compute_global(code, spot_df_arg=None):
     """【P0 重构版 · 子进程内 · 单股核心加载函数】
-    每支股票调用 1 次：IND_CACHE 省 CPU + mmap 读省内存 + NAME_VALUE_CACHE 省解析。
+    每支股票调用 1 次：IND_CACHE 省 CPU + tools 统一封装数据组装。
     """
-    from src.data.loader import load_stock_history, load_stock_fund_flow
-    from src.data.tools import append_today_row
+    from src.data.loader import load_stock_history
+    from src.data.tools import merge_fund_flow, append_today_row, attach_name_value
 
     spot_df = _PROC_GLOBAL_SPOT_DF
     fund_rank_df = _PROC_GLOBAL_FUND_RANK_DF
-
-    _FLOW_DROP_COLS = ['close_price', 'price_change_pct']
-    _FLOW_COLS = [
-        'main_net_inflow_amount', 'main_net_inflow_pct',
-        'huge_net_inflow_amount', 'huge_net_inflow_pct',
-        'large_net_inflow_amount', 'large_net_inflow_pct',
-        'medium_net_inflow_amount', 'medium_net_inflow_pct',
-        'small_net_inflow_amount', 'small_net_inflow_pct',
-    ]
-
-    def _merge_fund_flow(df):
-        flow_df = load_stock_fund_flow(code)
-        if flow_df is None or flow_df.empty:
-            for _c in _FLOW_COLS:
-                df[_c] = 0.0
-            return df
-        flow_df = flow_df.drop(columns=[c for c in _FLOW_DROP_COLS if c in flow_df.columns],
-                               errors='ignore')
-        df = df.merge(flow_df, on='date', how='left')
-        for _c in _FLOW_COLS:
-            if _c in df.columns:
-                df[_c] = df[_c].fillna(0.0)
-            else:
-                df[_c] = 0.0
-        return df
 
     # ==========================
     # 0. 失败哨兵
     # ==========================
     if code in _PROC_GLOBAL_HIST_FAIL_SET:
         return None
-
-    # ==========================
-    # 辅助：一次性解析 name/value（优先 NAME_VALUE_CACHE → spot → Parquet 兜底）
-    # ==========================
-    def _get_name_value():
-        cached = _PROC_GLOBAL_NAME_VALUE_CACHE.get(code)
-        if cached is not None:
-            return cached
-        if spot_df is not None and code in spot_df.index:
-            spot = spot_df.loc[code]
-            nm = str(spot.get('stock_name', code))
-            if not nm or nm == 'nan':
-                nm = code
-            pr = float(spot.get('circulating_market_cap', 0.0))
-        else:
-            nm, pr = code, 0.0
-        _PROC_GLOBAL_NAME_VALUE_CACHE[code] = (nm, pr)
-        return nm, pr
 
     # ==========================
     # 1. IND_CACHE：先查 CPU 密集产物的缓存
@@ -453,10 +408,8 @@ def _cached_load_and_compute_global(code, spot_df_arg=None):
             _PROC_GLOBAL_HIST_FAIL_SET.add(code)
             _PROC_GLOBAL_IND_CACHE[code] = False
             return None
-        raw_df = _merge_fund_flow(raw_df)
-        nm, pr = _get_name_value()
-        raw_df['stock_name'] = nm
-        raw_df['stock_value'] = pr
+        raw_df = merge_fund_flow(raw_df, code)
+        raw_df = attach_name_value(raw_df, code, spot_df)
         ind_cached = compute_indicators_realtime(raw_df, stock_code=code)
         _PROC_GLOBAL_IND_CACHE[code] = ind_cached
         _last_raw_df_for_append = raw_df
@@ -467,10 +420,8 @@ def _cached_load_and_compute_global(code, spot_df_arg=None):
             _PROC_GLOBAL_HIST_FAIL_SET.add(code)
             _PROC_GLOBAL_IND_CACHE[code] = False
             return None
-        raw_df = _merge_fund_flow(raw_df)
-        nm, pr = _get_name_value()
-        raw_df['stock_name'] = nm
-        raw_df['stock_value'] = pr
+        raw_df = merge_fund_flow(raw_df, code)
+        raw_df = attach_name_value(raw_df, code, spot_df)
         _last_raw_df_for_append = raw_df
 
     # ================================================================
@@ -478,9 +429,7 @@ def _cached_load_and_compute_global(code, spot_df_arg=None):
     # ================================================================
     hist = _last_raw_df_for_append
     df_with_today = append_today_row(hist.copy(), code, spot_df, fund_rank_df)
-    nm, pr = _get_name_value()
-    df_with_today['stock_name'] = nm
-    df_with_today['stock_value'] = pr
+    df_with_today = attach_name_value(df_with_today, code, spot_df)
     return compute_indicators_realtime(df_with_today, stock_code=code)
 
 
