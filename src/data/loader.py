@@ -1,10 +1,12 @@
-﻿"""行情数据加载器：从本地 Parquet 读取历史行情（纯数据、纯历史、纯纯净净）。"""
+﻿"""行情数据加载器：从本地 Parquet 读取历史行情 / 指标缓存 / 静态表。
 
-from pathlib import Path
-
-import pandas as pd
+本模块是 data 层唯一公开的本地数据读取接口，业务层所有本地 parquet 读取
+都应通过这里暴露的函数进行，禁止在业务代码里直接 read_parquet / 拼路径。
+"""
 
 import logging
+
+import pandas as pd
 
 from src.utils.paths import (
     STOCK_DAILY_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR, STOCK_INDICATORS_DIR,
@@ -18,44 +20,48 @@ logger = logging.getLogger(__name__)
 
 
 def load_stock_history(stock_code: str) -> pd.DataFrame | None:
-    """读取单只股票的日线历史行情（apply_contract 转英文列名）。"""
-    return _load_history_parquet(
-        contracts.STOCK_HIST_SCHEMA,
-        STOCK_DAILY_DIR,
-        stock_code,
-    )
-
-
-def load_etf_history(etf_code: str) -> pd.DataFrame | None:
-    """读取 ETF 日线历史行情。"""
-    return _load_history_parquet(
-        contracts.ETF_HIST_SCHEMA,
-        ETF_DAILY_DIR,
-        etf_code,
-    )
-
-
-def load_lof_history(lof_code: str) -> pd.DataFrame | None:
-    """读取 LOF 日线历史行情。"""
-    return _load_history_parquet(
-        contracts.LOF_HIST_SCHEMA,
-        LOF_DAILY_DIR,
-        lof_code,
-    )
-
-
-def _load_history_parquet(schema: dict, directory: Path, code: str) -> pd.DataFrame | None:
-    """通用 parquet 读取 + apply_contract，返回纯历史行情 DataFrame。"""
-    path = directory / f"{code}.parquet"
+    """读取单只股票的日线历史行情（apply_contract 转英文列名，按 date 升序）。"""
+    path = STOCK_DAILY_DIR / f"{stock_code}.parquet"
     df = read_parquet_safe(path)
     if df is None or df.empty:
         return None
-
     try:
-        df = apply_contract(df, schema, expected_en_cols=set(schema.values()))
+        df = apply_contract(df, contracts.STOCK_HIST_SCHEMA,
+                            expected_en_cols=set(contracts.STOCK_HIST_SCHEMA.values()))
     except ValueError as e:
         raise ValueError(f"列名校验失败 {path}: {e}") from e
+    df['date'] = pd.to_datetime(df['date'])
+    df = df.sort_values('date').reset_index(drop=True)
+    return df
 
+
+def load_etf_history(etf_code: str) -> pd.DataFrame | None:
+    """读取 ETF 日线历史行情（apply_contract 转英文列名，按 date 升序）。"""
+    path = ETF_DAILY_DIR / f"{etf_code}.parquet"
+    df = read_parquet_safe(path)
+    if df is None or df.empty:
+        return None
+    try:
+        df = apply_contract(df, contracts.ETF_HIST_SCHEMA,
+                            expected_en_cols=set(contracts.ETF_HIST_SCHEMA.values()))
+    except ValueError as e:
+        raise ValueError(f"列名校验失败 {path}: {e}") from e
+    df['date'] = pd.to_datetime(df['date'])
+    df = df.sort_values('date').reset_index(drop=True)
+    return df
+
+
+def load_lof_history(lof_code: str) -> pd.DataFrame | None:
+    """读取 LOF 日线历史行情（apply_contract 转英文列名，按 date 升序）。"""
+    path = LOF_DAILY_DIR / f"{lof_code}.parquet"
+    df = read_parquet_safe(path)
+    if df is None or df.empty:
+        return None
+    try:
+        df = apply_contract(df, contracts.LOF_HIST_SCHEMA,
+                            expected_en_cols=set(contracts.LOF_HIST_SCHEMA.values()))
+    except ValueError as e:
+        raise ValueError(f"列名校验失败 {path}: {e}") from e
     df['date'] = pd.to_datetime(df['date'])
     df = df.sort_values('date').reset_index(drop=True)
     return df
@@ -82,12 +88,30 @@ def load_indicator_cache(stock_code: str) -> pd.DataFrame | None:
 
 def load_stock_spot_snapshot() -> pd.DataFrame | None:
     """读取全市场实时行情截面快照（当天一次性，所有股票一行，已 apply_contract 转英文列名）。"""
-    return _load_static_parquet(contracts.SPOT_SCHEMA, STOCK_SPOT_PARQUET, "实时行情快照")
+    df = read_parquet_safe(STOCK_SPOT_PARQUET)
+    if df is None or df.empty:
+        logger.warning("实时行情快照为空或不存在")
+        return None
+    try:
+        df = apply_contract(df, contracts.SPOT_SCHEMA,
+                            expected_en_cols=set(contracts.SPOT_SCHEMA.values()))
+    except ValueError as e:
+        raise ValueError(f"列名校验失败 {STOCK_SPOT_PARQUET}: {e}") from e
+    return df
 
 
 def load_board_industry() -> pd.DataFrame | None:
     """读取行业板块成分映射表（静态低频数据，已 apply_contract 转英文列名）。"""
-    return _load_static_parquet(contracts.BOARD_CONS_SCHEMA, BOARD_INDUSTRY_PARQUET, "行业板块映射表")
+    df = read_parquet_safe(BOARD_INDUSTRY_PARQUET)
+    if df is None or df.empty:
+        logger.warning("行业板块映射表为空或不存在")
+        return None
+    try:
+        df = apply_contract(df, contracts.BOARD_CONS_SCHEMA,
+                            expected_en_cols=set(contracts.BOARD_CONS_SCHEMA.values()))
+    except ValueError as e:
+        raise ValueError(f"列名校验失败 {BOARD_INDUSTRY_PARQUET}: {e}") from e
+    return df
 
 
 def load_trade_calendar() -> pd.DataFrame | None:
@@ -96,17 +120,4 @@ def load_trade_calendar() -> pd.DataFrame | None:
     if df is None or df.empty:
         logger.warning("交易日历为空或不存在")
         return None
-    return df
-
-
-def _load_static_parquet(schema: dict, path: Path, label: str) -> pd.DataFrame | None:
-    """通用静态 parquet 读取 + apply_contract（区别于 _load_history_parquet：不做 date 排序）。"""
-    df = read_parquet_safe(path)
-    if df is None or df.empty:
-        logger.warning(f"{label}为空或不存在")
-        return None
-    try:
-        df = apply_contract(df, schema, expected_en_cols=set(schema.values()))
-    except ValueError as e:
-        raise ValueError(f"列名校验失败 {path}: {e}") from e
     return df
