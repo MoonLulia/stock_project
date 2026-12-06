@@ -210,7 +210,7 @@ from src.core import BaseStrategy, FieldDef, register_strategy_class
 
 - **禁止用 PowerShell 重写已有代码文件**：`(Get-Content file).Replace(...) | Set-Content file` 会把 UTF-8（带中文/emoji）文件破坏成 GBK 或无 BOM UTF-8，导致 Python `UnicodeDecodeError`。改代码只能用 Edit 工具做精确替换，PowerShell 命令仅限用于**读取**（Select-String、Select-Object、git 输出等）
 - **禁止使用 Edit 工具的 `replace_all=true`**：多文件或多处修改时，逐个精确 Edit 定位替换。`replace_all` 会无差别替换所有匹配（包括注释、日志、字符串常量），极易误改。哪怕改的是同一个数字出现在 5 处，也逐个 Edit 手动定位
-- **禁止任何脚本批量修改源码**：不管是 `python -c` 内联脚本、还是 `.tmp/xxx.py` 临时脚本、还是 RunCommand 里的 PowerShell 重定向写文件——**所有对 `.py` 源码文件的修改，一律只能用 Edit 工具逐个文件精确操作**。脚本批量修改极易产生：双空行残留、marker 错位、代码块边界计算错误、跳过文件等隐蔽 bug（2026-11-26 教训：脚本批量交换属性块导致双空行和 marker 缺失；2026-12-02 教训：用 PowerShell `Set-Content` 写的 Python 脚本处理 executor.py/engine.py 加 assert 校验，脚本里写死 4 空格缩进，但原文件 atomic_write_csv 行是在多层函数嵌套内（8-12 空格），导致 assert 行比 atomic_write_csv 多 2 空格产生 IndentationError，必须 git checkout 两个文件后重跑正确版本）。脚本只允许用于**只读扫描/验证**（如统计某个模式在哪些文件出现），绝不允许用于写回修改
+- **禁止任何脚本批量修改源码**：不管是 `python -c` 内联脚本、还是 `.tmp/xxx.py` 临时脚本、还是 RunCommand 里的 PowerShell 重定向写文件——**所有对 `.py` 源码文件的修改，一律只能用 Edit 工具逐个文件精确操作**。脚本批量修改极易产生：双空行残留、marker 错位、代码块边界计算错误、跳过文件等隐蔽 bug（2026-11-26 教训：脚本批量交换属性块导致双空行和 marker 缺失；2026-12-02 教训：用 PowerShell `Set-Content` 写的 Python 脚本处理 position_manager.py/engine.py 加 assert 校验，脚本里写死 4 空格缩进，但原文件 atomic_write_csv 行是在多层函数嵌套内（8-12 空格），导致 assert 行比 atomic_write_csv 多 2 空格产生 IndentationError，必须 git checkout 两个文件后重跑正确版本）。脚本只允许用于**只读扫描/验证**（如统计某个模式在哪些文件出现），绝不允许用于写回修改
 
 ### 代码-文档同步 & AGENTS.md 自身写作规则（强制）
 
@@ -225,7 +225,7 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 
 #### 写 AGENTS.md 自身的禁令（本文件自己怎么写）
 
-- ❌ **禁止写精确代码行号**：行号随代码改动必然过期。引用代码位置用**函数名 + 逻辑描述**（如 `execute_buy_action_and_update_records` 函数内持仓去重 guard）
+- ❌ **禁止写精确代码行号**：行号随代码改动必然过期。引用代码位置用**函数名 + 逻辑描述**（如 `execute_buy` 函数内持仓去重 guard）
 - ❌ **禁止写开发流水账、版本历史、调参过程**：只写规则和结论
 - ❌ **禁止代码与文档分开 commit**：代码改动和 AGENTS.md 里被它影响的条目，必须一起改、一起 commit
 - ❌ **禁止 CommonMark 有序列表从 0 开头 / 不连续**：`1. 2. 3.` 必须从 1 连续编号，不能 `0.` 开头、不能跳号、不能重复。优先级用 emoji（🔴）或括号标注，不搞编号插队
@@ -625,12 +625,12 @@ fetcher 返回 df（akshare 原始 dtype）
 
 | 路径 | 内容 | 写入方 | 读取方 | 刷新时机 |
 |------|------|--------|--------|---------|
-| `market_data/runtime/account_data.csv` | 账户资金/总资产 | `src/trading/executor.py` | 主循环每轮 | 盘中每轮刷新（无固定间隔） |
-| `market_data/runtime/position_data.csv` | 当前持仓明细 | `src/trading/executor.py` | 卖出/选股/尾盘更新 | 有交易时实时 + 收盘后更新持仓天数 |
-| `market_data/runtime/trade_log.csv` | 买卖交易记录 | `src/trading/executor.py` | 尾盘消息 + 回测 | 有交易时实时 |
+| `market_data/runtime/account_data.csv` | 账户资金/总资产 | `src/trading/position_manager.py` | 主循环每轮 | 盘中每轮刷新（无固定间隔） |
+| `market_data/runtime/position_data.csv` | 当前持仓明细 | `src/trading/position_manager.py` | 卖出/选股/尾盘更新 | 有交易时实时 + 收盘后更新持仓天数 |
+| `market_data/runtime/trade_log.csv` | 买卖交易记录 | `src/trading/position_manager.py` | 尾盘消息 + 回测 | 有交易时实时 |
 | `market_data/runtime/chosen_stock.csv` | 选股结果 | `src/trading/engine.py` | 买入轮 + 日志 | 选股阶段写入 |
 
-**运行时 CSV 写入列名校验（强制）**：所有向上述 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加一行 `assert set(df.columns) == 对应的 COLUMNS 常量`（常量定义在 `src/data/internal_contracts.py`）。改写入列时必须同步更新 internal_contracts.py 里的 frozenset——assert 是"写磁盘前最后一道安检门"，漏列/多列会在写入瞬间爆炸，错误信息精确到差集（缺少哪几列 / 多余哪几列）。executor.py 10 处 + engine.py 1 处已全覆盖。
+**运行时 CSV 写入列名校验（强制）**：所有向上述 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加一行 `assert set(df.columns) == 对应的 COLUMNS 常量`（常量定义在 `src/data/internal_contracts.py`）。改写入列时必须同步更新 internal_contracts.py 里的 frozenset——assert 是"写磁盘前最后一道安检门"，漏列/多列会在写入瞬间爆炸，错误信息精确到差集（缺少哪几列 / 多余哪几列）。position_manager.py 10 处 + engine.py 1 处已全覆盖。
 
 #### src/data/updater.py 线程池配置（影响数据更新速度）
 
@@ -678,8 +678,8 @@ fetcher 返回 df（akshare 原始 dtype）
 
 | 文件 | 职责 | 列名风格 | 适用对象 |
 |------|------|---------|---------|
-| `akshare_contracts.py` | **上游 API 契约** — akshare 返回的 Parquet 原始中文列 → 消费端英文列 | 磁盘存中文（保真快照），消费端 `apply_contract()` 翻译为英文 | 所有从 Parquet 读取的模块（scheduler/executor/loader/backtest/indicator_pipeline） |
-| `internal_contracts.py` | **内部运行时契约** — executor/engine 自己定义的 CSV 格式 | 中文（给人看 + 通达信风格一致，无上游 API 风险） | `market_data/runtime/` 下 4 个 CSV（account / position / trade_log / chosen_stock） |
+| `akshare_contracts.py` | **上游 API 契约** — akshare 返回的 Parquet 原始中文列 → 消费端英文列 | 磁盘存中文（保真快照），消费端 `apply_contract()` 翻译为英文 | 所有从 Parquet 读取的模块（scheduler/gui_automation/position_manager/loader/backtest/indicator_pipeline） |
+| `internal_contracts.py` | **内部运行时契约** — position_manager/engine 自己定义的 CSV 格式 | 中文（给人看 + 通达信风格一致，无上游 API 风险） | `market_data/runtime/` 下 4 个 CSV（account / position / trade_log / chosen_stock） |
 
 ##### akshare_contracts.py 关键约束
 
@@ -697,8 +697,8 @@ fetcher 返回 df（akshare 原始 dtype）
 ##### internal_contracts.py 关键约束
 
 - 4 个 CSV 的列定义为 `list` 常量（单一真相源，同时承担完整性校验 + 写入顺序）：`ACCOUNT_ORDER`、`POSITION_ORDER`、`TRADE_LOG_ORDER`、`CHOSEN_STOCK_ORDER`
-- **所有向这 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加 `assert set(df.columns) == set(对应_ORDER)`** — executor.py 10 处 + engine.py 1 处，共 11 处已强制。改写入列时只需改 internal_contracts.py 里对应的 list
-- 列名用中文是因为 runtime CSV 同时给**人手动查看/修正**，跟通达信导出风格一致。如果将来想统一英文，只改 internal_contracts.py list 值 + executor/engine 里引用常量替换硬编码即可，影响范围清晰可控
+- **所有向这 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加 `assert set(df.columns) == set(对应_ORDER)`** — position_manager.py 10 处 + engine.py 1 处，共 11 处已强制。改写入列时只需改 internal_contracts.py 里对应的 list
+- 列名用中文是因为 runtime CSV 同时给**人手动查看/修正**，跟通达信导出风格一致。如果将来想统一英文，只改 internal_contracts.py list 值 + position_manager/engine 里引用常量替换硬编码即可，影响范围清晰可控
 
 ##### 行情原始列映射速查（akshare_contracts.py STOCK_COLUMN_MAP）
 
@@ -1072,13 +1072,13 @@ def should_sell(self, ind, i, position, current_time):
 
 #### 费用计算：共享模块 vs 独立路径的例外
 
-回测 vs 实盘规则说"回测 vs 实盘的信号逻辑必须分开"，但**费用计算是共享的**——`src/rules/fees.py` 提供统一口径的费率函数，回测 `PositionManager` 和实盘 `executor.py` 都调它：
+回测 vs 实盘规则说"回测 vs 实盘的信号逻辑必须分开"，但**费用计算是共享的**——`src/rules/fees.py` 提供统一口径的费率函数，回测 `PositionManager` 和实盘 `position_manager.py` 都调它：
 - `calc_buy_fees` / `calc_sell_fees` — 单笔费用计算（佣金万2.5 最低5元 + 过户费万1 + 印花税万5 卖出单边）
 - `calc_buy_total_cost` — 买入总成本（含买入手续费）
 - `calc_sell_proceeds_and_profit` — 卖出净收入 + 实际盈亏（按卖出比例分摊买入成本）
 - `calc_max_buy_units` — 可用资金精算最大可买数量（先粗估再精确迭代试算，确保总支出 ≤ 可用资金）
 
-**铁律**：费率调整只改 `fees.py` 一处。回测 `PositionManager` 和实盘 `executor` 禁止各自硬编码费率或复制计算逻辑——如果在回测/实盘代码里看到 `0.00025` 之类的裸数字，直接改成调 `fees.py` 的函数。
+**铁律**：费率调整只改 `fees.py` 一处。回测 `PositionManager` 和实盘 `position_manager` 禁止各自硬编码费率或复制计算逻辑——如果在回测/实盘代码里看到 `0.00025` 之类的裸数字，直接改成调 `fees.py` 的函数。
 
 > 同一套独立原则在**指标计算层**的应用见「数据层 → 指标计算（回测 vs 实盘两条独立路径，互不干扰）」（指标计算是独立的，不走共享）。
 
@@ -1145,7 +1145,7 @@ def should_sell(self, ind, i, position, current_time):
 
 流转链（实盘）：`target_price`（策略内）→ detect_signal/should_buy 接口返回时叫 `buy_price` → **engine 硬编码丢弃，用下单时刻 `ind.close_price[i]` 覆盖为最终成交价** → position CSV → should_sell 读出时叫 `real_buy_price`
 
-> **detect_signal 返回的 `buy_price` 不是最终成交价**（engine 强制覆盖），它只用于 should_buy 内部做"现价是否在目标价内"的验证（如法拉利法 `cur_price > target_price → 暂缓买入`）。executor docstring 明确要求：传入 executor 的必须是下单时刻的实时市价，严禁策略计算的理论价。
+> **detect_signal 返回的 `buy_price` 不是最终成交价**（engine 强制覆盖），它只用于 should_buy 内部做"现价是否在目标价内"的验证（如法拉利法 `cur_price > target_price → 暂缓买入`）。position_manager docstring 明确要求：传入 execute_buy 的必须是下单时刻的实时市价，严禁策略计算的理论价。
 
 #### 实盘关键约束（违反即 bug）
 
@@ -1221,7 +1221,7 @@ reason 格式规范遵循 CLIENT_RULES 模板；空串 `""` = 静默拒绝不打
 
 三种静态模式（'all'/板块/列表）的 resolver 代码独立拷贝（不 import 回测层），边界干净。
 
-**白名单内连接时机**：`src/trading/selection_filter.py` `apply_pre_filter_funnel` 的 **Step 1**（漏斗第一步，非 `'all'` 模式才执行）。白名单解析出的代码跟全市场 spot_df 做内连接，之后继续跑 ST 剔除 / 主板过滤 / 涨跌停 / 价格区间 等 8 步粗筛（Step 2-9）。
+**白名单内连接时机**：`engine.py` `apply_pre_filter_funnel` 的 **Step 1**（漏斗第一步，非 `'all'` 模式才执行）。白名单解析出的代码跟全市场 spot_df 做内连接，之后继续跑 ST 剔除 / 主板过滤 / 涨跌停 / 价格区间 等 8 步粗筛（Step 2-9）。
 
 **边界铁律（不静默放宽）**：用户明确选择非 `'all'` 模式 = 明确指定选股边界。解析失败时**绝不 fallback 全市场**：
 - `'hot_rank_top100'` 拉取失败（网络/限流）→ 白名单为空 → Step 1 内连接后选股池变空 → 本轮不买任何新股票（卖出照常）
@@ -1297,8 +1297,8 @@ stock_trade.py
   │       ├── should_run_trading()=True（09:30~14:57 盘中）
   │       │   ├── update_stock_spot()           ← 拉全量实时行情（A 股全部）→ fetcher 剥序号列 → 落盘 STOCK_SPOT_PARQUET
   │       │   ├── sell_stock_action()             ← 先卖：持仓卖出检查（一字板不卖 → 化境卖出30min）
-  │       │   ├── choose_stock_action()           ← 选股：stock_pool_resolver 白名单(Step 1) + limit.apply_pre_filter_funnel(9步粗筛) → multiprocessing.Pool(28 硬上限常驻进程池 → worker_pool._chunk_worker_global 并行 detect_signal)
-  │       │   ├── buy_stock_action()              ← 后买：should_buy 确认 → TradeAction.buy_stock()（pywinauto → 通达信 GUI）
+  │       │   ├── choose_stock_action()           ← 选股：stock_pool_resolver 白名单(Step 1) + engine.apply_pre_filter_funnel(9步粗筛) → multiprocessing.Pool(28 硬上限常驻进程池 → worker_pool._chunk_worker_global 并行 detect_signal)
+  │       │   ├── buy_stock_action()              ← 后买：should_buy 确认 → position_manager.execute_buy() → TradeAction.place_buy_order()（pywinauto → 通达信 GUI）
   │       │   └── 无 sleep，立即启动下一轮
   │       │
   │       └── is_close_of_day()=True（15:00 收盘后）
@@ -1419,8 +1419,8 @@ if __name__ == '__main__':       # ← Windows spawn 必须，否则无限递归
 
 #### 买入执行层 guard 与统计计数
 
-**executor guard 链**（engine 的 `buy_stock_action` → executor `execute_buy_action_and_update_records`）：
-executor 内部有多层 guard 会 `continue` 跳过实际执行（均位于 `execute_buy_action_and_update_records` 函数体内）：
+**position_manager guard 链**（engine 的 `buy_stock_action` → position_manager `execute_buy`）：
+position_manager 内部有多层 guard 会提前返回 False 跳过实际执行（均位于 `execute_buy` 函数体内）：
 | # | 跳过条件 |
 |---|---------|
 | ① | `buy_quantity <= 0`（没钱买） |
@@ -1429,7 +1429,7 @@ executor 内部有多层 guard 会 `continue` 跳过实际执行（均位于 `ex
 | ④ | 南京证券账户A不买0开头股票 |
 | ⑤ | 策略 max_positions 超限 |
 
-**guard 触发后 engine 侧表现**：任一层 guard 触发 `continue` → executor 跳过实际下单 → 跳过 `actually_bought = True` 赋值 → 函数末尾 `return False` → engine 外层 `if executor(...) return True: success_count += 1` 条件不满足 → **position CSV 不写行、不打"执行买入"日志**；但 engine summary 里会计入 `executor_guard_skip_count`（引擎层约束跳过），确保 `total_checked = success + sum(所有拒绝项)` 数字闭合。debug 时如果发现日志里"选股命中 N 只"但实际持仓没变，看一下是不是 guard 挡了（executor 内部每层 guard 都有自己的 logger.warning 记录具体跳过原因）。
+**guard 触发后 engine 侧表现**：任一层 guard 触发 → position_manager.execute_buy 返回 False → 跳过 CSV 写入 → 函数末尾 `return False` → engine 外层 `if execute_buy(...) return True: success_count += 1` 条件不满足 → **position CSV 不写行、不打"执行买入"日志**；但 engine summary 里会计入 `position_manager_guard_skip_count`（引擎层约束跳过），确保 `total_checked = success + sum(所有拒绝项)` 数字闭合。debug 时如果发现日志里"选股命中 N 只"但实际持仓没变，看一下是不是 guard 挡了（position_manager 内部每层 guard 都有自己的 logger.warning 记录具体跳过原因）。
 
 #### 策略相关日志必须带策略名（强制）
 
@@ -1479,7 +1479,7 @@ ind.high_price[i] == ind.low_price[i]                          # 全天只有一
 | 科创板 | `688` | 0.20 | 涨幅 ≥ 19.5% | 跌幅 ≤ -19.5% |
 | 北交所 | `4xx/8xx` | 0.30 | 涨幅 ≥ 29.5% | 跌幅 ≤ -29.5% |
 
-> **关于 ST 股**：`get_limit_pct_by_code(stock_code)` 仅按**股票代码前缀**判断板块（688/300/301→20%、4/8→30%、其他→10%），ST 标识在股票名称里不在代码里，所以**本函数不区分 ST 股**。ST 股在实盘选股环节（`trading/selection_filter.py` → 名称过滤步骤）已被完全剔除，涨跌停计算不涉及 ST 股场景，因此此函数不处理 ST 股 5% 幅度是有意为之。
+> **关于 ST 股**：`get_limit_pct_by_code(stock_code)` 仅按**股票代码前缀**判断板块（688/300/301→20%、4/8→30%、其他→10%），ST 标识在股票名称里不在代码里，所以**本函数不区分 ST 股**。ST 股在实盘选股环节（`engine.py` → 名称过滤步骤）已被完全剔除，涨跌停计算不涉及 ST 股场景，因此此函数不处理 ST 股 5% 幅度是有意为之。
 
 ##### 0.5% 容差的设计原因（跨引擎通用）
 
@@ -1508,7 +1508,7 @@ IEEE754 双精度浮点中，0.1、0.005、0.195 等十进制数是无限循环�
 
 `1e-9` 是安全值：占 10 元股价的 0.00001 分，远小于任何真实交易精度；但足够覆盖 IEEE754 双精度在加减乘除后的截断误差（标准科学计算领域共识）。
 
-回测侧常量名 `_LIMIT_EPSILON` 定义在 `src/rules/limit.py`（L56），实盘侧 `engine.py` 有一处内联的 `1e-9`（L553）。`selection_filter.py` 不自己算涨跌停，统一 import `rules.limit` 的函数。
+回测侧常量名 `_LIMIT_EPSILON` 定义在 `src/rules/limit.py`，实盘侧 `engine.py` 有一处内联的 `1e-9`。`engine.py` 不自己算涨跌停，统一 import `rules.limit` 的函数。
 
 **全链路统一用 0.5% 容差（跨引擎通用）**：
 | 用途 | 函数 | 文件 |
@@ -1623,7 +1623,7 @@ finally:
 
 ## GUI 自动化铁律
 
-`src/trading/executor.py` 通达信 GUI 自动化层经多轮重构，以下是踩过的坑和必须遵守的规则。**修改 executor 相关代码前必须读完本节**。
+`src/trading/gui_automation.py` 通达信 GUI 自动化层经多轮重构，以下是踩过的坑和必须遵守的规则。**修改 GUI 自动化相关代码前必须读完本节**。
 
 ### 1. pyautogui click 后鼠标必然遮挡（高频坑）
 
@@ -1709,7 +1709,7 @@ connect hexin.exe → set_focus + maximize（确保主窗口在最前可见）
 | 目录 | 内容 | 删除后果 |
 |------|------|---------|
 | `market_data/raw/` | 原始行情 Parquet（日线/资金流/指标缓存/筹码/板块等） | 日线/ETF/指数/指标缓存可以通过 akshare 重拉重算；但 **stock_cyq（筹码快照）、board_cons_raw（板块历史成分）、stock_fund_flow（远期资金流）** 接口只返回当前/近期数据，**删了就是永久丢失** |
-| `market_data/runtime/` | 实盘运行时 CSV（账户/持仓/交易日志/选股） | **绝对不要删**——这些是 executor/engine 自己写的实盘状态，不是从 akshare 拉的，删了没有任何接口能恢复 |
+| `market_data/runtime/` | 实盘运行时 CSV（账户/持仓/交易日志/选股） | **绝对不要删**——这些是 position_manager/engine 自己写的实盘状态，不是从 akshare 拉的，删了没有任何接口能恢复 |
 | `output/` | 日志 + 回测 Excel 报告 | 日志可从运行时重查，回测报告可重新跑回测生成 |
 
 ### Parquet 目录命名规则（强制）
