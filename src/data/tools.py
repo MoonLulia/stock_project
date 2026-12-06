@@ -6,6 +6,36 @@ from datetime import datetime
 # ---------- 第三方库 ----------
 import pandas as pd
 
+# ---------- 模块级常量 ----------
+# 今日行字段映射表：{ df 目标列 : spot_df 源列 }
+_SPOT_COL_MAP = {
+    'open_price': 'open_price',
+    'close_price': 'last_price',
+    'high_price': 'high_price',
+    'low_price': 'low_price',
+    'trade_volume': 'trade_volume',
+    'trade_amount': 'trade_amount',
+    'amplitude': 'amplitude',
+    'price_change_pct': 'price_change_pct',
+    'price_change_amount': 'price_change_amount',
+    'turnover_rate': 'turnover_rate',
+}
+
+_FUND_FLOW_COLS = [
+    'main_net_inflow_amount', 'main_net_inflow_pct',
+    'huge_net_inflow_amount', 'huge_net_inflow_pct',
+    'large_net_inflow_amount', 'large_net_inflow_pct',
+    'medium_net_inflow_amount', 'medium_net_inflow_pct',
+    'small_net_inflow_amount', 'small_net_inflow_pct',
+]
+
+
+def _fill_from(new_row: dict, src_row: pd.Series, col_map: dict[str, str]):
+    """按 col_map 把 src_row 的值填入 new_row，缺失列自动跳过（保持 0.0 默认值）。"""
+    for target_col, src_col in col_map.items():
+        if src_col in src_row.index:
+            new_row[target_col] = float(src_row.get(src_col, 0.0))
+
 
 def append_today_row(df: pd.DataFrame, stock_code: str,
                      spot_df: pd.DataFrame,
@@ -27,32 +57,13 @@ def append_today_row(df: pd.DataFrame, stock_code: str,
 
     new_row = {col: 0.0 for col in df.columns}
     new_row.update({'date': pd.Timestamp(today_str), 'stock_code': stock_code})
+
     spot = spot_df.loc[stock_code]
-    new_row.update({
-        'open_price': float(spot.get('open_price', 0.0)),
-        'close_price': float(spot.get('last_price', 0.0)),
-        'high_price': float(spot.get('high_price', 0.0)),
-        'low_price': float(spot.get('low_price', 0.0)),
-        'trade_volume': float(spot.get('trade_volume', 0.0)),
-        'trade_amount': float(spot.get('trade_amount', 0.0)),
-        'amplitude': float(spot.get('amplitude', 0.0)),
-        'price_change_pct': float(spot.get('price_change_pct', 0.0)),
-        'price_change_amount': float(spot.get('price_change_amount', 0.0)),
-        'turnover_rate': float(spot.get('turnover_rate', 0.0)),
-    })
+    _fill_from(new_row, spot, _SPOT_COL_MAP)
 
     if fund_rank_df is not None and stock_code in fund_rank_df.index:
         rank_row = fund_rank_df.loc[stock_code]
-        _FLOW_COLS = [
-            'main_net_inflow_amount', 'main_net_inflow_pct',
-            'huge_net_inflow_amount', 'huge_net_inflow_pct',
-            'large_net_inflow_amount', 'large_net_inflow_pct',
-            'medium_net_inflow_amount', 'medium_net_inflow_pct',
-            'small_net_inflow_amount', 'small_net_inflow_pct',
-        ]
-        for _c in _FLOW_COLS:
-            if _c in rank_row.index:
-                new_row[_c] = float(rank_row.get(_c, 0.0))
+        _fill_from(new_row, rank_row, {c: c for c in _FUND_FLOW_COLS})
 
     df = pd.concat([df, pd.DataFrame([new_row])], ignore_index=True)
     df['date'] = pd.to_datetime(df['date'])
