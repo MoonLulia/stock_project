@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import List
 
 # ---------- 本地模块 ----------
-from src.core import (
+from src.core.registry import (
     get_backtest_strategy_class as _get_backtest_strategy_class,
     get_trading_strategy_class as _get_trading_strategy_class,
     get_backtest_strategy_names as _get_backtest_strategy_names,

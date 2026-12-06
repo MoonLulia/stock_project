@@ -1,4 +1,4 @@
-﻿"""
+"""
 @file: src/strategies/deprecated/多倍体.py
 @description:
     多倍体策略(回测 + 实盘)
@@ -11,8 +11,8 @@ import logging
 # ---------- 本地模块 ----------
 from src.utils.paths import BOARD_INDUSTRY_PARQUET
 from src.utils.storage import read_parquet_safe
-from src.core import BaseStrategy
-from src.core import register_strategy_class
+from src.core.base_strategy import BaseStrategy
+from src.core.registry import register_strategy_class
 
 logger = logging.getLogger(__name__)
 STRATEGY_NAME = "多倍体"

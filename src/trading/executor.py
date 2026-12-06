@@ -1,4 +1,4 @@
-﻿"""实盘执行器：买卖指令执行 + 券商接口对接。"""
+"""实盘执行器：买卖指令执行 + 券商接口对接。"""
 
 # ---------- 标准库 ----------
 import time
@@ -32,7 +32,7 @@ from src.rules.fees import (
 )
 from src.utils.storage import atomic_write_csv, read_runtime_csv
 from src.indicators.indicator_pipeline import build_realtime_indicator_df
-from src.core import get_trading_strategy_class
+from src.core.registry import get_trading_strategy_class
 from src.data.loader import load_stock_spot_snapshot
 from src.data.internal_contracts import POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA
 from src.utils.stock_code import coerce_code

@@ -1,6 +1,6 @@
-﻿# ---------- 本地模块 ----------
-from src.core import BaseStrategy
-from src.core import register_strategy_class
+# ---------- 本地模块 ----------
+from src.core.base_strategy import BaseStrategy
+from src.core.registry import register_strategy_class
 
 STRATEGY_NAME = "手动买入"
 

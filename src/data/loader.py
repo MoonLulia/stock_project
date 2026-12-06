@@ -14,7 +14,7 @@ from src.utils.paths import (
     STOCK_FUND_FLOW_DIR, STOCK_FUND_RANK_PARQUET,
 )
 from src.utils.storage import read_parquet_safe
-from src.data import akshare_contracts as contracts
+import src.data.akshare_contracts as contracts
 from src.data.akshare_contracts import apply_contract
 
 logger = logging.getLogger(__name__)

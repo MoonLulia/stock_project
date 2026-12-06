@@ -1,4 +1,4 @@
-﻿"""
+"""
 @file: src/strategies/deprecated/股海冲浪.py
 @description:
     股海冲浪策略(回测 + 实盘)
@@ -6,8 +6,8 @@
 """
 
 # ---------- 本地模块 ----------
-from src.core import BaseStrategy
-from src.core import register_strategy_class
+from src.core.base_strategy import BaseStrategy
+from src.core.registry import register_strategy_class
 
 STRATEGY_NAME = "股海冲浪"
 

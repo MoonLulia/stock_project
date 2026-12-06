@@ -1,4 +1,4 @@
-﻿"""
+"""
 @file: src/strategies/deprecated/MW策略.py
 @description:
     MW策略(回测 + 实盘)
@@ -7,9 +7,9 @@
 """
 
 # ---------- 本地模块 ----------
-from src.core import BaseStrategy
-from src.core import FieldDef
-from src.core import register_strategy_class
+from src.core.base_strategy import BaseStrategy
+from src.core.field_def import FieldDef
+from src.core.registry import register_strategy_class
 
 STRATEGY_NAME = "MW策略"
 

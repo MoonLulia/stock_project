@@ -1,4 +1,4 @@
-﻿"""
+"""
 @file: src/strategies/秦安.py
 @description:
     秦安策略(回测 + 实盘)
@@ -11,9 +11,9 @@
 from typing import Tuple, Optional, Dict, Any
 
 # ---------- 本地模块 ----------
-from src.core import BaseStrategy
-from src.core import FieldDef
-from src.core import register_strategy_class
+from src.core.base_strategy import BaseStrategy
+from src.core.field_def import FieldDef
+from src.core.registry import register_strategy_class
 
 STRATEGY_NAME = "秦安"
 

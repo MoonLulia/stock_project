@@ -1,15 +1,1 @@
-﻿"""实盘交易包导出。"""
-
-from .config import TradingConfig
-from .executor import TradeAction
-from .engine import choose_stock_action, buy_stock_action, sell_stock_action
-from .scheduler import run
-
-__all__ = [
-    "TradingConfig",
-    "TradeAction",
-    "choose_stock_action",
-    "buy_stock_action",
-    "sell_stock_action",
-    "run",
-]
+﻿"""实盘交易包：主循环、引擎、执行器、配置、worker_pool。公共 API 在各子模块直接导入。"""
