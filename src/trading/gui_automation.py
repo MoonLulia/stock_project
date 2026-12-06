@@ -8,7 +8,6 @@ from io import BytesIO
 from datetime import datetime
 
 # ---------- 第三方库 ----------
-import pandas as pd
 import pyautogui as pg
 import pyperclip
 import win32clipboard
