@@ -9,7 +9,7 @@ import pandas as pd
 
 # ---------- 本地模块 ----------
 from src.indicators.indicator_core import get_indicator_namespace
-from src.indicators.indicator_core import (
+from src.rules.limit import (
     is_limit_up_day, is_limit_down_day,
     is_price_at_limit_up, is_price_at_limit_down,
 )

@@ -1,8 +1,7 @@
-﻿"""选股检测 · 过滤层：9 步前置漏斗批量粗筛 + 涨跌停单股精确判断。
+﻿"""选股检测 · 过滤层：9 步前置漏斗批量粗筛。
 
-两层防线，服务于不同时机：
-1. apply_pre_filter_funnel：选股检测入口（engine.py Step0），多进程之前快速砍候选数
-2. is_at_limit_up / is_at_limit_down：worker 精筛 + 下单前最终防线
+涨跌停判断函数 is_at_limit_up / is_at_limit_down 已迁移至 src.rules.limit，
+本模块通过 import 转发保持向后兼容。
 """
 
 # ---------- 标准库 ----------
@@ -15,48 +14,10 @@ import pandas as pd
 # ---------- 本地模块 ----------
 from src.rules.stock_filters import filter_st_stocks, filter_mainboard_only
 from src.rules.market_rules import get_limit_pct_by_code
+from src.rules.limit import is_at_limit_up, is_at_limit_down
 from src.utils.stock_code import coerce_code
 
 logger = logging.getLogger(__name__)
-
-
-# ==================== 涨跌停辅助判断（下单前过滤涨跌停股） ====================
-
-
-def is_at_limit_up(stock_code: str, current_price: float, prev_close: float) -> bool:
-    """判断是否接近涨停（封板状态下买单基本成交无望）
-
-    用「涨跌幅百分比」统一判定：实际涨幅 ≥ 理论涨停幅度 - 0.5个百分点时视为「接近涨停」。
-    例：主板10%涨停 → 实际涨幅≥9.5%就触发；创业板20%→≥19.5%触发；北交所30%→≥29.5%触发。
-    为什么容差设成 0.5%（而非更小）：
-    从程序获取行情 tick → 通达信UI操作（输入代码sleep5秒+点比例按钮）→ 真正下单，
-    中间至少有 5~10 秒的时间差，期间股价可能继续上涨 0.2~0.5 个百分点。
-    如果容差设太紧（比如0.2%），程序判断时涨9.7%（放行）→ 下单时已到9.9% → 排涨停板但记录假成交。
-    容差设为 0.5% 给下单动作留出足够缓冲，避免追高追到涨停板排一天队还记假持仓。
-    """
-    if prev_close <= 0:
-        return False
-    limit_pct = get_limit_pct_by_code(stock_code)
-    actual_pct = (current_price / prev_close) - 1.0  # +0.10 表示涨10%
-    # 差值比较 + epsilon 容差（1e-9）：避免两边各自 round 后方向相反的边界误判
-    threshold = limit_pct - 0.005
-    return actual_pct >= (threshold - 1e-9)
-
-
-def is_at_limit_down(stock_code: str, current_price: float, prev_close: float) -> bool:
-    """判断是否接近跌停（封板状态下卖单基本成交无望）
-
-    用「涨跌幅百分比」统一判定：实际跌幅 ≥ 理论跌停幅度 - 0.5个百分点时视为「接近跌停」。
-    例：主板10%跌停 → 实际跌幅≤-9.5%就触发；创业板20%→≤-19.5%触发；北交所30%→≤-29.5%触发。
-    容差设成 0.5% 的原因同涨停判断：给下单的 5~10 秒时间差留出缓冲，避免从跌9.7%继续
-    跌到跌停板，卖单挂出去排一天队还记假空仓。
-    """
-    if prev_close <= 0:
-        return False
-    limit_pct = get_limit_pct_by_code(stock_code)
-    actual_pct = (current_price / prev_close) - 1.0  # -0.10 表示跌10%
-    threshold = -limit_pct + 0.005
-    return actual_pct <= (threshold + 1e-9)
 
 
 # ==================== 前置过滤开关常量（调规则就改这里，不用翻 1000 行找） ====================

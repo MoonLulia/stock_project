@@ -27,8 +27,8 @@ from .executor import (
     execute_sell_action_and_update_records,
 )
 # ---- 拆分后的子模块 ----
-from .selection_filter import (
-    apply_pre_filter_funnel,
+from .selection_filter import apply_pre_filter_funnel
+from src.rules.limit import (
     is_at_limit_up, is_at_limit_down, get_limit_pct_by_code,
 )
 from .worker_pool import (
