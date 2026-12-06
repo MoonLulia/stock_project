@@ -6,7 +6,7 @@ import logging
 
 # ---------- 本地模块 ----------
 from src.rules.market_rules import is_trading_day, is_trading_time, should_run_trading, is_close_of_day
-from src.data import (
+from src.data.updater import (
     update_stock_spot,
     update_stock_daily,
     update_stock_fund_flow,
