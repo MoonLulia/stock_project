@@ -19,7 +19,7 @@ from src.utils.paths import (
 )
 from src.utils.storage import atomic_write_csv, read_runtime_csv
 from src.data.internal_contracts import CHOSEN_STOCK_SCHEMA, POSITION_SCHEMA
-from src.utils.stock_code import coerce_code
+from src.utils.code_normalize import coerce_code
 from src.indicators.indicator_pipeline import build_realtime_indicator_df
 from src.core.registry import get_strategy_class, get_strategy_names
 from .executor import (

@@ -9,7 +9,7 @@ import pandas as pd
 
 # ---------- 本地模块 ----------
 from src.data.fetcher import fetch_hot_rank
-from src.utils.stock_code import coerce_code
+from src.utils.code_normalize import coerce_code
 from src.data.loader import load_board_industry
 from src.data.akshare_contracts import (
     apply_contract,

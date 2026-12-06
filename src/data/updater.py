@@ -30,7 +30,7 @@ from src.utils.paths import (
     BOARD_NAME_PARQUET, BOARD_INDUSTRY_PARQUET, BOARD_CONS_RAW_DIR,
 )
 from src.utils.storage import atomic_write_parquet, read_parquet_safe
-from src.utils.stock_code import coerce_code
+from src.utils.code_normalize import coerce_code
 
 logger = logging.getLogger(__name__)
 

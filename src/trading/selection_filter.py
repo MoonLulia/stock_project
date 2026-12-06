@@ -14,7 +14,7 @@ import pandas as pd
 # ---------- 本地模块 ----------
 from src.rules.stock_filters import filter_st_stocks, filter_mainboard_only
 from src.rules.limit import is_at_limit_up, is_at_limit_down, get_limit_pct_by_code
-from src.utils.stock_code import coerce_code
+from src.utils.code_normalize import coerce_code
 
 logger = logging.getLogger(__name__)
 
