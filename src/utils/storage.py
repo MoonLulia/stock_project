@@ -16,7 +16,7 @@ from typing import Union
 import pandas as pd
 
 # ---------- 本项目 ----------
-from src.utils.stock_code import normalize_code_cols, guess_code_cols
+from src.utils.code_normalize import normalize_code_cols, guess_code_cols
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ def atomic_write_csv(df: pd.DataFrame, path: Union[str, Path], **kwargs) -> None
     安全措施：
       - 先写 .tmp 再 os.replace，进程间并发不会读到半截文件
       - 自动 index=False, encoding='utf-8-sig'
-      - 委托 stock_code.normalize_code_cols 规整代码列（不修改传入 df）
+      - 委托 code_normalize.normalize_code_cols 规整代码列（不修改传入 df）
     """
     path = Path(path)
     tmp_path = path.with_suffix(path.suffix + '.tmp')
@@ -81,7 +81,7 @@ def read_runtime_csv(path: Union[str, Path], **kwargs) -> pd.DataFrame:
     安全措施：
       - 文件不存在 → 返回空 DataFrame（调用方免 try-except）
       - 默认 encoding='utf-8-sig', keep_default_na=False
-      - 委托 stock_code.guess_code_cols 识别代码列 → 强制 dtype=str，
+      - 委托 code_normalize.guess_code_cols 识别代码列 → 强制 dtype=str，
         防止 pandas 将 000034 推断为 int 34（P0 bug）
       - 调用方传 dtype dict → 全 str 读（keep_default_na=False 稳定空值为 ''）
         → 再按 dtype 转数值 + 空值清洗（'' → NaN → float/int）

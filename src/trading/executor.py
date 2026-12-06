@@ -35,7 +35,7 @@ from src.indicators.indicator_pipeline import build_realtime_indicator_df
 from src.core.registry import get_strategy_class
 from src.data.loader import load_stock_spot_snapshot
 from src.data.internal_contracts import POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA
-from src.utils.stock_code import coerce_code
+from src.utils.code_normalize import coerce_code
 
 logger = logging.getLogger(__name__)
 
