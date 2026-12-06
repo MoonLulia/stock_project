@@ -113,9 +113,8 @@ def run(config: TradingConfig = None,
             # 交易顺序：先卖（释放资金）→ 再选股（用释放的资金）→ 最后买入
             sell_stock_action(spot_df, fund_rank_df)
             choose_stock_action(
-                spot_df,
-                enabled_list, stock_pool_config=config.stock_pool,
-                fund_rank_df=fund_rank_df,
+                spot_df, fund_rank_df,
+                enabled_strategies=enabled_list, stock_pool_config=config.stock_pool,
             )
             buy_stock_action(spot_df, fund_rank_df)
 
