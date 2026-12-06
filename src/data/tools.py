@@ -58,8 +58,8 @@ def append_today_row(df: pd.DataFrame, stock_code: str,
     new_row = {col: 0.0 for col in df.columns}
     new_row.update({'date': pd.Timestamp(today_str), 'stock_code': stock_code})
 
-    spot = spot_df.loc[stock_code]
-    _fill_from(new_row, spot, _SPOT_COL_MAP)
+    spot_row = spot_df.loc[stock_code]
+    _fill_from(new_row, spot_row, _SPOT_COL_MAP)
 
     if fund_rank_df is not None and stock_code in fund_rank_df.index:
         rank_row = fund_rank_df.loc[stock_code]
