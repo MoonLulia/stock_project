@@ -1377,7 +1377,7 @@ ind.high_price[i] == ind.low_price[i]                          # 全天只有一
 
 ##### 涨跌停幅度识别（跨引擎通用）
 
-`src/rules/trading_calendar.py` 的 `get_limit_pct_by_code(stock_code)`
+`src/rules/limit.py` 的 `get_limit_pct_by_code(stock_code)`
 
 | 板块 | 代码前缀 | limit_pct | 涨停（0.5% 容差） | 跌停（0.5% 容差） |
 |------|---------|-----------|-------------------|-------------------|

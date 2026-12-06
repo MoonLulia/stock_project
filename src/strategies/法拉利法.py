@@ -6,7 +6,7 @@ from datetime import datetime
 from src.core.base_strategy import BaseStrategy
 from src.core.registry import register_strategy_class
 from src.core.field_def import FieldDef
-from src.rules.trading_calendar import get_limit_pct_by_code
+from src.rules.limit import get_limit_pct_by_code
 
 logger = logging.getLogger(__name__)
 STRATEGY_NAME = "法拉利法"

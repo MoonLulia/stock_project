@@ -1,4 +1,4 @@
-﻿"""A股市场规则查询：板块涨跌停幅 + 交易时段常量与判断函数。"""
+﻿"""A股交易日历 + 交易时段常量与判断函数。"""
 
 # ---------- 标准库 ----------
 import logging
@@ -98,20 +98,3 @@ def is_close_of_day() -> bool:
     if now.hour != 15:
         return False
     return is_trading_day()
-
-
-def get_limit_pct_by_code(stock_code: str) -> float:
-    """根据股票代码前缀判断所属板块，返回对应的涨跌停幅度（小数，如 0.10=10%）
-
-    A股涨跌停规则（简化版，不处理ST股等特殊情况）：
-    - 主板（60/00开头常规股）：10%
-    - 科创板（688开头）、创业板（300/301开头）：20%
-    - 北交所（4/8开头）：30%
-    - 其它未识别情况：保守按 10% 处理（宁可少过滤，也不错误放行）
-    """
-    code = str(stock_code).strip()
-    if code.startswith('688') or code.startswith('300') or code.startswith('301'):
-        return 0.20
-    if code.startswith('4') or code.startswith('8'):
-        return 0.30
-    return 0.10
