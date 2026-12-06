@@ -117,7 +117,7 @@ def atomic_write_csv(df: pd.DataFrame, path: Union[str, Path], **kwargs) -> None
     安全措施：
       - 先写 .tmp 临时文件 → os.replace 原子替换，进程间并发不会读到半截文件
       - 自动 index=False + encoding='utf-8-sig'（Excel 打开无乱码）
-      - 委托 stock_code.normalize_code_cols 规整代码列（不修改传入 df）
+      - 委托 code_normalize.normalize_code_cols 规整代码列（不修改传入 df）
 
     Args:
         df: 要写入的 DataFrame
@@ -136,7 +136,7 @@ def atomic_write_csv(df: pd.DataFrame, path: Union[str, Path], **kwargs) -> None
 - 第一行一句话说清函数做什么（简短摘要）
 - Args / Returns / Raises / Note 按需出现，不是必须全写
 - **类型注解优先**：参数/返回类型已经在函数签名里写了 `def foo(x: int) -> str`，docstring 的 Args 里**不要重复类型**，只说用途
-- **不写实现细节**：不说"我用了 os.replace"、"我调了 stock_code.normalize_code_cols"——除非这个实现选择本身是重要的行为约束（如 Note 里写"不修改传入 df"）
+- **不写实现细节**：不说"我用了 os.replace"、"我调了 code_normalize.normalize_code_cols"——除非这个实现选择本身是重要的行为约束（如 Note 里写"不修改传入 df"）
 - **边界条件必须写**：文件不存在返回什么？参数为空会怎样？副作用是什么？（如 `read_csv_safe` 必须写"文件不存在返回空 DataFrame 而非抛异常"）
 
 ##### 导入分组（PEP 8 三段式 + marker）
@@ -1431,7 +1431,7 @@ IEEE754 双精度浮点中，0.1、0.005、0.195 等十进制数是无限循环�
 
 ## 代理系统
 
-**位置**：`src/proxy/proxy.py`
+**位置**：`src/proxy/network.py`
 
 **代理特性**：国内-短效代理，**按量提取、按 IP 数量计费**——1 万个 IP ￥30（0.003 元/IP），每个 IP 存活周期 1-5 分钟（API 返回 `deadline` 字段转为 `expire_at` 时间戳）。提取即消耗 1 个 IP 配额，无论该 IP 最终用了 1 秒还是活满 5 分钟。核心效率指标是 **每个 IP 能完成多少个成功请求**。
 
@@ -1522,7 +1522,7 @@ finally:
 - ❌ 禁止绕过 `expire_at` 检查直接使用代理
 - `src/proxy/akshare_src/func.py` 是项目自己编写的补丁实现（以 akshare 新版 `http.request_with_retry` 为 API 底，叠加非交易时段保护、stop_flag 提前终止、结果按页重排等业务逻辑），**可以随时修改**。但修改后需要重新验证：akshare 升级时 API 路径可能变（历史上 `akshare.utils.request.request_with_retry` → `akshare.utils.http.request_with_retry`），不要硬编码旧路径
 - ❌ 禁止猜测外部库的实际 HTTP 请求量（如 `ak.stock_zh_a_spot_em()` 不是 1 次请求，底层走 `fetch_paginated_data` 分页拉取），必须追到 HTTP 源码层验证
-- 代理系统会在运行时动态覆盖 akshare 原有函数（`install_fast_patch()` 通过 `setattr` 替换 `sys.modules['akshare.*']` 下的函数为 `src/proxy/akshare_src/` 里的 patched 版本）。遇到 akshare 函数行为异常时，**先查 `proxy.py` 和 `src/proxy/akshare_src/`，不要跑到 pip 安装的 akshare 源码里找**
+- 代理系统会在运行时动态覆盖 akshare 原有函数（`install_fast_patch()` 通过 `setattr` 替换 `sys.modules['akshare.*']` 下的函数为 `src/proxy/akshare_src/` 里的 patched 版本）。遇到 akshare 函数行为异常时，**先查 `network.py` 和 `src/proxy/akshare_src/`，不要跑到 pip 安装的 akshare 源码里找**
 - `fetch_paginated_data()` proxy patch（`src/proxy/akshare_src/func.py`）用 `max_workers=min(8, len(pages))` 并发分页 + 每页 `time.sleep(random.uniform(0.5, 1.5))` 降速 + 结果按页码重排（dict 收集后按 pages 顺序 extend，避免并发完成顺序导致 DataFrame 行顺序不稳定）。另外有时间哨兵：非交易时段直接 raise `OutsideTradingWindowError` 放弃本轮；并发中途越过交易时段边界时 `stop_flag` 让剩余线程提前 return None。分析请求量时注意 8 并发 × 每页随机 sleep
 - `PatchedSession.request()` 的 `retry=999999999` 是"永不放弃"设计，但**请求层面没有熔断**——当出口 IP 被封但代理 API 正常返回代理时，retry 会无限烧 IP。代理 API 层面有完整的令牌桶 + 熔断 + 错误分类三层防护，请求层面没有。这是已知的架构限制
 
