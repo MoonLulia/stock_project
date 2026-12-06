@@ -501,14 +501,14 @@ class TradeAction:
 
     # ── 编排层 ── 最顶层入口，组合上面所有层，外部策略代码直接调用
 
-    def execute_buy(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
+    def place_buy_order(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
         """买入流程编排：启动 → 选账户 → 下单（每步内部都有自己的异常兜底）"""
         self.start_trade_app()
         self.select_account_action(account_type)
         self._do_buy_order(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
 
 
-    def execute_sell(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
+    def place_sell_order(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
         """卖出流程编排：启动 → 选账户 → 下单（每步内部都有自己的异常兜底）"""
         self.start_trade_app()
         self.select_account_action(account_type)
@@ -833,5 +833,3 @@ class TradeAction:
         self.send_trade_log()
 
         logger.info(f"🏁 股票交易程序执行结果自动汇报程序，执行完毕")
-
-
