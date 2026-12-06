@@ -6,8 +6,10 @@
   build_backtest_indicator_df    → 回测消费：读预计算缓存 → 补元信息
 """
 
+# ---------- 第三方库 ----------
 import pandas as pd
 
+# ---------- 本地模块 ----------
 from src.data.loader import load_stock_history, load_indicator_cache
 from src.data.tools import append_today_row, attach_name_value
 from .indicator_compute import compute_indicators_realtime, compute_indicators_backtest

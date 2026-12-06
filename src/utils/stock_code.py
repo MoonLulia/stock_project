@@ -5,7 +5,10 @@
 本模块提供读侧 dtype=str 强制 + 写侧 zfill(6) 规整的完整链路。
 """
 
+# ---------- 标准库 ----------
 import re
+
+# ---------- 第三方库 ----------
 import pandas as pd
 
 _CODE_COL_CANDIDATES = ('股票代码', '代码')
