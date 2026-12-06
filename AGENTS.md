@@ -292,7 +292,7 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 **任何涉及 `akshare` 网络调用、或任何访问东方财富 API 的代码，第一行必须先装代理补丁，否则 100% 会被限流/断开，没有成功的可能。**
 
 ```python
-from src.proxy import install_patch
+from src.proxy.network import install_patch
 install_patch(fast=True, retry=999999999)
 ```
 
