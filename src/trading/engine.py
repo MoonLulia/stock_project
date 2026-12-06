@@ -69,13 +69,15 @@ last_detected_count = 0                   # 上一轮命中总数（监控增量
 #   Step5  收集 chunk 返回 → 锁保护原子覆盖 detected_stocks（Dash无空窗）
 #   Step6  写 CSV + 缓存统计 + 分段耗时 + 各策略命中统计
 # ==============================================================================
-def choose_stock_action(spot_df, enabled_strategies=None, stock_pool_config='all'):
+def choose_stock_action(spot_df, enabled_strategies=None, stock_pool_config='all',
+                        fund_rank_df=None):
     """【选股检测 · 实盘入口】scheduler 每 30 秒调用一次。
 
     参数:
         spot_df: 实时行情快照（全市场 N 支 × 价格/量/换手率/PE 等列）
         enabled_strategies: 启用的策略名称列表；None 表示使用默认 ENABLED_STRATEGIES
         stock_pool_config: 股票池配置，'all' / 'hot_rank_top100' / str(板块名) / list(自定义代码)
+        fund_rank_df: 全市场资金流排名截面（今日实时，可选）
 
     返回:
         pd.DataFrame[['股票代码','股票名称','策略名称']] —— 本轮命中信号
@@ -221,6 +223,7 @@ def choose_stock_action(spot_df, enabled_strategies=None, stock_pool_config='all
         spot_df,
         enabled_strategies, _today_ts, _round_id,
         buckets=buckets,
+        fund_rank_df=fund_rank_df,
         multiplier=30,
         max_retries=5,
         logger=logger,
@@ -331,7 +334,7 @@ def choose_stock_action(spot_df, enabled_strategies=None, stock_pool_config='all
 #       → 二次策略确认（detect_signal + should_buy）
 #       → 涨跌停精筛 → 执行买入（通达信UI + 持仓CSV原子更新 + 交易日志）
 # ==============================================================================
-def buy_stock_action(spot_df):
+def buy_stock_action(spot_df, fund_rank_df=None):
     """【买入执行】读取选股结果 → 逐支复核 → 满足条件则执行买入。"""
     t0 = time.time()
     logger.info("📈 股票交易自动买入程序，开始执行")
@@ -351,7 +354,7 @@ def buy_stock_action(spot_df):
         strategy_name = row['策略名称']
 
         # 基于下单时刻的最新行情 重算指标（铁律①：OBV 全量重算）
-        stock_data = build_realtime_indicator_df(stock_code, spot_df)
+        stock_data = build_realtime_indicator_df(stock_code, spot_df, fund_rank_df)
         if stock_data is None:
             data_fail_count += 1
             logger.warning(
@@ -483,7 +486,7 @@ ACCOUNT_FEE_COMPENSATION_MULTIPLIER = {
 DEFAULT_FEE_COMPENSATION_MULTIPLIER = 1.01
 
 
-def sell_stock_action(spot_df):
+def sell_stock_action(spot_df, fund_rank_df=None):
     """【卖出执行】读取持仓 → 逐支复核卖出条件 → 满足则执行卖出。"""
     t0 = time.time()
     logger.info("📉 股票交易自动卖出程序，开始执行")
@@ -515,7 +518,7 @@ def sell_stock_action(spot_df):
         if today_sell_status == 1:
             continue
 
-        stock_data = build_realtime_indicator_df(stock_code, spot_df)
+        stock_data = build_realtime_indicator_df(stock_code, spot_df, fund_rank_df)
         if stock_data is None:
             continue
 
