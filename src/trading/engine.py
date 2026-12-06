@@ -69,15 +69,15 @@ last_detected_count = 0                   # 上一轮命中总数（监控增量
 #   Step5  收集 chunk 返回 → 锁保护原子覆盖 detected_stocks（Dash无空窗）
 #   Step6  写 CSV + 缓存统计 + 分段耗时 + 各策略命中统计
 # ==============================================================================
-def choose_stock_action(spot_df, enabled_strategies=None, stock_pool_config='all',
-                        fund_rank_df=None):
+def choose_stock_action(spot_df, fund_rank_df=None,
+                        enabled_strategies=None, stock_pool_config='all'):
     """【选股检测 · 实盘入口】scheduler 每 30 秒调用一次。
 
     参数:
         spot_df: 实时行情快照（全市场 N 支 × 价格/量/换手率/PE 等列）
+        fund_rank_df: 全市场资金流排名截面（今日实时，可选）
         enabled_strategies: 启用的策略名称列表；None 表示使用默认 ENABLED_STRATEGIES
         stock_pool_config: 股票池配置，'all' / 'hot_rank_top100' / str(板块名) / list(自定义代码)
-        fund_rank_df: 全市场资金流排名截面（今日实时，可选）
 
     返回:
         pd.DataFrame[['股票代码','股票名称','策略名称']] —— 本轮命中信号
