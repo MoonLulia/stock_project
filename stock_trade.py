@@ -9,8 +9,8 @@ import pandas as pd
 
 # ---------- 本地模块 ----------
 from src.utils.logger import setup_logger, TRADE_LOG_FILE
-from src.proxy import install_patch
-from src.trading import run
+from src.proxy.proxy import install_patch
+from src.trading.scheduler import run
 from src.trading.config import TradingConfig
 
 

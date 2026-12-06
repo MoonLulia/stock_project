@@ -1,4 +1,4 @@
-﻿"""实盘交易引擎核心：交易循环驱动 + 策略调度与信号判定。"""
+"""实盘交易引擎核心：交易循环驱动 + 策略调度与信号判定。"""
 
 # ---------- 标准库 ----------
 import threading
@@ -21,7 +21,7 @@ from src.utils.storage import atomic_write_csv, read_runtime_csv
 from src.data.internal_contracts import CHOSEN_STOCK_SCHEMA, POSITION_SCHEMA
 from src.utils.stock_code import coerce_code
 from src.indicators.indicator_pipeline import build_realtime_indicator_df
-from src.core import get_trading_strategy_class, get_trading_strategy_names
+from src.core.registry import get_trading_strategy_class, get_trading_strategy_names
 from .executor import (
     execute_buy_action_and_update_records,
     execute_sell_action_and_update_records,

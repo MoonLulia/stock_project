@@ -1,4 +1,4 @@
-﻿"""多进程 worker 池管理：常驻进程池初始化 + 上下文广播 + 分桶硬绑定。"""
+"""多进程 worker 池管理：常驻进程池初始化 + 上下文广播 + 分桶硬绑定。"""
 
 # ---------- 标准库 ----------
 import os
@@ -17,7 +17,7 @@ import pandas as pd
 from src.indicators.indicator_core import get_indicator_namespace
 from src.indicators.indicator_pipeline import build_realtime_indicator_df
 from src.indicators.indicator_compute import compute_indicators_realtime
-from src.core import get_trading_strategy_class, get_trading_strategy_names
+from src.core.registry import get_trading_strategy_class, get_trading_strategy_names
 from src.trading.selection_filter import (
     is_at_limit_up, is_at_limit_down, get_limit_pct_by_code,
 )

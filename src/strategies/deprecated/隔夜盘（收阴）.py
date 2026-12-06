@@ -1,4 +1,4 @@
-﻿"""
+"""
 @file: src/strategies/隔夜盘（收阴）.py
 @description:
     隔夜盘（收阴）策略(回测 + 实盘)
@@ -14,8 +14,8 @@ import akshare as ak
 import pandas as pd
 
 # ---------- 本地模块 ----------
-from src.core import BaseStrategy
-from src.core import register_strategy_class
+from src.core.base_strategy import BaseStrategy
+from src.core.registry import register_strategy_class
 
 logger = logging.getLogger(__name__)
 STRATEGY_NAME = "隔夜盘（收阴）"

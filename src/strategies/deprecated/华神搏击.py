@@ -1,4 +1,4 @@
-﻿"""
+"""
 @file: src/strategies/华神搏击.py
 @description:
     华神搏击策略(回测 + 实盘)
@@ -10,9 +10,9 @@
 
 import logging
 
-from src.core import BaseStrategy
-from src.core import register_strategy_class
-from src.core import FieldDef
+from src.core.base_strategy import BaseStrategy
+from src.core.registry import register_strategy_class
+from src.core.field_def import FieldDef
 
 logger = logging.getLogger(__name__)
 STRATEGY_NAME = "华神搏击"

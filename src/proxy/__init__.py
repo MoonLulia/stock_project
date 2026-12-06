@@ -1,9 +1,1 @@
-﻿"""基础设施包导出。"""
-
-from .proxy import ProxyManager, default_proxy_manager, install_patch
-
-__all__ = [
-    "ProxyManager",
-    "default_proxy_manager",
-    "install_patch",
-]
+﻿"""基础设施包：代理管理、补丁安装。公共 API 在 proxy.py 直接导入。"""

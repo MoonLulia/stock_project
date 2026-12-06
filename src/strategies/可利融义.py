@@ -1,4 +1,4 @@
-﻿# ---------- 标准库 ----------
+# ---------- 标准库 ----------
 import logging
 from typing import Optional, Dict, Any, Tuple, List
 
@@ -6,7 +6,9 @@ from typing import Optional, Dict, Any, Tuple, List
 import pandas as pd
 
 # ---------- 本地模块 ----------
-from src.core import BaseStrategy, register_strategy_class, FieldDef
+from src.core.field_def import FieldDef
+from src.core.registry import register_strategy_class
+from src.core.base_strategy import BaseStrategy
 
 logger = logging.getLogger(__name__)
 

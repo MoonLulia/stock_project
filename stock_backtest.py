@@ -9,7 +9,7 @@ import pandas as pd
 
 # ---------- 本地模块 ----------
 from src.utils.logger import setup_logger, BACKTEST_LOG_FILE
-from src.backtest import run as run_backtest
+from src.backtest.run import run as run_backtest
 from src.backtest.config import BacktestConfig
 
 
