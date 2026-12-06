@@ -36,6 +36,7 @@ _PROC_GLOBAL_LAST_ROUND_ID: Optional[Any] = None                 # 同轮去重�
 _BIND_BUCKETS: Optional[List[List[str]]] = None                  # list[list[str]]，长度=N进程
 _PROC_GLOBAL_WORKER_ID: int = -1                                 # ∈ [0, N)，永久不变
 _PROC_GLOBAL_LAST_BIND_ROUND_ID: Optional[Any] = None            # 同round_id重复抢到→空返回
+_PROC_GLOBAL_FUND_RANK_DF: Optional[pd.DataFrame] = None         # 全市场资金流排名截面（今日实时）
 
 
 # ------------------------------------------------------------------------------
@@ -116,7 +117,7 @@ def _proc_pool_init():
     global _PROC_GLOBAL_SPOT_DF
     global _PROC_GLOBAL_ENABLED_STRATEGIES, _PROC_GLOBAL_TODAY_TS
     global _PROC_GLOBAL_LAST_ROUND_ID, _BIND_BUCKETS, _PROC_GLOBAL_WORKER_ID
-    global _PROC_GLOBAL_LAST_BIND_ROUND_ID
+    global _PROC_GLOBAL_LAST_BIND_ROUND_ID, _PROC_GLOBAL_FUND_RANK_DF
 
     _PROC_GLOBAL_IND_CACHE = {}
     _PROC_GLOBAL_NAME_VALUE_CACHE = {}
@@ -129,6 +130,7 @@ def _proc_pool_init():
     _BIND_BUCKETS = None
     _PROC_GLOBAL_WORKER_ID = -1  # -1 = 尚未分配（Step2.5 前）
     _PROC_GLOBAL_LAST_BIND_ROUND_ID = None
+    _PROC_GLOBAL_FUND_RANK_DF = None
 
 
 # ==============================================================================
@@ -180,18 +182,18 @@ def _proc_assign_worker_id_staggered(map_and_idx):
 # ==============================================================================
 
 def _proc_update_context(spot_df, enabled_strategies, today_ts,
-                         round_id=None, buckets=None):
+                         round_id=None, buckets=None, fund_rank_df=None):
     """【上下文广播 · 第1层防护】抢占式概率覆盖 + round_id 幂等去重。
 
     覆盖内容（每轮必变，缓存类跨轮保留）：
-        spot_df / enabled_strategies / today_ts（实时数据）
+        spot_df / enabled_strategies / today_ts / fund_rank_df（实时数据）
         buckets（分桶结果，可选，传入则同时设置 _BIND_BUCKETS）
         CACHE_STAT 清零 / LAST_ROUND_ID 记录（本轮统计重置）
     """
     global _PROC_GLOBAL_SPOT_DF
     global _PROC_GLOBAL_ENABLED_STRATEGIES, _PROC_GLOBAL_TODAY_TS
     global _PROC_GLOBAL_CACHE_STAT, _PROC_GLOBAL_LAST_ROUND_ID
-    global _BIND_BUCKETS
+    global _BIND_BUCKETS, _PROC_GLOBAL_FUND_RANK_DF
 
     if round_id is not None and _PROC_GLOBAL_LAST_ROUND_ID == round_id:
         return   # 同轮已完整赋值过，幂等跳过
@@ -203,6 +205,7 @@ def _proc_update_context(spot_df, enabled_strategies, today_ts,
     _PROC_GLOBAL_SPOT_DF = spot_df
     _PROC_GLOBAL_ENABLED_STRATEGIES = enabled_strategies
     _PROC_GLOBAL_TODAY_TS = today_ts
+    _PROC_GLOBAL_FUND_RANK_DF = fund_rank_df
     if buckets is not None:
         _BIND_BUCKETS = buckets
     _PROC_GLOBAL_CACHE_STAT = [0, 0]
@@ -216,26 +219,30 @@ def _ctx_force_update_and_report(wide_args):
     """【上下文广播 · 真·强保证】幂等 update + 回报本 worker 状态三元组。
 
     主进程侧对返回结果按 worker_id 去重 → 得到已覆盖集合。若 size==N 则全部通过。
-    wide_args: 兼容三种格式
-        (spot_df, enabled_strategies, today_ts, round_id)              旧版 4tuple
-        (spot_df, enabled_strategies, today_ts, round_id, buckets)    5tuple（合并分桶广播）
+    wide_args: 兼容多种格式
+        (spot_df, enabled_strategies, today_ts, round_id)                              旧版 4tuple
+        (spot_df, enabled_strategies, today_ts, round_id, buckets)                    5tuple（合并分桶广播）
+        (spot_df, enabled_strategies, today_ts, round_id, buckets, fund_rank_df)      6tuple（含资金流排名）
         bytes = pickle.dumps(tuple)：主进程预先序列化，apply_async 只传 bytes（零开销 passthrough）
     """
     global _PROC_GLOBAL_WORKER_ID, _PROC_GLOBAL_SPOT_DF, _PROC_GLOBAL_ENABLED_STRATEGIES
 
     buckets = None
+    fund_rank_df = None
     if isinstance(wide_args, bytes):
         import pickle as _pickle
         wide_args = _pickle.loads(wide_args)
 
-    if len(wide_args) >= 5:
+    if len(wide_args) >= 6:
+        (spot_df, enabled_strategies, today_ts, round_id, buckets, fund_rank_df, *_) = wide_args
+    elif len(wide_args) >= 5:
         (spot_df, enabled_strategies, today_ts, round_id, buckets, *_) = wide_args
     else:
         (spot_df, enabled_strategies, today_ts, round_id) = wide_args
 
     try:
         _proc_update_context(spot_df, enabled_strategies, today_ts,
-                             round_id, buckets=buckets)
+                             round_id, buckets=buckets, fund_rank_df=fund_rank_df)
     except Exception:
         pass
 
@@ -253,7 +260,7 @@ def _ctx_force_update_and_report(wide_args):
 
 def _broadcast_ctx_and_verify(pool, processes, spot_df,
                               enabled_strategies, today_ts, round_id,
-                              buckets=None,
+                              buckets=None, fund_rank_df=None,
                               multiplier=30, max_retries=5, logger=None):
     """【上下文广播 · 主进程侧封装】幂等冗余派分 + collect + 补派（100% 强保证）。
 
@@ -265,7 +272,7 @@ def _broadcast_ctx_and_verify(pool, processes, spot_df,
         enabled_strategies = get_strategy_names()
 
     import pickle as _pickle
-    payload = (spot_df, enabled_strategies, today_ts, round_id, buckets)
+    payload = (spot_df, enabled_strategies, today_ts, round_id, buckets, fund_rank_df)
     payload_bytes = _pickle.dumps(payload)
     covered = {}
     last_missing_count = None
@@ -345,10 +352,36 @@ def _cached_load_and_compute_global(code, spot_df_arg=None):
     """【P0 重构版 · 子进程内 · 单股核心加载函数】
     每支股票调用 1 次：IND_CACHE 省 CPU + mmap 读省内存 + NAME_VALUE_CACHE 省解析。
     """
-    from src.data.loader import load_stock_history
+    from src.data.loader import load_stock_history, load_stock_fund_flow
     from src.data.tools import append_today_row
 
     spot_df = _PROC_GLOBAL_SPOT_DF
+    fund_rank_df = _PROC_GLOBAL_FUND_RANK_DF
+
+    _FLOW_DROP_COLS = ['close_price', 'price_change_pct']
+    _FLOW_COLS = [
+        'main_net_inflow_amount', 'main_net_inflow_pct',
+        'huge_net_inflow_amount', 'huge_net_inflow_pct',
+        'large_net_inflow_amount', 'large_net_inflow_pct',
+        'medium_net_inflow_amount', 'medium_net_inflow_pct',
+        'small_net_inflow_amount', 'small_net_inflow_pct',
+    ]
+
+    def _merge_fund_flow(df):
+        flow_df = load_stock_fund_flow(code)
+        if flow_df is None or flow_df.empty:
+            for _c in _FLOW_COLS:
+                df[_c] = 0.0
+            return df
+        flow_df = flow_df.drop(columns=[c for c in _FLOW_DROP_COLS if c in flow_df.columns],
+                               errors='ignore')
+        df = df.merge(flow_df, on='date', how='left')
+        for _c in _FLOW_COLS:
+            if _c in df.columns:
+                df[_c] = df[_c].fillna(0.0)
+            else:
+                df[_c] = 0.0
+        return df
 
     # ==========================
     # 0. 失败哨兵
@@ -387,6 +420,7 @@ def _cached_load_and_compute_global(code, spot_df_arg=None):
             _PROC_GLOBAL_HIST_FAIL_SET.add(code)
             _PROC_GLOBAL_IND_CACHE[code] = False
             return None
+        raw_df = _merge_fund_flow(raw_df)
         nm, pr = _get_name_value()
         raw_df['stock_name'] = nm
         raw_df['stock_value'] = pr
@@ -400,6 +434,7 @@ def _cached_load_and_compute_global(code, spot_df_arg=None):
             _PROC_GLOBAL_HIST_FAIL_SET.add(code)
             _PROC_GLOBAL_IND_CACHE[code] = False
             return None
+        raw_df = _merge_fund_flow(raw_df)
         nm, pr = _get_name_value()
         raw_df['stock_name'] = nm
         raw_df['stock_value'] = pr
@@ -409,7 +444,7 @@ def _cached_load_and_compute_global(code, spot_df_arg=None):
     # 2. append 今日行 + 全量重算指标（铁律①：OBV/MA/MACD 绝不增量）
     # ================================================================
     hist = _last_raw_df_for_append
-    df_with_today = append_today_row(hist.copy(), code, spot_df)
+    df_with_today = append_today_row(hist.copy(), code, spot_df, fund_rank_df)
     nm, pr = _get_name_value()
     df_with_today['stock_name'] = nm
     df_with_today['stock_value'] = pr
