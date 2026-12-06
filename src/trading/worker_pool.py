@@ -12,7 +12,6 @@ import pandas as pd
 
 # ---------- 本地模块 ----------
 from src.indicators.indicator_core import get_indicator_namespace
-from src.indicators.indicator_pipeline import build_realtime_indicator_df
 from src.indicators.indicator_compute import compute_indicators_realtime
 from src.core.registry import get_strategy_class, get_strategy_names
 from src.trading.selection_filter import (
@@ -484,7 +483,6 @@ def _chunk_worker_global(chunk_codes):
                 flow_rank_df,
                 None,
                 enabled_strategies,
-                _cached_loader=_cached_load_and_compute_global,
             )
             if rows:
                 local_results.extend(rows)
@@ -502,7 +500,6 @@ def choose_single_stock_action(
         spot_df, flow_rank_df,
         shared_stocks,
         enabled_strategies=None,
-        _cached_loader=None,
 ):
     """【单股检测】多进程 worker 的实际检测单元。
 
@@ -512,15 +509,10 @@ def choose_single_stock_action(
     stock_rows = []
 
     # ---- 数据加载：OBV 等非增量指标必须全量重算（铁律①）----
-    if _cached_loader is not None:
-        stock_data = _cached_loader(
-            stock_code,
-            spot_df, flow_rank_df
-        )
-    else:
-        stock_data = build_realtime_indicator_df(
-            stock_code, spot_df
-        )
+    stock_data = _cached_load_and_compute_global(
+        stock_code,
+        spot_df, flow_rank_df
+    )
 
     if stock_data is None:
         return stock_rows
