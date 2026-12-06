@@ -128,7 +128,7 @@ def run(config: TradingConfig = None,
             # 销毁 worker 池，释放线程资源
             destroy_resident_pool(graceful=True)
 
-            # 收盘后持仓消息推送 + 通达信持仓同步
+            # 收盘后持仓相关：推送持仓消息 → 持仓天数+1 重置今日交易状态
             trade_action.send_stock_message_all()
             daily_rollover()
 
