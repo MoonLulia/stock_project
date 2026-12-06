@@ -142,7 +142,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
             except Exception:
                 pass
     if _today_ts is None:
-        _today_ts = pd.Timestamp(datetime.now().strftime('%Y-%m-%d'))
+        _today_ts = pd.Timestamp.now().normalize()
 
     # round_id：本轮唯一标识（全局递增计数器，避免 ABA 碰撞）
     _round_id = (int(_today_ts.timestamp()), next_round_id(),
