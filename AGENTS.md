@@ -1610,13 +1610,13 @@ connect hexin.exe → set_focus + maximize（确保主窗口在最前可见）
 | 开发工具 | `src/utils/` | 路径常量/CSV+Parquet原子读写/日志/敏感信息（领域无关的辅助工具） |
 | 入口脚本 | `stock_backtest.py` / `stock_trade.py` | 回测 / 实盘启动入口 |
 
-### 数据目录（运行时，可随时删除重下）
+### 数据目录（**不要删**，除非你清楚知道丢了什么）
 
-| 目录 | 内容 |
-|------|------|
-| `market_data/raw/` | 原始行情 Parquet（日线/资金流/指标缓存等） |
-| `market_data/runtime/` | 实盘运行时 CSV（账户/持仓/交易日志/选股） |
-| `output/` | 日志 + 回测 Excel 报告 |
+| 目录 | 内容 | 删除后果 |
+|------|------|---------|
+| `market_data/raw/` | 原始行情 Parquet（日线/资金流/指标缓存/筹码/板块等） | 日线/ETF/指数/指标缓存可以通过 akshare 重拉重算；但 **stock_cyq（筹码快照）、board_cons_raw（板块历史成分）、stock_fund_flow（远期资金流）** 接口只返回当前/近期数据，**删了就是永久丢失** |
+| `market_data/runtime/` | 实盘运行时 CSV（账户/持仓/交易日志/选股） | **绝对不要删**——这些是 executor/engine 自己写的实盘状态，不是从 akshare 拉的，删了没有任何接口能恢复 |
+| `output/` | 日志 + 回测 Excel 报告 | 日志可从运行时重查，回测报告可重新跑回测生成 |
 
 ### Parquet 目录命名规则（强制）
 
