@@ -15,7 +15,7 @@
 
 ---
 
-### 事前预判（任何操作之前强制通过）
+### 🔴 事前预判（任何操作之前强制通过）
 
 触发条件：执行任何操作（RunCommand / Edit / Write / DeleteFile / git add / git commit）之前。
 
@@ -35,7 +35,7 @@
 
 ---
 
-### 遇到问题统一处理流程（脑内+手上一条链走完，不能跳步）
+### 🔴 遇到问题统一处理流程（脑内+手上一条链走完，不能跳步）
 
 触发条件：任何报错 / 意外行为 / 命令返回非零 exit code / 输出与预期不符 / 自己也觉得"有点奇怪"的时候。
 
@@ -212,7 +212,7 @@ from src.core import BaseStrategy, FieldDef, register_strategy_class
 - **禁止使用 Edit 工具的 `replace_all=true`**：多文件或多处修改时，逐个精确 Edit 定位替换。`replace_all` 会无差别替换所有匹配（包括注释、日志、字符串常量），极易误改。哪怕改的是同一个数字出现在 5 处，也逐个 Edit 手动定位
 - **禁止任何脚本批量修改源码**：不管是 `python -c` 内联脚本、还是 `.tmp/xxx.py` 临时脚本、还是 RunCommand 里的 PowerShell 重定向写文件——**所有对 `.py` 源码文件的修改，一律只能用 Edit 工具逐个文件精确操作**。脚本批量修改极易产生：双空行残留、marker 错位、代码块边界计算错误、跳过文件等隐蔽 bug（2026-11-26 教训：脚本批量交换属性块导致双空行和 marker 缺失；2026-12-02 教训：用 PowerShell `Set-Content` 写的 Python 脚本处理 position_manager.py/engine.py 加 assert 校验，脚本里写死 4 空格缩进，但原文件 atomic_write_csv 行是在多层函数嵌套内（8-12 空格），导致 assert 行比 atomic_write_csv 多 2 空格产生 IndentationError，必须 git checkout 两个文件后重跑正确版本）。脚本只允许用于**只读扫描/验证**（如统计某个模式在哪些文件出现），绝不允许用于写回修改
 
-### 代码-文档同步 & AGENTS.md 自身写作规则（强制）
+### 🔴 代码-文档同步 & AGENTS.md 自身写作规则（强制）
 
 AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断阈值、涨跌停容差）、函数名、文件路径、行为描述（如"盘中不 sleep"）。
 
@@ -240,7 +240,7 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 
 以下是跨所有场景的外部约束——不管你是跑 Git 命令、跑 Python 脚本、还是写验证脚本，**在执行第一条 RunCommand 之前必须全读完**。
 
-### PowerShell 5 语法禁忌（极易踩坑）
+### 🔴 PowerShell 5 语法禁忌（极易踩坑）
 
 多条命令用 PowerShell 5 的 `;` 分隔（不要用 `&&`）。
 
@@ -279,7 +279,7 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 
 **commit 后必须验证**：`git --no-pager log -1 --oneline`——有新 hash 就是成功。这是保险步骤，和编码无关。
 
-### 临时文件铁律
+### 🔴 临时文件铁律
 
 **所有临时验证脚本直接放项目根目录**，命名规则 `test_xxx.py` 或 `experiment_xxx.py`（已被 `.gitignore` 的 `/test_*.py` 规则覆盖，不会被追踪）。
 
@@ -287,7 +287,7 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 
 **commit 前必须 `git --no-pager status` 扫一眼**：改动文件列表里有没有临时脚本残留？有就 DeleteFile 删掉再继续。
 
-### 网络请求铁律（akshare / 任何东方财富接口）
+### 🔴 网络请求铁律（akshare / 任何东方财富接口）
 
 **任何涉及 `akshare` 网络调用、或任何访问东方财富 API 的代码，第一行必须先装代理补丁，否则 100% 会被限流/断开，没有成功的可能。**
 
@@ -341,7 +341,7 @@ install_patch(fast=True, retry=999999999)
 
 ## 数据层
 
-### 三层职责总览（改动前先判定归属）
+### 🔴 三层职责总览（改动前先判定归属）
 
 **数据层所有改动必须先判定"我现在做的事属于哪一层"，再在对应文件里动手**。不确定时先搜索现有同类函数在哪个文件里。
 
@@ -361,7 +361,7 @@ install_patch(fast=True, retry=999999999)
 | "读本地 stock_daily_hist 拼行情" | loader: `load_stock_data()` | ❌ 在 loader 里远程补拉缺失日期 |
 | "每只股票日线增量追加" | updater: `update_stock_daily()` | ❌ 在 fetcher 里调 `to_parquet` |
 
-### 读写工具链（强制使用）
+### 🔴 读写工具链（强制使用）
 
 **位置**：`src/utils/storage.py`。所有数据文件读写**禁止直接调 `pd.read_csv` / `df.to_parquet`**，必须走 storage 提供的原子读写函数——否则 Windows Defender / 并发 mmap 锁会导致半写文件损坏（已有多次记录）。
 
@@ -378,7 +378,7 @@ install_patch(fast=True, retry=999999999)
 
 akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_cons_em` 等）已保证 str 类型 + 6 位长度。**格式契约由 fetcher 层负责**，updater 直接透传不做多余 `str().zfill(6)` 空转。例外：直接 `requests` 爬取的第三方 JSON（如新浪除权除息 `SECURITY_CODE` 字段），可能返回数字类型，需手动 `str().zfill(6)` 兜底。
 
-### fetcher.py 统一契约（强制）
+### 🔴 fetcher.py 统一契约（强制）
 
 **位置**：`src/data/fetcher.py`。**核心职责**——akshare API 适配隔离层：所有对外数据获取调用必须走这里，调用方禁止直接 `import akshare`。上游 API 改名时仅需修改此处。
 
@@ -429,7 +429,7 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 
 `default_proxy_manager.set_profile("spot" / "hist" / "fund")` 是反爬压力的内部实现，不属于对外暴露的异常契约。调用方不需要感知 profile 存在，只需要按 3 条铁律对待 fetcher 的返回值和异常。
 
-### loader.py 统一契约（强制）
+### 🔴 loader.py 统一契约（强制）
 
 **位置**：`src/data/loader.py`。**核心职责**——本地数据读取 + 消费侧 Dtype 归一化的**唯一边界**：所有本地 Parquet/CSV 读取必须走这里，禁止业务代码直接 `pd.read_parquet`。
 
@@ -470,7 +470,7 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 | `stock_code` / `股票代码` | `str` | 6 位，如 `"000001"` / `"600519.SH"` |
 | OHLCV 等数值列 | `float64` / `int64` | 无 object dtype |
 
-### updater.py 统一契约（强制）
+### 🔴 updater.py 统一契约（强制）
 
 **位置**：`src/data/updater.py`。**核心职责**——调 fetcher 拿远程数据 + `atomic_write_parquet` 落盘 + 缓存过期策略。
 
@@ -504,12 +504,12 @@ fetcher 返回 df（akshare 原始 dtype）
         → 下游全程 Timestamp，不再转换
 ```
 
-### 数据源
+### 📚 数据源
 
 - **akshare**：实时行情、历史日线、资金流、行业板块（主力数据源）
 - **通达信本地数据**：通过 GUI 自动化获取（补充数据源）
 
-### 指标计算（回测 vs 实盘两条独立路径，互不干扰）
+### 📚 指标计算（回测 vs 实盘两条独立路径，互不干扰）
 
 | 维度 | 回测引擎 | 实盘引擎 |
 |------|----------|----------|
@@ -578,7 +578,7 @@ fetcher 返回 df（akshare 原始 dtype）
 2. **同一个值出现在多个展示/存储位置时，所有位置的精度格式必须一起改**——典型如 A20X 同时出现在四处：detect_signal dict 的值、回测 buy_signal trade_extra 的值、should_buy reason 的 f-string 精度、`excel_fields` 的 `number_format`。改其中一个位置的 round/f-string/format 时，必须同步改其余所有位置
 3. **excel_fields 的 number_format 必须与实际数据精度匹配**——`FieldDef('a20x', 'A20X', 10, '0.0000')` 在实际精度只有 2 位时会显示 `1.4300` 这种尾零噪音。number_format 的小数位数 = 该字段实际 round 后的最大精度，不要多写也不要少写
 
-### 数据文件速查表
+### 📚 数据文件速查表
 
 #### A 股基础数据（Parquet，每只一个文件，文件数随市场动态变化）
 
@@ -668,7 +668,7 @@ fetcher 返回 df（akshare 原始 dtype）
 | 代理池实际并行量？ | **pool_size=1（始终只维护一个 current_slot），失效后异步 fetch 新槽位替换** |
 | 盘后总请求量？ | 日线（动态分流：今日除权股 0~20 只全量 + 新股 + 其余 ~5900 只增量）+ 资金流（每只股票 1 次）+ 1 次 datacenter-web API 除权识别 |
 
-### 指标与列名速查
+### 📚 指标与列名速查
 
 #### 两层命名体系
 
@@ -845,7 +845,7 @@ fetcher 返回 df（akshare 原始 dtype）
 
 ## 策略开发规则
 
-### 统一策略类结构
+### 🔴 统一策略类结构
 
 每个策略一个类，继承 `BaseStrategy`，同时实现回测接口和实盘接口：
 
@@ -903,7 +903,7 @@ class MyStrategy(BaseStrategy):
 
 **策略名冲突**：如果两个模块的 `STRATEGY_NAME` 相同，后加载的会覆盖前者的类引用（不报错）。开发新策略前先确认 `src/strategies/` 下没有同名策略。
 
-### 必须声明的内容
+### 🔴 必须声明的内容
 
 | 声明项 | 位置 | 作用 |
 |--------|------|------|
@@ -927,7 +927,7 @@ class MyStrategy(BaseStrategy):
 
 **FieldDef 定义**（`src/core/field_def.py`）：`(field_name, display_name, width=10, number_format=None, align='center')`。`field_name` 是 trade dict 取值的 key，必须和 buy_signal trade_extra / sell_signal current_trade 里的 key 对齐，否则 Excel 列会全空。
 
-### CLIENT_RULES 模板（强制）
+### 🔴 CLIENT_RULES 模板（强制）
 
 三引号字符串，必须同时覆盖实盘和回测的策略行为：
 
@@ -970,7 +970,7 @@ N'+2）一字板不卖（引擎层强制）：今日全天封死一字板（P低
 - **算式排版**：多分量求和/对比时，每个分量独立一段，结果在最右。例：`J=45.80 L1=58.60 J+L1=104.40`。不准 `J=45.80+L1=58.60=(104.40)`——赋值、加法、括号是三种不同语义，混在一起读不出来
 - **禁止冗余基准声明**：不要起独立一行写 `基准日线=xxx`、`基准30分钟K线=xxx` 之类。如果有真正用到的时间锚点（如穿越点 vs 当前K线），内嵌到需要时间对比的那条里（比如穿越条件写 `当前2026-12-04 14:00 A60=...`）；纯单时点条件（如 KDJ、RSI 值判断）默认基于当根K线，无需声明
 
-### 策略条件实现铁律（强制）
+### 🔴 策略条件实现铁律（强制）
 
 **代码必须逐字对应用户写的条件，禁止任何形式的隐式推导或想当然替换**。
 
@@ -997,7 +997,7 @@ c1 = j_val > k_val            # 直接对应用户原话
 return ok, c1, c2, c3, c4, c5, diff, s   # 每条条件无论成败都保留
 ```
 
-### 回测 vs 实盘规则（强制）
+### 🔴 回测 vs 实盘规则（强制）
 
 **回测和实盘的信号逻辑必须分开写**，禁止互相调用：
 
@@ -1084,7 +1084,7 @@ def should_sell(self, ind, i, position, current_time):
 
 > 同一套独立原则在**指标计算层**的应用见「数据层 → 指标计算（回测 vs 实盘两条独立路径，互不干扰）」（指标计算是独立的，不走共享）。
 
-### 数据流规范（必读）
+### 🔴 数据流规范（必读）
 
 #### 函数签名与数据流向
 
@@ -1187,7 +1187,7 @@ reason 格式规范遵循 CLIENT_RULES 模板；空串 `""` = 静默拒绝不打
 
 本节只补充 should_sell 独有的一条：should_sell 返回 `None` 时**不打日志**（engine 只在返回 dict 执行卖出时打 reason）。如果将来需要对 None 也打日志，可复用 should_buy 的空串语义。
 
-### 策略开发流程
+### 🔴 策略开发流程
 
 1. 在 `src/strategies/` 下创建新文件（中文命名，文件名应与 STRATEGY_NAME 保持一致）
 2. 声明模块级 `STRATEGY_NAME` 和 `CLIENT_RULES`
@@ -1237,7 +1237,7 @@ reason 格式规范遵循 CLIENT_RULES 模板；空串 `""` = 静默拒绝不打
 
 ## 引擎工作流
 
-### 回测引擎
+### 📚 回测引擎
 
 #### 宏观工作流
 
@@ -1283,7 +1283,7 @@ worker.py 遍历 i
 - **涨跌停价格触及检查**：`is_price_at_limit_up()` / `is_price_at_limit_down()` 作为第二层防护，买/卖价触及涨跌停价也拒绝成交
 - **并行回测**：ProcessPoolExecutor，`executor.submit` 逐个提交股票任务，`as_completed` 收集结果；默认 max_workers = CPU核心数 - 1
 
-### 实盘引擎
+### 📚 实盘引擎
 
 #### 宏观工作流
 
@@ -1419,7 +1419,7 @@ if __name__ == '__main__':       # ← Windows spawn 必须，否则无限递归
 4. **异步完成顺序 = 行顺序不稳定**：`pool.map()` 返回顺序固定（按输入顺序），`apply_async()` 收集顺序不固定。worker_pool 用的是 `apply_async`，主进程收集后**必须按业务主键排序**才能稳定
 5. **pickle payload 膨胀**：ctx 广播时 `pickle.dumps` 的 payload 大小影响 IPC 开销。不要塞大对象（DataFrame、numpy 数组）进 payload，只塞配置常量
 
-#### 买入执行层 guard 与统计计数
+#### 🔴 买入执行层 guard 与统计计数
 
 **position_manager guard 链**（engine 的 `buy_stock_action` → position_manager `execute_buy`）：
 position_manager 内部有多层 guard 会提前返回 False 跳过实际执行（均位于 `execute_buy` 函数体内）：
@@ -1433,11 +1433,11 @@ position_manager 内部有多层 guard 会提前返回 False 跳过实际执行�
 
 **guard 触发后 engine 侧表现**：任一层 guard 触发 → position_manager.execute_buy 返回 False → 跳过 CSV 写入 → 函数末尾 `return False` → engine 外层 `if execute_buy(...) return True: success_count += 1` 条件不满足 → **position CSV 不写行、不打"执行买入"日志**；但 engine summary 里会计入 `position_manager_guard_skip_count`（引擎层约束跳过），确保 `total_checked = success + sum(所有拒绝项)` 数字闭合。debug 时如果发现日志里"选股命中 N 只"但实际持仓没变，看一下是不是 guard 挡了（position_manager 内部每层 guard 都有自己的 logger.warning 记录具体跳过原因）。
 
-#### 策略相关日志必须带策略名（强制）
+#### 🔴 策略相关日志必须带策略名（强制）
 
 engine 打 should_buy 拒绝/买入日志时，`strategy_name` 变量就在作用域里，**必须拼进 f-string**。禁止出现"同一股票被多策略分别拒绝，但日志无法区分是哪个策略拒绝的"场景。
 
-#### 交易规则与涨跌停识别
+#### 🔴 交易规则与涨跌停识别
 
 ##### 自动止盈（已禁用，原引擎层卖出规则）
 
@@ -1610,7 +1610,7 @@ finally:
     default_proxy_manager.clear_profile()
 ```
 
-### 禁止事项
+### 🔴 禁止事项
 
 - ❌ 禁止在 `with slot_lock` 块内放 HTTP 请求或 sleep
 - ❌ 禁止让请求线程同步等待替换完成（必须走后台线程 `_fetch_new_slot`）
@@ -1688,7 +1688,7 @@ connect hexin.exe → set_focus + maximize（确保主窗口在最前可见）
 
 ---
 
-## 架构视图
+## 📚 架构视图
 
 ### 核心模块职责速查
 
