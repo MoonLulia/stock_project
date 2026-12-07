@@ -124,7 +124,7 @@
 ```
 
 - 短摘要（1 行）→ 空行 → 高层概括（不展开函数实现细节）
-- **禁止** 在模块 docstring 里复述函数 docstring 已经写过的实现细节（如 "原子写入用 tmp + os.replace"、"dtype=str 强制" 等）——这些是 `atomic_write_csv` / `read_runtime_csv` 各自 docstring 该写的事
+- **禁止** 在模块 docstring 里复述函数 docstring 已经写过的实现细节（如 "原子写入用 tmp + os.replace"、"dtype=str 强制" 等）——这些是 `atomic_write_csv` / `read_csv_safe` 各自 docstring 该写的事
 - **何时用多行**：模块本身有"唯一入口"、"禁止绕过"、"架构分层决策"等需要提前声明的边界规则时
 
 **硬性禁止**：
@@ -164,7 +164,7 @@ def atomic_write_csv(df: pd.DataFrame, path: Union[str, Path], **kwargs) -> None
 - Args / Returns / Raises / Note 按需出现，不是必须全写
 - **类型注解优先**：参数/返回类型已经在函数签名里写了 `def foo(x: int) -> str`，docstring 的 Args 里**不要重复类型**，只说用途
 - **不写实现细节**：不说"我用了 os.replace"、"我调了 code_normalize.normalize_code_cols"——除非这个实现选择本身是重要的行为约束（如 Note 里写"不修改传入 df"）
-- **边界条件必须写**：文件不存在返回什么？参数为空会怎样？副作用是什么？（如 `read_runtime_csv` 必须写"文件不存在返回空 DataFrame 而非抛异常"）
+- **边界条件必须写**：文件不存在返回什么？参数为空会怎样？副作用是什么？（如 `read_csv_safe` 必须写"文件不存在返回空 DataFrame 而非抛异常"）
 
 ##### 导入分组（PEP 8 三段式 + marker）
 
@@ -480,7 +480,7 @@ install_patch(fast=True, retry=999999999)
 |---|---|---|
 | 写 CSV（仅 runtime/ 层） | `atomic_write_csv` | 先写 `.tmp` 临时文件 → `os.replace` 原子替换 → 自动 `index=False` + `encoding='utf-8-sig'` |
 | 写 Parquet（仅 raw/ 层） | `atomic_write_parquet` | 同上原子替换 → 自动 `engine='pyarrow'` + `compression='zstd'` |
-| 读 CSV（仅 runtime/ 层） | `read_runtime_csv` | 文件不存在返回空 DataFrame → `guess_code_cols` 自动识别代码列并强制 `dtype=str`（防 `000034` 被 pandas 读成 `34`）→ 调用方传 `dtype` 时先全 str 读再按需转数值 |
+| 读 CSV（仅 runtime/ 层） | `read_csv_safe` | 文件不存在返回空 DataFrame → `guess_code_cols` 自动识别代码列并强制 `dtype=str`（防 `000034` 被 pandas 读成 `34`）→ 调用方传 `dtype` 时先全 str 读再按需转数值 |
 | 读 Parquet（仅 raw/ 层） | `read_parquet_safe` | 默认 `memory_map=True`（多进程共享物理页，省内存）→ 文件不存在返回空 DataFrame |
 
 akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_cons_em` 等）已保证 str 类型 + 6 位长度。**格式契约由 fetcher 层负责**，updater 直接透传不做多余 `str().zfill(6)` 空转。例外：直接 `requests` 爬取的第三方 JSON（如新浪除权除息 `SECURITY_CODE` 字段），可能返回数字类型，需手动 `str().zfill(6)` 兜底。

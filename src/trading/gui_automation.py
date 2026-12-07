@@ -21,7 +21,7 @@ from src.utils.paths import (
     RUNTIME_TRADE_LOG_CSV,
     ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, SCREENSHOT_DIR
 )
-from src.utils.storage import read_runtime_csv
+from src.utils.storage import read_csv_safe
 from src.indicators.indicator_pipeline import build_realtime_indicator_df
 from src.data.loader import load_stock_spot_snapshot
 from src.data.internal_contracts import TRADE_LOG_SCHEMA
@@ -691,7 +691,7 @@ class TradeAction:
         # 获取当前日期
         current_date = datetime.now().strftime('%Y-%m-%d')
         # 读取交易日志
-        trade_log_df = read_runtime_csv(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_SCHEMA)
+        trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_SCHEMA)
 
         # 如果交易记录为空，直接返回，不发送空消息
         if trade_log_df.empty:

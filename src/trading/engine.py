@@ -17,7 +17,7 @@ from src.indicators.indicator_core import get_indicator_namespace
 from src.utils.paths import (
     RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV, RUNTIME_CHOSEN_STOCK_CSV,
 )
-from src.utils.storage import atomic_write_csv, read_runtime_csv
+from src.utils.storage import atomic_write_csv, read_csv_safe
 from src.data.internal_contracts import CHOSEN_STOCK_SCHEMA, POSITION_SCHEMA
 from src.utils.code_normalize import coerce_code
 from src.indicators.indicator_pipeline import build_realtime_indicator_df
@@ -516,7 +516,7 @@ def buy_stock_action(spot_df, fund_rank_df=None):
     t0 = time.time()
     logger.info("📈 股票交易自动买入程序，开始执行")
 
-    chosen_stock_df = read_runtime_csv(RUNTIME_CHOSEN_STOCK_CSV, dtype=CHOSEN_STOCK_SCHEMA)
+    chosen_stock_df = read_csv_safe(RUNTIME_CHOSEN_STOCK_CSV, dtype=CHOSEN_STOCK_SCHEMA)
     success_count = 0
     should_buy_reject_count = 0
     limit_up_skip_count = 0
@@ -668,7 +668,7 @@ def sell_stock_action(spot_df, fund_rank_df=None):
     t0 = time.time()
     logger.info("📉 股票交易自动卖出程序，开始执行")
 
-    position_df = read_runtime_csv(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
+    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
     success_count = 0
     one_coin_up_skip_count = 0
     hua_jing_sell_count = 0

@@ -1,4 +1,4 @@
-"""项目内部运行时数据格式契约。
+﻿"""项目内部运行时数据格式契约。
 
 ====================================================================
   与 akshare_contracts.py 的关系
@@ -28,7 +28,7 @@
 # ==================== 4 个运行时 CSV 的 schema 定义 ====================
 # Python 3.7+ dict 保持插入顺序，一个 dict 同时承担：
 #   ① 列完整性校验 — set(df.columns) == set(SCHEMA.keys())
-#   ② dtype 约束   — read_runtime_csv(..., dtype=SCHEMA)
+#   ② dtype 约束   — read_csv_safe(..., dtype=SCHEMA)
 #   ③ 写入顺序     — atomic_write_csv(df, path, columns=list(SCHEMA.keys()))
 
 # account_data.csv — 账户资金快照（自定义格式，手动维护）
