@@ -1,1 +1,1 @@
-﻿"""akshare fetch_paginated_data 多线程加速补丁。"""
+"""akshare fetch_paginated_data 多线程加速补丁。"""

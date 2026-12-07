@@ -1,4 +1,4 @@
-﻿# !/usr/bin/env python
+# !/usr/bin/env python
 """
 Date: 2025/3/10 18:00
 Desc: 通用帮助函数

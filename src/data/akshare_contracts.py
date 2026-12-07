@@ -1,4 +1,4 @@
-﻿"""akshare 接口契约：源头拉取 + 消费端 rename 双重列名校验。
+"""akshare 接口契约：源头拉取 + 消费端 rename 双重列名校验。
 
 每个接口 = 一个 CN→EN 映射 dict（schema）。源头校验用 set(schema.keys())，
 消费端校验用 set(schema.values())。源头和消费端用同一份 dict，消除三写冗余。
