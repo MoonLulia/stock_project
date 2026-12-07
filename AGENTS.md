@@ -446,6 +446,34 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 
 `default_proxy_manager.set_profile("spot" / "hist" / "fund")` 是反爬压力的内部实现，不属于对外暴露的异常契约。调用方不需要感知 profile 存在，只需要按 3 条铁律对待 fetcher 的返回值和异常。
 
+#### 📚 两层契约文件（核心设计，必须理解）
+
+`src/data/` 下有两个契约文件，覆盖项目所有列名定义：
+
+| 文件 | 职责 | 列名风格 | 适用对象 |
+|------|------|---------|---------|
+| `akshare_contracts.py` | **上游 API 契约** — akshare 返回的 Parquet 原始中文列 → 消费端英文列 | 磁盘存中文（保真快照），消费端 `apply_contract()` 翻译为英文 | 所有从 Parquet 读取的模块（scheduler/gui_automation/position_manager/loader/backtest/indicator_pipeline） |
+| `internal_contracts.py` | **内部运行时契约** — position_manager/engine 自己定义的 CSV 格式 | 中文（给人看 + 通达信风格一致，无上游 API 风险） | `market_data/runtime/` 下 4 个 CSV（account / position / trade_log / chosen_stock） |
+
+##### akshare_contracts.py 关键约束
+
+- **本地存储原则（铁律）**：所有 raw/ 层 Parquet **严格保留上游原始列和原始数据**——不 rename、不加工、不补列、不删除列。Parquet 是"保真快照"，下游消费端需要什么列/格式由 loader 层 `apply_contract()` 负责翻译和筛选。上游 API 变更时，快照能直接对比出差异。**例外 1**：板块成分股有两层落盘，ODS 层 `board_cons_raw/` 严格保真上游 16 列，DWD 层 `board_industry_cons.parquet` 是消费端需要的 4 列映射表（由 updater 手工重构，两层之间由代码连接）。**例外 2**：fetcher 层统一 drop 东方财富 API 的 `序号` 列——这是 akshare 从东方财富 `f1` 字段 rename 来的分页行索引（1,2,3...），不是股票行情数据，每次拉取都变，无持久化价值，全项目无下游消费。所有涉及东方财富 `stock_zh_a_spot_em` / `fund_etf_spot_em` / `fund_lof_spot_em` / `stock_fund_flow_individual_rank_em` 的 fetcher 函数都 drop 此列
+- **`apply_contract(df, COLUMN_MAP)` 是全项目唯一翻译入口** — 读 Parquet 后必须调，禁止手动 `df.rename()` 或硬编码中文列消费
+- 源头层 Parquet 列名风格：**中文**（akshare 原生列名，保真快照）；消费端 DataFrame 列名风格：**英文**（由 `apply_contract()` 翻译）
+- 板块成分股 DWD 层的"股票代码"列是 updater 从上游 `'代码'` rename 来的（不是我们凭空加的），板块代码/名称也是 updater 合并时从函数参数带入的（上游返回里没有板块标识，因为成分股是按板块代码查的）
+- 当前维护 11 组 COLUMN_MAP：
+  - 日线行情：`STOCK_COLUMN_MAP`、`ETF_COLUMN_MAP`、`LOF_COLUMN_MAP`
+  - 分钟线：`MINUTE_COLUMN_MAP`
+  - 实时行情：`SPOT_COLUMN_MAP`、`ETF_SPOT_COLUMN_MAP`、`LOF_SPOT_COLUMN_MAP`、`FUND_FLOW_RANK_COLUMN_MAP`
+  - 板块：`BOARD_NAME_COLUMN_MAP`（板块名→代码）、`BOARD_CONS_COLUMN_MAP`（板块成分）
+  - 技术指标：`CYQ_COLUMN_MAP`（筹码分布）
+
+##### internal_contracts.py 关键约束
+
+- 4 个 CSV 的列定义为 `list` 常量（单一真相源，同时承担完整性校验 + 写入顺序）：`ACCOUNT_ORDER`、`POSITION_ORDER`、`TRADE_LOG_ORDER`、`CHOSEN_STOCK_ORDER`
+- **所有向这 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加 `assert set(df.columns) == set(对应_ORDER)`** — position_manager.py 10 处 + engine.py 1 处，共 11 处已强制。改写入列时只需改 internal_contracts.py 里对应的 list
+- 列名用中文是因为 runtime CSV 同时给**人手动查看/修正**，跟通达信导出风格一致。如果将来想统一英文，只改 internal_contracts.py list 值 + position_manager/engine 里引用常量替换硬编码即可，影响范围清晰可控
+
 ### 🔴 loader.py 统一契约（强制）
 
 **位置**：`src/data/loader.py`。**核心职责**——本地数据读取 + 消费侧 Dtype 归一化的**唯一边界**：所有本地 Parquet/CSV 读取必须走这里，禁止业务代码直接 `pd.read_parquet`。
@@ -690,34 +718,6 @@ fetcher 返回 df（akshare 原始 dtype）
 #### 两层命名体系
 
 本文档中 `A5`、`BOLL.UB`、`MACD.DIF` 等是**语义速记**（给人看的写法），实际 DataFrame 列名**全是小写下划线风格**。策略代码里通过 `get_indicator_namespace()` 封装为 `SimpleNamespace`，访问方式是 `ind.列名[i]`。
-
-#### 两层契约文件（核心设计，必须理解）
-
-`src/data/` 下有两个契约文件，覆盖项目所有列名定义：
-
-| 文件 | 职责 | 列名风格 | 适用对象 |
-|------|------|---------|---------|
-| `akshare_contracts.py` | **上游 API 契约** — akshare 返回的 Parquet 原始中文列 → 消费端英文列 | 磁盘存中文（保真快照），消费端 `apply_contract()` 翻译为英文 | 所有从 Parquet 读取的模块（scheduler/gui_automation/position_manager/loader/backtest/indicator_pipeline） |
-| `internal_contracts.py` | **内部运行时契约** — position_manager/engine 自己定义的 CSV 格式 | 中文（给人看 + 通达信风格一致，无上游 API 风险） | `market_data/runtime/` 下 4 个 CSV（account / position / trade_log / chosen_stock） |
-
-##### akshare_contracts.py 关键约束
-
-- **本地存储原则（铁律）**：所有 raw/ 层 Parquet **严格保留上游原始列和原始数据**——不 rename、不加工、不补列、不删除列。Parquet 是"保真快照"，下游消费端需要什么列/格式由 loader 层 `apply_contract()` 负责翻译和筛选。上游 API 变更时，快照能直接对比出差异。**例外 1**：板块成分股有两层落盘，ODS 层 `board_cons_raw/` 严格保真上游 16 列，DWD 层 `board_industry_cons.parquet` 是消费端需要的 4 列映射表（由 updater 手工重构，两层之间由代码连接）。**例外 2**：fetcher 层统一 drop 东方财富 API 的 `序号` 列——这是 akshare 从东方财富 `f1` 字段 rename 来的分页行索引（1,2,3...），不是股票行情数据，每次拉取都变，无持久化价值，全项目无下游消费。所有涉及东方财富 `stock_zh_a_spot_em` / `fund_etf_spot_em` / `fund_lof_spot_em` / `stock_fund_flow_individual_rank_em` 的 fetcher 函数都 drop 此列
-- **`apply_contract(df, COLUMN_MAP)` 是全项目唯一翻译入口** — 读 Parquet 后必须调，禁止手动 `df.rename()` 或硬编码中文列消费
-- 源头层 Parquet 列名风格：**中文**（akshare 原生列名，保真快照）；消费端 DataFrame 列名风格：**英文**（由 `apply_contract()` 翻译）
-- 板块成分股 DWD 层的"股票代码"列是 updater 从上游 `'代码'` rename 来的（不是我们凭空加的），板块代码/名称也是 updater 合并时从函数参数带入的（上游返回里没有板块标识，因为成分股是按板块代码查的）
-- 当前维护 11 组 COLUMN_MAP：
-  - 日线行情：`STOCK_COLUMN_MAP`、`ETF_COLUMN_MAP`、`LOF_COLUMN_MAP`
-  - 分钟线：`MINUTE_COLUMN_MAP`
-  - 实时行情：`SPOT_COLUMN_MAP`、`ETF_SPOT_COLUMN_MAP`、`LOF_SPOT_COLUMN_MAP`、`FUND_FLOW_RANK_COLUMN_MAP`
-  - 板块：`BOARD_NAME_COLUMN_MAP`（板块名→代码）、`BOARD_CONS_COLUMN_MAP`（板块成分）
-  - 技术指标：`CYQ_COLUMN_MAP`（筹码分布）
-
-##### internal_contracts.py 关键约束
-
-- 4 个 CSV 的列定义为 `list` 常量（单一真相源，同时承担完整性校验 + 写入顺序）：`ACCOUNT_ORDER`、`POSITION_ORDER`、`TRADE_LOG_ORDER`、`CHOSEN_STOCK_ORDER`
-- **所有向这 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加 `assert set(df.columns) == set(对应_ORDER)`** — position_manager.py 10 处 + engine.py 1 处，共 11 处已强制。改写入列时只需改 internal_contracts.py 里对应的 list
-- 列名用中文是因为 runtime CSV 同时给**人手动查看/修正**，跟通达信导出风格一致。如果将来想统一英文，只改 internal_contracts.py list 值 + position_manager/engine 里引用常量替换硬编码即可，影响范围清晰可控
 
 ##### 行情原始列映射速查（akshare_contracts.py STOCK_COLUMN_MAP）
 
