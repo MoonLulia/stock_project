@@ -18,7 +18,7 @@ from src.rules.fees import (
     calc_buy_fees,
     calc_sell_fees,
 )
-from src.utils.storage import atomic_write_csv, read_runtime_csv
+from src.utils.storage import atomic_write_csv, read_csv_safe
 from src.core.registry import get_strategy_class
 from src.data.internal_contracts import POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA
 from .gui_automation import TradeAction
@@ -53,11 +53,11 @@ def execute_buy(
         else:
             ratio = 1.0
 
-        account_df = read_runtime_csv(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_SCHEMA)
+        account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_SCHEMA)
         account_row = account_df[account_df['账户类型'] == account_type].iloc[0]
         total_assets, available_funds = account_row['总资产'], account_row['可用余额']
 
-        position_df = read_runtime_csv(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
+        position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
         filtered_df = position_df[position_df['账户类型'] == account_type]
 
         buy_available_funds = available_funds * ratio
@@ -118,7 +118,7 @@ def execute_buy(
         buy_date = datetime.now().strftime('%Y-%m-%d')
         buy_time = datetime.now().strftime('%H:%M:%S')
 
-        trade_log_df = read_runtime_csv(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_SCHEMA)
+        trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_SCHEMA)
         new_log = pd.DataFrame([{
             '股票代码': stock_code, '股票名称': stock_name, '账户类型': account_type,
             '策略名称': strategy_name, '交易类型': trade_type,
@@ -207,7 +207,7 @@ def execute_sell(
     sell_date = datetime.now().strftime('%Y-%m-%d')
     sell_time = datetime.now().strftime('%H:%M:%S')
 
-    trade_log_df = read_runtime_csv(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_SCHEMA)
+    trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_SCHEMA)
     new_log = pd.DataFrame([{
         '股票代码': stock_code, '股票名称': stock_name, '账户类型': account_type,
         '策略名称': strategy_name, '交易类型': trade_type,
@@ -219,8 +219,8 @@ def execute_sell(
     assert set(updated_trade_log.columns) == set(TRADE_LOG_SCHEMA), f"RUNTIME_TRADE_LOG_CSV 列不匹配: 缺少 {set(TRADE_LOG_SCHEMA) - set(updated_trade_log.columns)}, 多余 {set(updated_trade_log.columns) - set(TRADE_LOG_SCHEMA)}"
     atomic_write_csv(updated_trade_log, RUNTIME_TRADE_LOG_CSV)
 
-    position_df = read_runtime_csv(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
-    account_df = read_runtime_csv(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_SCHEMA)
+    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
+    account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_SCHEMA)
     account_mask = (account_df['账户类型'] == account_type)
 
     stock_code_mask = ((position_df['股票代码'] == stock_code) &
@@ -258,12 +258,12 @@ def add_position(
     trade_type = "加仓"
     add_position_reason = f"趋势向好，KDJ回钩+OBV拐点，亏损超过3%加仓"
 
-    position_df = read_runtime_csv(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
+    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
     mask = (position_df['股票代码'] == stock_code) & (position_df['账户类型'] == account_type)
     if mask.sum() == 0:
         return
 
-    account_df = read_runtime_csv(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_SCHEMA)
+    account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_SCHEMA)
     account_row = account_df[account_df['账户类型'] == account_type].iloc[0]
     total_assets, available_funds = account_row['总资产'], account_row['可用余额']
     if available_funds < 1000:
@@ -306,7 +306,7 @@ def add_position(
     assert set(account_df.columns) == set(ACCOUNT_SCHEMA), f"RUNTIME_ACCOUNT_DATA_CSV 列不匹配: 缺少 {set(ACCOUNT_SCHEMA) - set(account_df.columns)}, 多余 {set(account_df.columns) - set(ACCOUNT_SCHEMA)}"
     atomic_write_csv(account_df, RUNTIME_ACCOUNT_DATA_CSV)
 
-    trade_log_df = read_runtime_csv(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_SCHEMA)
+    trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_SCHEMA)
     new_log = pd.DataFrame([{
         '股票代码': stock_code, '股票名称': stock_name, '账户类型': account_type,
         '策略名称': strategy_name, '交易类型': trade_type,
@@ -320,7 +320,7 @@ def add_position(
 
 def daily_rollover():
     """收盘后更新持仓数据（持仓天数+1，重置今日状态）"""
-    position_df = read_runtime_csv(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
+    position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
     position_df['持仓天数'] = position_df['持仓天数'] + 1
     position_df['今日买入状态'] = 0
     position_df['今日卖出状态'] = 0

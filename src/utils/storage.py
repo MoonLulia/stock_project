@@ -75,7 +75,7 @@ def atomic_write_parquet(df: pd.DataFrame, path: Union[str, Path], **kwargs) -> 
 
 
 # ========== 读取 ==========
-def read_runtime_csv(path: Union[str, Path], **kwargs) -> pd.DataFrame:
+def read_csv_safe(path: Union[str, Path], **kwargs) -> pd.DataFrame:
     """安全读取 CSV。
 
     安全措施：

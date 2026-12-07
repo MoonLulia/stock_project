@@ -11,7 +11,7 @@ import plotly.graph_objects as go
 import pandas as pd
 
 # ---------- 本地模块 ----------
-from src.utils.storage import read_runtime_csv
+from src.utils.storage import read_csv_safe
 from src.data.internal_contracts import ACCOUNT_SCHEMA, CHOSEN_STOCK_SCHEMA, POSITION_SCHEMA, TRADE_LOG_SCHEMA
 from src.strategies import get_strategy_names
 from src.utils.paths import RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_CHOSEN_STOCK_CSV, RUNTIME_POSITION_DATA_CSV, RUNTIME_TRADE_LOG_CSV
@@ -19,7 +19,7 @@ from src.utils.paths import RUNTIME_ACCOUNT_DATA_CSV, RUNTIME_CHOSEN_STOCK_CSV, 
 # ---------- 辅助函数 ----------
 def get_account_cards():
     try:
-        df = read_runtime_csv(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_SCHEMA)
+        df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_SCHEMA)
     except:
         return dbc.Col(html.P("暂无账户数据", className="text-muted"), width=12)
     if df.empty:
@@ -47,7 +47,7 @@ def get_account_cards():
 
 def get_scheme_bar_figure():
     try:
-        df = read_runtime_csv(RUNTIME_CHOSEN_STOCK_CSV, dtype=CHOSEN_STOCK_SCHEMA)
+        df = read_csv_safe(RUNTIME_CHOSEN_STOCK_CSV, dtype=CHOSEN_STOCK_SCHEMA)
     except:
         df = pd.DataFrame()
     if df.empty:
@@ -78,14 +78,14 @@ def get_scheme_bar_figure():
 
 def get_stock_table_data():
     try:
-        df = read_runtime_csv(RUNTIME_CHOSEN_STOCK_CSV, dtype=CHOSEN_STOCK_SCHEMA)
+        df = read_csv_safe(RUNTIME_CHOSEN_STOCK_CSV, dtype=CHOSEN_STOCK_SCHEMA)
         return df.to_dict('records')
     except:
         return []
 
 def get_position_data():
     try:
-        df = read_runtime_csv(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
+        df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
         df = df[df["今日卖出状态"] == 0]
         return df.to_dict('records')
     except:
@@ -93,7 +93,7 @@ def get_position_data():
 
 def get_trade_log_today():
     try:
-        df = read_runtime_csv(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_SCHEMA)
+        df = read_csv_safe(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_SCHEMA)
         today = datetime.now().strftime("%Y-%m-%d")
         df = df[df["交易日期"] == today]
         return df.to_dict('records')
