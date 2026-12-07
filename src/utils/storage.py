@@ -54,6 +54,7 @@ def atomic_write_csv(df: pd.DataFrame, path: Union[str, Path], **kwargs) -> None
       - 委托 code_normalize.normalize_code_cols 规整代码列（不修改传入 df）
     """
     path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(path.suffix + '.tmp')
     kwargs.setdefault('index', False)
     kwargs.setdefault('encoding', DEFAULT_ENCODING)
@@ -67,6 +68,7 @@ def atomic_write_csv(df: pd.DataFrame, path: Union[str, Path], **kwargs) -> None
 def atomic_write_parquet(df: pd.DataFrame, path: Union[str, Path], **kwargs) -> None:
     """原子写入 Parquet（同样使用 tmp + os.replace）。"""
     path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(path.suffix + '.tmp')
     kwargs.setdefault('engine', 'pyarrow')
     kwargs.setdefault('compression', 'zstd')

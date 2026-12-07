@@ -1,4 +1,4 @@
-"""收盘预计算任务：日终数据预处理 + 指标批量计算。"""
+﻿"""收盘预计算任务：日终数据预处理 + 指标批量计算。"""
 
 # ---------- 标准库 ----------
 import logging
@@ -41,7 +41,6 @@ def process_one_stock(stock_code):
         if df is None:
             return None
         out_path = STOCK_INDICATORS_DIR / f"{stock_code}.parquet"
-        STOCK_INDICATORS_DIR.mkdir(parents=True, exist_ok=True)
         atomic_write_parquet(df, out_path)
         return stock_code
     except Exception as e:
