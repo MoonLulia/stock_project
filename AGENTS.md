@@ -390,7 +390,7 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 |---|--------|----------|
 | 1 | 明确 akshare 接口 | 这个函数对应哪个 `ak.*` 函数？写下来 |
 | 2 | 定义源头契约常量 | `akshare_contracts.py` 里有没有这个接口的 `_CN_COLS` / `_EN_COLS`？没有就先加（远程拉一次实测列名） |
-| 3 | 三铁律实现 | ① 无 try/except 捕获异常 ② 空 df 原样返回 ③ `if not df.empty: check_akshare_cols(...)` |
+| 3 | 四铁律实现 | ① 无 try/except 捕获异常 ② 空 df 原样返回 ③ akshare 不守契约（返回 None 而非 empty）时做 None→pd.DataFrame() 降级 ④ `if not df.empty: check_akshare_cols(...)` |
 | 4 | 禁止项确认 | 函数体内有没有 `atomic_write_parquet`、`to_parquet`、日期推算、异常降级、`return None`？有就砍掉 |
 
 **我之前踩的坑**：
@@ -398,20 +398,22 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 - `get_stock_lhb_detail`：没过 4 号（加了日期推算、之前还加了 atomic_write_parquet）
 - 批量补契约那次：多个函数漏 2 号和 3 号
 
-#### fetcher 只做三件事
+#### fetcher 只做四件事
 1. 调用对应的 `ak.*` 函数
 2. 设置/清理代理 profile（反爬压力独立配置）
-3. 列名校验：`if not df.empty: check_akshare_cols(df, 常量, "描述")`
+3. akshare 不守契约时降级——极少数接口（如 `stock_fund_flow_individual_hist_em`）对无数据返回 `None` 而非 empty DataFrame，这不是业务降级，是契约对齐
+4. 列名校验：`if not df.empty: check_akshare_cols(df, 常量, "描述")`
 
-**fetcher 绝不做**：异常捕获、降级决策、`return None`、空 df → None 转换、重试耗尽后静默跳过。
+**fetcher 绝不做**：异常捕获（除 None→empty 契约对齐外）、业务降级决策、空 df → None 转换、重试耗尽后静默跳过。
 
-#### 3 条铁律（所有函数统一）
+#### 4 条铁律（所有函数统一）
 
 | # | 规则 | 说明 |
 |---|------|------|
 | 1 | **所有异常原样上抛** | fetcher 内部禁止 try/except 捕获异常后 `return None` 或降级。akshare 抛什么、proxy 抛什么、`OutsideTradingWindowError` 抛什么，fetcher 就原样抛什么 |
 | 2 | **空 df 原样返回** | 禁止做空 df → None 转换。akshare 接口返回空 DataFrame 时，fetcher 原样 return 空 df |
-| 3 | **列名校验带 empty 保护** | 统一写法：`if not df.empty: check_akshare_cols(...)`。空 df 不校验（没有列可校验） |
+| 3 | **akshare 不守契约时对齐** | akshare 少数接口（如 `stock_fund_flow_individual_hist_em`）对"无数据"或"代理异常"返回 `None` 而非 empty DataFrame，fetcher 统一做 `if df is None: df = pd.DataFrame()` 降级。**这不是业务降级，是契约对齐**——确保对外永远返回 DataFrame，不让 None 泄漏到 updater/loader（例子：commit `5be0741` 修复 100+ 只股票资金流因 `new_df.empty` 炸掉） |
+| 4 | **列名校验带 empty 保护** | 统一写法：`if not df.empty: check_akshare_cols(...)`。空 df 不校验（没有列可校验） |
 
 #### 调用方责任边界
 
