@@ -1238,6 +1238,10 @@ reason 格式规范遵循 CLIENT_RULES 模板；空串 `""` = 静默拒绝不打
 
 **不省掉全市场行情获取**：`'hot_rank_top100'` 模式下 `scheduler.py` 仍然要拉 `ak.stock_zh_a_spot_em()` 全市场行情——卖出轮次需要全量持仓匹配，白名单只缩选股范围，不缩行情获取量。
 
+#### 🔴 策略相关日志必须带策略名（强制）
+
+engine 打 should_buy 拒绝/买入日志时，`strategy_name` 变量就在作用域里，**必须拼进 f-string**。禁止出现"同一股票被多策略分别拒绝，但日志无法区分是哪个策略拒绝的"场景。
+
 ---
 
 ## 引擎工作流
@@ -1437,10 +1441,6 @@ position_manager 内部有多层 guard 会提前返回 False 跳过实际执行�
 | ⑤ | 策略 max_positions 超限 |
 
 **guard 触发后 engine 侧表现**：任一层 guard 触发 → position_manager.execute_buy 返回 False → 跳过 CSV 写入 → 函数末尾 `return False` → engine 外层 `if execute_buy(...) return True: success_count += 1` 条件不满足 → **position CSV 不写行、不打"执行买入"日志**；但 engine summary 里会计入 `position_manager_guard_skip_count`（引擎层约束跳过），确保 `total_checked = success + sum(所有拒绝项)` 数字闭合。debug 时如果发现日志里"选股命中 N 只"但实际持仓没变，看一下是不是 guard 挡了（position_manager 内部每层 guard 都有自己的 logger.warning 记录具体跳过原因）。
-
-#### 🔴 策略相关日志必须带策略名（强制）
-
-engine 打 should_buy 拒绝/买入日志时，`strategy_name` 变量就在作用域里，**必须拼进 f-string**。禁止出现"同一股票被多策略分别拒绝，但日志无法区分是哪个策略拒绝的"场景。
 
 #### 🔴 交易规则与涨跌停识别
 
