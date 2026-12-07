@@ -19,7 +19,7 @@ from src.rules.fees import (
     calc_sell_fees,
 )
 from src.utils.storage import atomic_write_csv, read_csv_safe
-from src.core.registry import get_strategy_class
+from src.strategies import get_strategy_class
 from src.data.internal_contracts import POSITION_SCHEMA, TRADE_LOG_SCHEMA, ACCOUNT_SCHEMA
 from .gui_automation import TradeAction
 

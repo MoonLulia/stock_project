@@ -13,7 +13,7 @@ import pandas as pd
 # ---------- 本地模块 ----------
 from src.indicators.indicator_core import get_indicator_namespace
 from src.indicators.indicator_compute import compute_indicators_realtime
-from src.core.registry import get_strategy_class, get_strategy_names
+from src.strategies import get_strategy_class, get_strategy_names
 from src.rules.limit import is_at_limit_up, is_at_limit_down
 
 logger = logging.getLogger(__name__)
