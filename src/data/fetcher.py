@@ -1,9 +1,13 @@
 """akshare 接口统一入口：所有对外数据获取调用必须走这里，调用方不直接 import akshare。
 
-统一契约（3 条铁律）：
+统一契约（4 条铁律）：
   1. 所有异常原样上抛——不 catch、不降级、不 return None
   2. 空 df 原样返回——不做空→None 转换
-  3. 列名校验——if not df.empty: check_akshare_cols(...)
+  3. akshare 不守契约时防御——akshare 某些接口（如 stock_fund_flow_individual_hist_em）
+     对"无数据"或"代理异常"返回 None 而非 empty DataFrame，fetcher 层统一做 None→pd.DataFrame()
+     降级，确保对外永远返回 DataFrame，不让 None 泄漏到 updater/loader。
+     （例子：5be0741 修复 100+ 只股票资金流因 None 炸在 new_df.empty）
+  4. 列名校验——if not df.empty: check_akshare_cols(...)
 
 proxy profile / 重试策略按反爬压力独立配置，不算契约（调用方不需要感知）。
 """
