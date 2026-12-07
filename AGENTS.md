@@ -30,7 +30,7 @@
    - ✅ **有没有用 Unix 命令？**——`grep`/`wc`/`head`/`tail`/`which`/`awk`/`sed`/`touch`/`find`（cmd 版）在 PS5 里完全不存在。必须改用 Glob/Grep 工具或 PS5 原生命令
    - ✅ **引号嵌套超过两层了吗？**——RunCommand 里的引号链路：Trae JSON 外壳 `→` PS5 `→` Python/脚本。每一层都会重新解析，AI 无法精确预测最终到达 Python 的引号形态。超过两层嵌套 = 立刻停下来，换根目录 test_xxx.py 脚本方案
 4. **文件/路径/编码安全**——Edit 有没有写精确 old_string？Write 会不会覆盖用户文件？路径是绝对路径吗？会不会碰 UTF-8 中文文件被 PS Set-Content 写坏？
-5. **后续 Git 步骤预告**——如果这次操作最终要 commit，commit message 全英文、commit 前扫 status、commit 后用 log 确认
+5. **后续 Git 步骤预告**——如果这次操作最终要 commit，commit message 中英文均可（UTF-8 已修复，详见「环境硬事实 → Git 动作链」）；commit 前扫 status；commit 后用 log 确认
 6. **RunCommand 后强制扫根目录**——任何 RunCommand 返回后，立刻 `Get-ChildItem -Directory` 和 `Get-ChildItem -File` 看项目根有没有多出奇怪东西（PS parser 可能静默把参数名当目录创建，exit code 0 不报错）
 
 ---
