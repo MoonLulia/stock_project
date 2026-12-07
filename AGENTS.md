@@ -1296,6 +1296,7 @@ stock_trade.py
   │       │
   │       ├── should_run_trading()=True（09:30~14:57 盘中）
   │       │   ├── update_stock_spot()           ← 拉全量实时行情（A 股全部）→ fetcher 剥序号列 → 落盘 STOCK_SPOT_PARQUET
+  │       │   ├── 二次拦截 should_run_trading() ← 行情获取耗时可能跨越午间休市/尾盘截止，此时 spot_df 已是休市快照，应放弃本轮
   │       │   ├── sell_stock_action()             ← 先卖：持仓卖出检查（一字板不卖 → 化境卖出30min）
   │       │   ├── choose_stock_action()           ← 选股：stock_pool_resolver 白名单(Step 1) + engine.apply_pre_filter_funnel(9步粗筛) → multiprocessing.Pool(28 硬上限常驻进程池 → worker_pool._chunk_worker_global 并行 detect_signal)
   │       │   ├── buy_stock_action()              ← 后买：should_buy 确认 → position_manager.execute_buy() → TradeAction.place_buy_order()（pywinauto → 通达信 GUI）
@@ -1338,7 +1339,8 @@ scheduler.py 盘中持续轮询（交易时段）
 
 #### 运行时参数
 
-- **非盘中轮询间隔 5 秒**：`src/trading/scheduler.py` `_IDLE_POLL_SECONDS = 5`，仅用于非盘中（11:30~13:00、14:57~15:00）的时间检查。**盘中不 sleep**，跑完一轮行情获取→卖出→选股→买入后立即启动下一轮；行情获取跨点触发 `OutsideTradingWindowError` 时直接 `continue` 回循环顶部，让 `should_run_trading()` / `is_close_of_day()` 自行决定走哪个分支
+- **非盘中轮询间隔 5 秒**：`src/trading/scheduler.py` `_IDLE_POLL_SECONDS = 5`，仅用于非盘中（11:30~13:00、14:57~15:00）的时间检查。**盘中不 sleep**，跑完一轮行情获取→卖出→选股→买入后立即启动下一轮
+- **跨时段双重拦截**：行情获取前做 `should_run_trading()` 首次拦截；行情获取后（`update_stock_spot` 远程拉取可能耗时较长）再次做 `should_run_trading()` 二次拦截——此时拉回的 spot_df 已是休市时刻快照，不应继续跑卖出/选股/买入。行情获取异常路径（`OutsideTradingWindowError`、空 DataFrame）同样 `continue` 回循环顶部
 - **进程池硬上限 28**：`src/trading/engine.py` `_PROC_POOL_HARD_CAP = 28`，28-31 进程占 4-5GB 内存
 - **destroy_resident_pool 收盘后必调**：常驻进程池只在盘中有用，收盘后销毁释放内存
 
