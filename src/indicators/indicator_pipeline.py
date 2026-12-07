@@ -1,4 +1,4 @@
-﻿"""指标组装流水线：按场景把行情/缓存 → 带指标 DataFrame。
+"""指标组装流水线：按场景把行情/缓存 → 带指标 DataFrame。
 
 三条组装链，全对称：
   build_realtime_indicator_df    → 实盘消费：纯 history → 追今日 → 算精简 → 补元信息

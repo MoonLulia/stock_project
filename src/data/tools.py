@@ -1,4 +1,4 @@
-﻿"""行情数据工具：资金流 merge + 今日行拼接 + 元信息补充（纯 DataFrame 操作，不碰 parquet）。"""
+"""行情数据工具：资金流 merge + 今日行拼接 + 元信息补充（纯 DataFrame 操作，不碰 parquet）。"""
 
 # ---------- 标准库 ----------
 from datetime import datetime
