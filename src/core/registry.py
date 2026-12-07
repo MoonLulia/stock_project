@@ -21,28 +21,20 @@ _discovered = False
 
 
 def _resolve_strategy_name(cls):
-    """从模块级 STRATEGY_NAME 解析策略名称。
+    """从模块级 STRATEGY_NAME 解析策略名。
 
-    规则：
-    1. 若模块定义了 STRATEGY_NAME，且类未显式设置 name → 自动采用模块名
-    2. 若模块定义了 STRATEGY_NAME，类也显式设置了 name 且一致 → 采用（等价于自动）
-    3. 若模块定义了 STRATEGY_NAME，类显式 name 不一致 → 警告并采用类显式值
-    4. 若模块未定义 STRATEGY_NAME → 使用 cls.name（兼容手动指定）
+    项目统一约定：策略文件必须在模块级定义 STRATEGY_NAME = "中文策略名"，
+    不支持类级显式 name 属性（从未使用过的多余分支已移除）。
     """
     module = sys.modules.get(cls.__module__)
-    if module is not None:
-        module_name = getattr(module, 'STRATEGY_NAME', None)
-        if module_name:
-            if 'name' in cls.__dict__ and cls.name != module_name:
-                logger.warning(
-                    f"策略类 {cls.__name__} 显式 name='{cls.name}' "
-                    f"与模块 STRATEGY_NAME='{module_name}' 不一致，"
-                    f"将使用类显式指定的 name"
-                )
-                return cls.name
-            cls.name = module_name
-            return module_name
-    return cls.name
+    module_name = getattr(module, 'STRATEGY_NAME', None) if module else None
+    if not module_name:
+        raise ValueError(
+            f"策略类 {cls.__name__} 所在模块 {cls.__module__} 未定义 STRATEGY_NAME，"
+            f"请在模块顶层添加 `STRATEGY_NAME = '中文策略名'`"
+        )
+    cls.name = module_name
+    return module_name
 
 
 def register_strategy_class(cls):
