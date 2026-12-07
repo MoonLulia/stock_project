@@ -91,6 +91,12 @@ def run(config: TradingConfig = None,
                 logger.warning("行情获取返回空 DataFrame，跳过本轮")
                 continue
 
+            # 二次拦截：行情获取可能耗时很长跨越交易时段边界（如上午 11:27 拉到 11:30 后）
+            # 此时拉回的行情数据已是休市时刻快照，不应继续跑卖出/选股/买入
+            if not should_run_trading():
+                logger.info("行情获取跨越交易时段边界，跳过本轮")
+                continue
+
             raw_count = len(spot_df)
             spot_df = apply_contract(spot_df, SPOT_SCHEMA, expected_en_cols=set(SPOT_SCHEMA.values())).set_index('stock_code', drop=False)
             fetch_sec = time.time() - t0
