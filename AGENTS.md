@@ -26,9 +26,9 @@
 3. **扫硬规则 + 工具-场景匹配**——命令禁忌表、编码安全、本节以下的规则里有没有明确禁止这个操作的规则？这个工具是干什么的？用在什么上？匹配吗？（py_compile 是 Python 语法检查，用在 Markdown 上 = 不匹配；bash 命令如 `grep -r` = PS5 完全不存在）
 
    **如果这次操作是 RunCommand，必须额外过以下三个硬性检查**（历史上反复踩这三个坑）：
-   - ✅ **有没有用 `python -c "..."` 内联代码？**——**❌ 绝对禁止**。哪怕只有一行、哪怕代码很简单，只要 RunCommand 里出现了 `python -c`，立刻停下来，改写成根目录 `test_xxx.py` + `python test_xxx.py`。三层引号嵌套（Trae 剥引号 → PS 解析 → Python 解析）是 AI 无法精确预测的黑盒，实测 100% 会炸
-   - ✅ **有没有用 Unix 命令？**——`grep`/`wc`/`head`/`tail`/`which`/`awk`/`sed`/`touch`/`find`（cmd 版）在 PS5 里完全不存在。必须改用 Glob/Grep 工具或 PS5 原生命令
-   - ✅ **引号嵌套超过两层了吗？**——RunCommand 里的引号链路：Trae JSON 外壳 `→` PS5 `→` Python/脚本。每一层都会重新解析，AI 无法精确预测最终到达 Python 的引号形态。超过两层嵌套 = 立刻停下来，换根目录 test_xxx.py 脚本方案
+   - ❌ **有没有用 `python -c` 内联代码？**——绝对禁止。根治方案：写根目录 `test_xxx.py`。完整规则见「环境硬事实 → PowerShell 5 语法禁忌」
+   - ❌ **有没有用 Unix 命令？**——grep/wc/head/tail/awk/sed/touch/find 在 PS5 里完全不存在。必须用 Glob/Grep 工具或 PS5 原生命令。完整列表见「环境硬事实 → PowerShell 5 语法禁忌」
+   - ❌ **引号嵌套超过两层？**——AI 无法精确预测最终引号形态，立刻换 `test_xxx.py` 脚本方案。根因同「环境硬事实 → PowerShell 5 语法禁忌」
 4. **文件/路径/编码安全**——Edit 有没有写精确 old_string？Write 会不会覆盖用户文件？路径是绝对路径吗？会不会碰 UTF-8 中文文件被 PS Set-Content 写坏？
 5. **后续 Git 步骤预告**——如果这次操作最终要 commit，commit message 中英文均可（UTF-8 已修复，详见「环境硬事实 → Git 动作链」）；commit 前扫 status；commit 后用 log 确认
 6. **RunCommand 后强制扫根目录**——任何 RunCommand 返回后，立刻 `Get-ChildItem -Directory` 和 `Get-ChildItem -File` 看项目根有没有多出奇怪东西（PS parser 可能静默把参数名当目录创建，exit code 0 不报错）
