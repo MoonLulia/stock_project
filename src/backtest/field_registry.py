@@ -140,10 +140,10 @@ def register_strategy_excel_fields(register_field_fn):
         register_field_fn: 回测入口传入的 register_field(field_name, display_name, width,
                            number_format, align, owner=?) 函数
     """
-    from src.strategies import _ensure_discovered
+    from src.strategies import _ensure_all_discovered
     from src.core.registry import iter_registry_entries
 
-    _ensure_discovered()
+    _ensure_all_discovered()
 
     for name, entry in iter_registry_entries():
         cls = entry.strategy_class

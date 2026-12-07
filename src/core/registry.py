@@ -76,7 +76,7 @@ def _ensure_discovered():
     try:
         import importlib
         mod = importlib.import_module("src.strategies")
-        ensure_fn = getattr(mod, "_ensure_discovered", None)
+        ensure_fn = getattr(mod, "_ensure_all_discovered", None)
         if ensure_fn is not None and callable(ensure_fn):
             ensure_fn()
     except Exception:
