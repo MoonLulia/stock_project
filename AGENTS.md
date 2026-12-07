@@ -212,6 +212,18 @@ from src.core import BaseStrategy, FieldDef, register_strategy_class
 - **禁止使用 Edit 工具的 `replace_all=true`**：多文件或多处修改时，逐个精确 Edit 定位替换。`replace_all` 会无差别替换所有匹配（包括注释、日志、字符串常量），极易误改。哪怕改的是同一个数字出现在 5 处，也逐个 Edit 手动定位
 - **禁止任何脚本批量修改源码**：不管是 `python -c` 内联脚本、还是 `.tmp/xxx.py` 临时脚本、还是 RunCommand 里的 PowerShell 重定向写文件——**所有对 `.py` 源码文件的修改，一律只能用 Edit 工具逐个文件精确操作**。脚本批量修改极易产生：双空行残留、marker 错位、代码块边界计算错误、跳过文件等隐蔽 bug（2026-11-26 教训：脚本批量交换属性块导致双空行和 marker 缺失；2026-12-02 教训：用 PowerShell `Set-Content` 写的 Python 脚本处理 position_manager.py/engine.py 加 assert 校验，脚本里写死 4 空格缩进，但原文件 atomic_write_csv 行是在多层函数嵌套内（8-12 空格），导致 assert 行比 atomic_write_csv 多 2 空格产生 IndentationError，必须 git checkout 两个文件后重跑正确版本）。脚本只允许用于**只读扫描/验证**（如统计某个模式在哪些文件出现），绝不允许用于写回修改
 
+#### 🔴 费率计算：全局共享模块
+
+**费用计算是跨回测+实盘的共享模块**——`src/rules/fees.py` 提供统一口径的费率函数，回测 `PositionManager` 和实盘 `position_manager.py` 都调它：
+- `calc_buy_fees` / `calc_sell_fees` — 单笔费用计算（佣金万2.5 最低5元 + 过户费万1 + 印花税万5 卖出单边）
+- `calc_buy_total_cost` — 买入总成本（含买入手续费）
+- `calc_sell_proceeds_and_profit` — 卖出净收入 + 实际盈亏（按卖出比例分摊买入成本）
+- `calc_max_buy_units` — 可用资金精算最大可买数量（先粗估再精确迭代试算，确保总支出 ≤ 可用资金）
+
+**铁律**：费率调整只改 `fees.py` 一处。回测 `PositionManager` 和实盘 `position_manager` 禁止各自硬编码费率或复制计算逻辑——如果在回测/实盘代码里看到 `0.00025` 之类的裸数字，直接改成调 `fees.py` 的函数。
+
+> 同一套独立原则在**指标计算层**的应用见「数据层 → 指标计算（回测 vs 实盘两条独立路径，互不干扰）」（指标计算是独立的，不走共享）。
+
 ### 🔴 代码-文档同步 & AGENTS.md 自身写作规则（强制）
 
 AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断阈值、涨跌停容差）、函数名、文件路径、行为描述（如"盘中不 sleep"）。
@@ -1076,18 +1088,6 @@ def should_sell(self, ind, i, position, current_time):
 **已禁用的引擎层规则**：自动止盈，用户要求暂时禁用（会造成意外主动卖出），代码保留但注释中。
 
 **回测结束强制平仓**（独立于化境卖出）：回测区间最后一天，无论任何条件，以收盘价强制平仓（跌停除外）。
-
-#### 费用计算：共享模块 vs 独立路径的例外
-
-回测 vs 实盘规则说"回测 vs 实盘的信号逻辑必须分开"，但**费用计算是共享的**——`src/rules/fees.py` 提供统一口径的费率函数，回测 `PositionManager` 和实盘 `position_manager.py` 都调它：
-- `calc_buy_fees` / `calc_sell_fees` — 单笔费用计算（佣金万2.5 最低5元 + 过户费万1 + 印花税万5 卖出单边）
-- `calc_buy_total_cost` — 买入总成本（含买入手续费）
-- `calc_sell_proceeds_and_profit` — 卖出净收入 + 实际盈亏（按卖出比例分摊买入成本）
-- `calc_max_buy_units` — 可用资金精算最大可买数量（先粗估再精确迭代试算，确保总支出 ≤ 可用资金）
-
-**铁律**：费率调整只改 `fees.py` 一处。回测 `PositionManager` 和实盘 `position_manager` 禁止各自硬编码费率或复制计算逻辑——如果在回测/实盘代码里看到 `0.00025` 之类的裸数字，直接改成调 `fees.py` 的函数。
-
-> 同一套独立原则在**指标计算层**的应用见「数据层 → 指标计算（回测 vs 实盘两条独立路径，互不干扰）」（指标计算是独立的，不走共享）。
 
 ### 🔴 数据流规范（必读）
 
