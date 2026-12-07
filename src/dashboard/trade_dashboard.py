@@ -1,4 +1,4 @@
-﻿"""实盘交易 Dashboard：实时持仓/盈亏监控 + 交易日志查看。"""
+"""实盘交易 Dashboard：实时持仓/盈亏监控 + 交易日志查看。"""
 
 # ---------- 标准库 ----------
 from datetime import datetime
