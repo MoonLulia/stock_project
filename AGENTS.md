@@ -280,6 +280,87 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 
 ---
 
+## 📚 架构视图
+
+### 核心模块职责速查
+
+| 模块 | 路径 | 职责 |
+|------|------|------|
+| 核心层 | `src/core/` | BaseStrategy、register_strategy_class、FieldDef（零业务依赖） |
+| 策略实现 | `src/strategies/` | 每个文件 = 一个完整策略类（中文文件名，自动发现注册） |
+| 指标计算 | `src/indicators/` | KDJ/MA/LWR/RSI/BOLL 等数学公式 |
+| 回测引擎 | `src/backtest/` | 回测编排/单股回测/持仓管理/批量并行/绩效/Excel 报告 |
+| 实盘引擎 | `src/trading/` | 调度器/选股/买入/卖出/通达信 GUI 自动化/进程池/**stock_pool_resolver 股票池解析** |
+| 数据层 | `src/data/` | fetcher（akshare抓取）/ loader（读Parquet）/ updater（批量更新） |
+| 代理层 | `src/proxy/` | akshare 反反爬代理 + akshare_src/ 自定义请求实现 |
+| 可视化 | `src/dashboard/` | Dash 回测报告 + 实盘监控 |
+| 业务规则 | `src/rules/` | 费率/涨跌停/化境卖出/选股过滤（人类制定的交易规则，跨回测+实盘共用） |
+| 开发工具 | `src/utils/` | 路径常量/CSV+Parquet原子读写/日志/敏感信息（领域无关的辅助工具） |
+| 入口脚本 | `stock_backtest.py` / `stock_trade.py` | 回测 / 实盘启动入口 |
+
+### 数据目录（**不要删**，除非你清楚知道丢了什么）
+
+| 目录 | 内容 | 删除后果 |
+|------|------|---------|
+| `market_data/raw/` | 原始行情 Parquet（日线/资金流/指标缓存/筹码/板块等） | 日线/ETF/指数/指标缓存可以通过 akshare 重拉重算；但 **stock_cyq（筹码快照）、board_cons_raw（板块历史成分）、stock_fund_flow（远期资金流）** 接口只返回当前/近期数据，**删了就是永久丢失** |
+| `market_data/runtime/` | 实盘运行时 CSV（账户/持仓/交易日志/选股） | **绝对不要删**——这些是 position_manager/engine 自己写的实盘状态，不是从 akshare 拉的，删了没有任何接口能恢复 |
+| `output/` | 日志 + 回测 Excel 报告 | 日志可从运行时重查，回测报告可重新跑回测生成 |
+
+### Parquet 目录命名规则（强制）
+
+`market_data/raw/` 下每个业务数据对应一个 Parquet 目录，命名规则：
+
+```
+{业务语义名}
+```
+
+**核心设计原则**：目录名反映业务含义，**不直接镜像上游依赖名**。akshare API 名是不稳定的上游依赖（随时可能改名），磁盘目录是稳定的历史资产。API 名 → 业务目录名的映射隔离在 `fetcher.py` 层完成——将来 akshare 再改名，只改 fetcher.py 一个文件，目录、paths、updater、文档全不动。
+
+映射关系（API 名 → 业务目录名）：
+
+| akshare 接口函数 | 业务目录名 | fetcher.py 函数 |
+|---|---|---|
+| `ak.stock_zh_a_hist_em()` | `stock_daily_hist` | `fetch_daily_hist()` |
+| `ak.stock_fund_flow_individual_hist_em()` | `stock_fund_flow` | `fetch_fund_flow()` |
+| `ak.stock_cyq_em()` | `stock_cyq` | `fetch_stock_cyq()` |
+| `ak.fund_etf_hist_em()` | `etf_daily_hist` | `fetch_etf_hist()` |
+| `ak.fund_lof_hist_em()` | `lof_daily_hist` | `fetch_lof_hist()` |
+| `ak.index_zh_daily_em()` | `index_daily` | `fetch_index_daily()` |
+
+**要点**：
+1. 目录名小写 + 下划线分隔，不带任何后缀（没有 `_df`），反映业务语义而非上游 API 名
+2. API → 业务映射关系在 `fetcher.py` 维护，**不要**在磁盘目录或 paths 常量里体现上游 API 名
+3. 对应常量定义在 `src/utils/paths.py`（如 `STOCK_DAILY_DIR`、`STOCK_FUND_FLOW_DIR`），目录名与常量值必须严格一致
+4. 上游 API 改名时，**搜索范围仅限 fetcher.py** 和 AGENTS.md 的映射表区域——其他文件零改动
+
+### Parquet 元数据命名规则
+
+`stock_meta/`（元数据快照）和 `index_cons/`（指数成分股）下的 Parquet 文件同样遵循**业务语义命名**规则——与子目录命名完全一致，**不镜像上游 API 名**。
+
+命名格式：`{业务语义名}.parquet`（`.parquet` 后缀明确了文件格式）。
+
+当前元数据文件与 API 的映射关系（仅用于理解数据来源，不影响命名）：
+
+| 业务文件名 | 含义 | 上游 API（仅参考） |
+|---|---|---|
+| `stock_spot.parquet` | 全市场 A 股实时行情快照 | `ak.stock_zh_a_spot_em()` |
+| `fund_flow_rank.parquet` | 个股资金流排名快照 | `ak.stock_fund_flow_rank_em()` |
+| `etf_spot.parquet` | ETF 实时行情快照 | `ak.fund_etf_spot_em()` |
+| `lof_spot.parquet` | LOF 实时行情快照 | `ak.fund_lof_spot_em()` |
+| `board_industry_cons.parquet` | 行业板块成分股 DWD 层（全行业合并表） | `ak.stock_board_industry_cons_em()` |
+| `board_industry_names.parquet` | 行业板块名称列表 | `ak.stock_board_industry_name_em()` |
+| `index_stock_info.parquet` | 指数列表（732 个指数） | `ak.index_stock_info()` |
+
+板块成分股 ODS 层（`board_cons_raw/`，每板块一个文件）：
+
+| 业务文件名 | 含义 | 上游 API（仅参考） |
+|---|---|---|
+| `{板块代码}.parquet` | 单板块成分股原始 16 列（严格保真） | `ak.stock_board_industry_cons_em(symbol)` |
+
+> 指数成分股目录 `index_cons/` 下目前有 `hs300_df.parquet` 等 4 个手动维护的文件（无 `_df` 后缀的旧版本常量定义在 `paths.py` 但全项目零调用），目前没有 fetcher/updater 自动拉取链路，也没有代码消费。
+
+---
+
 ## 环境硬事实
 
 以下是跨所有场景的外部约束——不管你是跑 Git 命令、跑 Python 脚本、还是写验证脚本，**在执行第一条 RunCommand 之前必须全读完**。
@@ -1690,84 +1771,3 @@ connect hexin.exe → set_focus + maximize（确保主窗口在最前可见）
 ### 7. DPI 缩放影响模板图片匹配
 
 系统 DPI 缩放 150% 时，pyautogui 的 `locateOnScreen` 截图和模板图片如果分辨率不一致会完全匹配失败。**截取模板图片时必须和运行环境 DPI 完全一致**。如果将来换机器或改了系统缩放，所有 `assets/button_picture/trade_app/*.png` 模板都要重新截取。
-
----
-
-## 📚 架构视图
-
-### 核心模块职责速查
-
-| 模块 | 路径 | 职责 |
-|------|------|------|
-| 核心层 | `src/core/` | BaseStrategy、register_strategy_class、FieldDef（零业务依赖） |
-| 策略实现 | `src/strategies/` | 每个文件 = 一个完整策略类（中文文件名，自动发现注册） |
-| 指标计算 | `src/indicators/` | KDJ/MA/LWR/RSI/BOLL 等数学公式 |
-| 回测引擎 | `src/backtest/` | 回测编排/单股回测/持仓管理/批量并行/绩效/Excel 报告 |
-| 实盘引擎 | `src/trading/` | 调度器/选股/买入/卖出/通达信 GUI 自动化/进程池/**stock_pool_resolver 股票池解析** |
-| 数据层 | `src/data/` | fetcher（akshare抓取）/ loader（读Parquet）/ updater（批量更新） |
-| 代理层 | `src/proxy/` | akshare 反反爬代理 + akshare_src/ 自定义请求实现 |
-| 可视化 | `src/dashboard/` | Dash 回测报告 + 实盘监控 |
-| 业务规则 | `src/rules/` | 费率/涨跌停/化境卖出/选股过滤（人类制定的交易规则，跨回测+实盘共用） |
-| 开发工具 | `src/utils/` | 路径常量/CSV+Parquet原子读写/日志/敏感信息（领域无关的辅助工具） |
-| 入口脚本 | `stock_backtest.py` / `stock_trade.py` | 回测 / 实盘启动入口 |
-
-### 数据目录（**不要删**，除非你清楚知道丢了什么）
-
-| 目录 | 内容 | 删除后果 |
-|------|------|---------|
-| `market_data/raw/` | 原始行情 Parquet（日线/资金流/指标缓存/筹码/板块等） | 日线/ETF/指数/指标缓存可以通过 akshare 重拉重算；但 **stock_cyq（筹码快照）、board_cons_raw（板块历史成分）、stock_fund_flow（远期资金流）** 接口只返回当前/近期数据，**删了就是永久丢失** |
-| `market_data/runtime/` | 实盘运行时 CSV（账户/持仓/交易日志/选股） | **绝对不要删**——这些是 position_manager/engine 自己写的实盘状态，不是从 akshare 拉的，删了没有任何接口能恢复 |
-| `output/` | 日志 + 回测 Excel 报告 | 日志可从运行时重查，回测报告可重新跑回测生成 |
-
-### Parquet 目录命名规则（强制）
-
-`market_data/raw/` 下每个业务数据对应一个 Parquet 目录，命名规则：
-
-```
-{业务语义名}
-```
-
-**核心设计原则**：目录名反映业务含义，**不直接镜像上游依赖名**。akshare API 名是不稳定的上游依赖（随时可能改名），磁盘目录是稳定的历史资产。API 名 → 业务目录名的映射隔离在 `fetcher.py` 层完成——将来 akshare 再改名，只改 fetcher.py 一个文件，目录、paths、updater、文档全不动。
-
-映射关系（API 名 → 业务目录名）：
-
-| akshare 接口函数 | 业务目录名 | fetcher.py 函数 |
-|---|---|---|
-| `ak.stock_zh_a_hist_em()` | `stock_daily_hist` | `fetch_daily_hist()` |
-| `ak.stock_fund_flow_individual_hist_em()` | `stock_fund_flow` | `fetch_fund_flow()` |
-| `ak.stock_cyq_em()` | `stock_cyq` | `fetch_stock_cyq()` |
-| `ak.fund_etf_hist_em()` | `etf_daily_hist` | `fetch_etf_hist()` |
-| `ak.fund_lof_hist_em()` | `lof_daily_hist` | `fetch_lof_hist()` |
-| `ak.index_zh_daily_em()` | `index_daily` | `fetch_index_daily()` |
-
-**要点**：
-1. 目录名小写 + 下划线分隔，不带任何后缀（没有 `_df`），反映业务语义而非上游 API 名
-2. API → 业务映射关系在 `fetcher.py` 维护，**不要**在磁盘目录或 paths 常量里体现上游 API 名
-3. 对应常量定义在 `src/utils/paths.py`（如 `STOCK_DAILY_DIR`、`STOCK_FUND_FLOW_DIR`），目录名与常量值必须严格一致
-4. 上游 API 改名时，**搜索范围仅限 fetcher.py** 和 AGENTS.md 的映射表区域——其他文件零改动
-
-### Parquet 元数据命名规则
-
-`stock_meta/`（元数据快照）和 `index_cons/`（指数成分股）下的 Parquet 文件同样遵循**业务语义命名**规则——与子目录命名完全一致，**不镜像上游 API 名**。
-
-命名格式：`{业务语义名}.parquet`（`.parquet` 后缀明确了文件格式）。
-
-当前元数据文件与 API 的映射关系（仅用于理解数据来源，不影响命名）：
-
-| 业务文件名 | 含义 | 上游 API（仅参考） |
-|---|---|---|
-| `stock_spot.parquet` | 全市场 A 股实时行情快照 | `ak.stock_zh_a_spot_em()` |
-| `fund_flow_rank.parquet` | 个股资金流排名快照 | `ak.stock_fund_flow_rank_em()` |
-| `etf_spot.parquet` | ETF 实时行情快照 | `ak.fund_etf_spot_em()` |
-| `lof_spot.parquet` | LOF 实时行情快照 | `ak.fund_lof_spot_em()` |
-| `board_industry_cons.parquet` | 行业板块成分股 DWD 层（全行业合并表） | `ak.stock_board_industry_cons_em()` |
-| `board_industry_names.parquet` | 行业板块名称列表 | `ak.stock_board_industry_name_em()` |
-| `index_stock_info.parquet` | 指数列表（732 个指数） | `ak.index_stock_info()` |
-
-板块成分股 ODS 层（`board_cons_raw/`，每板块一个文件）：
-
-| 业务文件名 | 含义 | 上游 API（仅参考） |
-|---|---|---|
-| `{板块代码}.parquet` | 单板块成分股原始 16 列（严格保真） | `ak.stock_board_industry_cons_em(symbol)` |
-
-> 指数成分股目录 `index_cons/` 下目前有 `hs300_df.parquet` 等 4 个手动维护的文件（无 `_df` 后缀的旧版本常量定义在 `paths.py` 但全项目零调用），目前没有 fetcher/updater 自动拉取链路，也没有代码消费。
