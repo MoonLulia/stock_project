@@ -6,12 +6,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 # ---------- 第三方库 ----------
-try:
-    from dotenv import load_dotenv
-except ImportError:
-    raise RuntimeError(
-        "❌ 缺少 python-dotenv 包，请先执行: pip install python-dotenv"
-    )
+from dotenv import load_dotenv
 
 # ---------- 本地模块 ----------
 from src.utils.paths import PROJECT_ROOT
