@@ -365,6 +365,15 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 
 以下是跨所有场景的外部约束——不管你是跑 Git 命令、跑 Python 脚本、还是写验证脚本，**在执行第一条 RunCommand 之前必须全读完**。
 
+### 📚 环境元信息（AI 必须知道的环境层级）
+
+| 层级 | 实际情况 | 为什么 AI 需要知道 |
+|------|---------|------------------|
+| 主 IDE | **PyCharm**（IntelliJ 内核） | `.editorconfig` 会被 PyCharm 自动生效；路径 API 是 IntelliJ 体系 |
+| AI 工具层 | **Trae 插件**（嵌在 PyCharm 里） | Read/Edit/RunCommand 是 Trae 插件提供的，不是 PyCharm 原生 AI |
+| 终端 | PyCharm 内置终端，shell = **PowerShell 5.1** | PS5 语法禁忌表的来源；终端编码由 PyCharm 设置决定 |
+| 编码/格式化 | `.editorconfig` 强制 `utf-8-bom`（*.py）、CRLF、*.md 不去尾空格 | 和下文"编码安全"规则配套；禁止用 PS5 Set-Content 重写 UTF-8 文件的原因 |
+
 ### 🔴 PowerShell 5 语法禁忌（极易踩坑）
 
 多条命令用 PowerShell 5 的 `;` 分隔（不要用 `&&`）。
