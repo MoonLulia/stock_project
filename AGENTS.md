@@ -4,6 +4,33 @@
 
 ---
 
+## 📚 运行指令（快速启动）
+
+所有命令必须在项目根目录 `D:\Personal\Code\Python_Project\Stock_Files\stock_project` 下执行。
+**所有 Python 命令都必须使用 `.venv` 里的 Python，不要用系统全局 Python！**
+
+| 用途 | 命令 |
+|------|------|
+| 运行回测 | `.venv\Scripts\python.exe stock_backtest.py` |
+| 运行实盘 | `.venv\Scripts\python.exe stock_trade.py` |
+| 单独跑预计算 | `.venv\Scripts\python.exe -m src.indicators.indicator_precompute` |
+| 单独跑任意子模块 | `.venv\Scripts\python.exe -m src.<路径>.<模块名>`（项目根目录下执行，自动走绝对 import） |
+| 语法检查 | `.venv\Scripts\python.exe -m py_compile <文件路径>` |
+| 安装新依赖 | `.venv\Scripts\python.exe -m pip install <包名>` |
+
+**绝对不要**直接用 `python xxx.py` 或 `pip install xxx`——系统 Python 没有依赖。
+
+**`stock_backtest.py` 启动 Dash 阻塞**：**根治**（代码级）：设置环境变量 `DASH_DISABLE`。命令：`$env:DASH_DISABLE = '1'; python stock_backtest.py`。回测 30 秒完成，Excel 报告照常生成在 `output/reports/`，Dash 不启就不阻塞。**禁止**用 blocking:false + StopCommand 绕过。**没有 argparse，`--help` 参数被忽略**。
+
+**cwd 持久性**：`RunCommand` 的工作目录行为——
+- **同一个 RunCommand 内**：`Set-Location` 或 `cd` 之后，后续所有命令都在新目录执行（相对路径全部跟着变）
+- **不同 RunCommand 之间**：每次新命令从项目根目录重新开始，上一次的 cd 完全不生效
+- 实用建议：绝大多数命令**不需要 cd**（直接写相对路径就行）；如果非要 cd，cd 完立刻把所有要跑的命令串在**同一个** RunCommand 里执行完
+
+**实盘程序可以提前启动**：交易日任何时间（08:00、09:00、午休、收盘后）都允许启动——开盘前会自动 sleep 等待 09:30，收盘后会走数据更新分支然后退出。非交易日（周末/法定节假日/调休）启动直接退出。入口校验用 `is_trading_day()`（查 trade_calendar Parquet，覆盖法定节假日+调休），不看具体时间。
+
+---
+
 ## AI 行为铁律
 
 ### 核心判断原则（价值基准）
@@ -326,33 +353,6 @@ install_patch(fast=True, retry=999999999)
 **记忆口诀**：遇到任何 Unix 命令（wc、grep、ls、cat、rm、cp、tail、head、find...），第一反应是"PS5 有没有等效原生命令？"——绝大多数没有。99% 的场景可以用 Glob/Grep 工具或 RunCommand 里的 PowerShell 原生命令搞定
 
 **原则**：能不用 shell 就不用 shell。文件搜索/代码扫描优先用 Glob/Grep 工具；逻辑验证优先写 `.tmp/` 下的临时 Python 脚本跑；只有单条 git/py_compile 这种才直接 RunCommand。
-
----
-
-## 运行指令（必看）
-
-所有命令必须在项目根目录 `D:\Personal\Code\Python_Project\Stock_Files\stock_project` 下执行。
-**所有 Python 命令都必须使用 `.venv` 里的 Python，不要用系统全局 Python！**
-
-| 用途 | 命令 |
-|------|------|
-| 运行回测 | `.venv\Scripts\python.exe stock_backtest.py` |
-| 运行实盘 | `.venv\Scripts\python.exe stock_trade.py` |
-| 单独跑预计算 | `.venv\Scripts\python.exe -m src.indicators.indicator_precompute` |
-| 单独跑任意子模块 | `.venv\Scripts\python.exe -m src.<路径>.<模块名>`（项目根目录下执行，自动走绝对 import） |
-| 语法检查 | `.venv\Scripts\python.exe -m py_compile <文件路径>` |
-| 安装新依赖 | `.venv\Scripts\python.exe -m pip install <包名>` |
-
-**绝对不要**直接用 `python xxx.py` 或 `pip install xxx`——系统 Python 没有依赖。
-
-**`stock_backtest.py` 启动 Dash 阻塞**：**根治**（代码级）：设置环境变量 `DASH_DISABLE`。命令：`$env:DASH_DISABLE = '1'; python stock_backtest.py`。回测 30 秒完成，Excel 报告照常生成在 `output/reports/`，Dash 不启就不阻塞。**禁止**用 blocking:false + StopCommand 绕过。**没有 argparse，`--help` 参数被忽略**。
-
-**cwd 持久性**：`RunCommand` 的工作目录行为——
-- **同一个 RunCommand 内**：`Set-Location` 或 `cd` 之后，后续所有命令都在新目录执行（相对路径全部跟着变）
-- **不同 RunCommand 之间**：每次新命令从项目根目录重新开始，上一次的 cd 完全不生效
-- 实用建议：绝大多数命令**不需要 cd**（直接写相对路径就行）；如果非要 cd，cd 完立刻把所有要跑的命令串在**同一个** RunCommand 里执行完
-
-**实盘程序可以提前启动**：交易日任何时间（08:00、09:00、午休、收盘后）都允许启动——开盘前会自动 sleep 等待 09:30，收盘后会走数据更新分支然后退出。非交易日（周末/法定节假日/调休）启动直接退出。入口校验用 `is_trading_day()`（查 trade_calendar Parquet，覆盖法定节假日+调休），不看具体时间。
 
 ---
 
