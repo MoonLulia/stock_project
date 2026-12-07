@@ -163,7 +163,6 @@ def _update_single_stock_daily(stock_code, end_date, period, adjust, full_refres
 
     combined_df['日期'] = pd.to_datetime(combined_df['日期'])
     combined_df = combined_df.sort_values('日期').drop_duplicates(subset='日期', keep='last').reset_index(drop=True)
-    STOCK_DAILY_DIR.mkdir(parents=True, exist_ok=True)
     atomic_write_parquet(combined_df, parquet_path)
 
 # ==================== 资金流 ====================
@@ -203,7 +202,6 @@ def _update_single_stock_fund_flow(stock_code):
     combined_df = pd.concat([existing_df, new_df], ignore_index=True) if existing_df is not None else new_df
     combined_df['日期'] = pd.to_datetime(combined_df['日期'])
     combined_df = combined_df.sort_values('日期').drop_duplicates(subset='日期', keep='last').reset_index(drop=True)
-    STOCK_FUND_FLOW_DIR.mkdir(parents=True, exist_ok=True)
     atomic_write_parquet(combined_df, parquet_path)
 
 # ==================== ETF 日线 ====================
@@ -241,7 +239,6 @@ def _update_single_etf_daily(stock_code, start_date, end_date, period, adjust):
     combined_df = pd.concat([existing_df, new_df], ignore_index=True) if existing_df is not None else new_df
     combined_df['日期'] = pd.to_datetime(combined_df['日期'])
     combined_df = combined_df.sort_values('日期').drop_duplicates(subset='日期', keep='last').reset_index(drop=True)
-    ETF_DAILY_DIR.mkdir(parents=True, exist_ok=True)
     atomic_write_parquet(combined_df, parquet_path)
 
 # ==================== LOF 日线 ====================
@@ -279,7 +276,6 @@ def _update_single_lof_daily(stock_code, start_date, end_date, period, adjust):
     combined_df = pd.concat([existing_df, new_df], ignore_index=True) if existing_df is not None else new_df
     combined_df['日期'] = pd.to_datetime(combined_df['日期'])
     combined_df = combined_df.sort_values('日期').drop_duplicates(subset='日期', keep='last').reset_index(drop=True)
-    LOF_DAILY_DIR.mkdir(parents=True, exist_ok=True)
     atomic_write_parquet(combined_df, parquet_path)
 
 # ==================== 筹码分布 ====================
@@ -313,13 +309,11 @@ def _update_single_stock_cyq(stock_code):
     combined_df = pd.concat([existing_df, new_df], ignore_index=True) if existing_df is not None else new_df
     combined_df['日期'] = pd.to_datetime(combined_df['日期'])
     combined_df = combined_df.sort_values('日期').drop_duplicates(subset='日期', keep='last').reset_index(drop=True)
-    STOCK_CYQ_DIR.mkdir(parents=True, exist_ok=True)
     atomic_write_parquet(combined_df, parquet_path)
 
 # ==================== 指数（保留CSV） ====================
 def update_index_daily():
     logger.info("📈 获取股票回测指数行情日频率数据程序开始执行")
-    INDEX_DAILY_DIR.mkdir(parents=True, exist_ok=True)
     start_date = '19900101'
     end_date = datetime.now().strftime('%Y%m%d')
     index_df_sz = fetch_index_daily(symbol='sz399001', start_date=start_date, end_date=end_date)
@@ -341,8 +335,6 @@ def update_board_industry_cons():
     logger.info(f"🗂️ 行业板块及成分股映射数据的获取程序，开始执行")
     board_name_df = fetch_board_industry_name()
     atomic_write_parquet(board_name_df, BOARD_NAME_PARQUET)
-
-    BOARD_CONS_RAW_DIR.mkdir(parents=True, exist_ok=True)
 
     board_row_list = board_name_df.to_dict('records')
     results = []

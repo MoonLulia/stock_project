@@ -59,13 +59,3 @@ ASSETS_BUTTON_PICTURE_DIR = ASSETS_DIR / "button_picture"
 ASSETS_GUI_TRADE_DIR = ASSETS_BUTTON_PICTURE_DIR / "trade_app"
 ASSETS_GUI_MESSAGE_DIR = ASSETS_BUTTON_PICTURE_DIR / "message_app"
 ASSETS_GUI_BACKTEST_DIR = ASSETS_BUTTON_PICTURE_DIR / "backtest"
-
-
-
-
-# -------- 初始化 --------
-def ensure_dirs():
-    for d in [MARKET_DATA_RAW_DIR, MARKET_DATA_RUNTIME_DIR, LOG_DIR, REPORT_DIR, SCREENSHOT_DIR]:
-        d.mkdir(parents=True, exist_ok=True)
-
-ensure_dirs()
