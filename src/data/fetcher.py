@@ -14,6 +14,7 @@ import logging
 
 # ---------- 第三方库 ----------
 import akshare as ak
+import pandas as pd
 
 # ---------- 本地模块 ----------
 from src.data.akshare_contracts import (
@@ -108,6 +109,8 @@ def fetch_fund_flow(stock, market):
     default_proxy_manager.set_profile("fund")
     try:
         df = ak.stock_fund_flow_individual_hist_em(symbol=stock, market=market)
+        if df is None:
+            df = pd.DataFrame()
         if not df.empty:
             check_akshare_cols(df, set(FUND_FLOW_SCHEMA.keys()), f"stock_fund_flow_individual_hist_em ({stock})")
         return df
