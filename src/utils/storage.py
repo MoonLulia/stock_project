@@ -1,4 +1,4 @@
-﻿"""原子化存储工具：安全读写 CSV / Parquet。
+"""原子化存储工具：安全读写 CSV / Parquet。
 
 本模块是项目唯一的磁盘 DataFrame 读写入口，在 pandas 裸 API 之上
 提供了原子写入、CSV 代码列类型安全、Parquet mmap 跨进程共享三层保障。

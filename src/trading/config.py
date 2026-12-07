@@ -1,4 +1,4 @@
-﻿"""实盘配置（与 backtest.config.BacktestConfig 对称）。"""
+"""实盘配置（与 backtest.config.BacktestConfig 对称）。"""
 
 # ---------- 标准库 ----------
 from dataclasses import dataclass

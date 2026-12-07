@@ -1,4 +1,4 @@
-﻿"""Excel 字段元数据 + 动态注册：颜色常量、SUMMARY_META、BASE_FIELDS、策略扩展字段注册，支持多 owner。"""
+"""Excel 字段元数据 + 动态注册：颜色常量、SUMMARY_META、BASE_FIELDS、策略扩展字段注册，支持多 owner。"""
 
 # ---------- 标准库 ----------
 from dataclasses import dataclass, field

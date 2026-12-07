@@ -1,4 +1,4 @@
-﻿"""批量回测：多策略并行回测，接收 callable worker_fn，不与引擎耦合。"""
+"""批量回测：多策略并行回测，接收 callable worker_fn，不与引擎耦合。"""
 
 # ---------- 标准库 ----------
 import logging

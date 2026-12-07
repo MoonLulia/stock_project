@@ -1,4 +1,4 @@
-﻿"""字段定义 dataclass：替代裸 tuple，提供类型安全 + 自文档化的字段声明，用于 BaseStrategy.excel_fields 和 BASE_FIELDS。"""
+"""字段定义 dataclass：替代裸 tuple，提供类型安全 + 自文档化的字段声明，用于 BaseStrategy.excel_fields 和 BASE_FIELDS。"""
 
 # ---------- 标准库 ----------
 from dataclasses import dataclass

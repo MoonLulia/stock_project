@@ -1,4 +1,4 @@
-﻿"""实盘执行器：GUI 自动化 + 券商接口对接（通达信 pyautogui/pywinauto）。"""
+"""实盘执行器：GUI 自动化 + 券商接口对接（通达信 pyautogui/pywinauto）。"""
 
 # ---------- 标准库 ----------
 import time
