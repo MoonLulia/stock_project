@@ -48,11 +48,8 @@ class StockStrategyBacktester:
         if self._strategies_input is not None:
             self.strategies = self._strategies_input
         else:
-            enabled = self.config.enabled_strategies
-            if enabled is None:
-                selected_names = get_strategy_names()
-            else:
-                selected_names = enabled
+            enabled = self.config.enabled_strategies or []
+            selected_names = enabled
             self.strategies = []
             for name in selected_names:
                 cls = get_strategy_class(name)
