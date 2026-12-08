@@ -7,7 +7,7 @@ import logging
 import os as _os
 import time
 from datetime import datetime
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 # ---------- 第三方库 ----------
 import pandas as pd
@@ -66,7 +66,8 @@ FILTER_MV_ENABLED = False           # 流通市值 50亿~1000亿（去退市风�
 FILTER_CODE_PREFIX_MAINBOARD = True   # 仅保留主板（000/001/002/600/601/603/605），True=启用
 
 
-def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all') -> Tuple[List[str], List[str]]:
+def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all',
+                            extra_stocks: Optional[List[str]] = None) -> Tuple[List[str], List[str]]:
     """【前置过滤漏斗 · 9 步向量化粗筛】choose_stock_action 专用。
 
     性能：主进程内存内纯列标量比较，9 步合计 <50ms（全量 A 股 + 白名单内连接）。
@@ -75,6 +76,7 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
     参数:
         spot_df: 原始全量实时行情快照（scheduler 层不做任何过滤，直接传入）
         stock_pool_config: 股票池配置，'all' / 'hot_rank_top100' / str(板块名) / list(自定义代码)
+        extra_stocks: 在股票池解析结果基础上额外追加的股票代码列表（可为 None/空列表）
 
     返回:
         (stock_code_list, funnel_log_lines)
@@ -229,6 +231,29 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
         funnel_lines.append(f"  [9] 代码去重：已跳过（列「stock_code」缺失）")
         deduplicated = []
 
+    # ===== Step 10：extra_stocks 追加（在股票池过滤结果基础上强制追加指定代码）=====
+    extra_normalized = []
+    if extra_stocks:
+        for c in extra_stocks:
+            try:
+                n = coerce_code(c)
+                if n:
+                    extra_normalized.append(n)
+            except Exception:
+                pass
+        if extra_normalized:
+            before_s10 = len(deduplicated)
+            merged = deduplicated[:]
+            for n in extra_normalized:
+                if n not in merged:
+                    merged.append(n)
+            added = len(merged) - before_s10
+            if added > 0:
+                funnel_lines.append(f"  [10] extra_stocks 追加：{before_s10} → {len(merged)}（追加 {added} 只: {extra_normalized}）")
+            else:
+                funnel_lines.append(f"  [10] extra_stocks 追加：{before_s10}（全部已在池中，无新增）")
+            deduplicated = merged
+
     return deduplicated, funnel_lines
 
 
@@ -247,7 +272,9 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
 #   Step6  写 CSV + 缓存统计 + 分段耗时 + 各策略命中统计
 # ==============================================================================
 def choose_stock_action(spot_df, fund_rank_df=None,
-                        enabled_strategies=None, stock_pool_config='all'):
+                        enabled_strategies=None, stock_pool_config='all',
+                        extra_stocks: Optional[List[str]] = None,
+                        stock_overrides=None):
     """【选股检测 · 实盘入口】scheduler 每 30 秒调用一次。
 
     参数:
@@ -255,9 +282,11 @@ def choose_stock_action(spot_df, fund_rank_df=None,
         fund_rank_df: 全市场资金流排名截面（今日实时，可选）
         enabled_strategies: 启用的策略名称列表；None 表示使用默认 ENABLED_STRATEGIES
         stock_pool_config: 股票池配置，'all' / 'hot_rank_top100' / str(板块名) / list(自定义代码)
+        extra_stocks: 在股票池解析结果基础上额外追加的股票代码列表
+        stock_overrides: List[StockOverride]，per-stock 精细覆盖；含 strategies 白名单
 
     返回:
-        pd.DataFrame[['股票代码','股票名称','策略名称']] —— 本轮命中信号
+        pd.DataFrame[['股票代码','股票名称','策略名称']] —— 本轮命中信号（已按 override.strategies 过滤）
     """
     t0_total = time.time()
     global detected_stocks, last_detected_count
@@ -273,7 +302,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
     # Step 0：前置批量 spot 过滤（详见 limit.py · 9 步向量化粗筛）
     # ==========================================================================
     stock_code_list, funnel_lines = apply_pre_filter_funnel(
-        spot_df, stock_pool_config=stock_pool_config
+        spot_df, stock_pool_config=stock_pool_config, extra_stocks=extra_stocks
     )
     before_count = len(spot_df)
     after_count = len(stock_code_list)
@@ -456,6 +485,38 @@ def choose_stock_action(spot_df, fund_rank_df=None,
         last_detected_count = len(detected_stocks)
 
     # ==========================================================================
+    # Step 5.5：stock_overrides 策略白名单过滤
+    #   对被 override 的股票，如果指定了 strategies 白名单，非白名单策略发出的信号直接丢弃
+    # ==========================================================================
+    override_strategy_whitelist: Dict[str, Optional[set]] = {}
+    if stock_overrides:
+        for ov in stock_overrides:
+            code = coerce_code(ov.stock_code)
+            if code:
+                override_strategy_whitelist[code] = (
+                    set(ov.strategies) if ov.strategies else None
+                )
+
+    if override_strategy_whitelist:
+        before_filter = len(detected_stocks)
+        filtered = []
+        dropped_whitelist = 0
+        for row in detected_stocks:
+            stock_code = coerce_code(row[0])
+            strategy_name = row[2]
+            whitelist = override_strategy_whitelist.get(stock_code)
+            if whitelist is not None and strategy_name not in whitelist:
+                dropped_whitelist += 1
+                continue
+            filtered.append(row)
+        if dropped_whitelist > 0:
+            logger.info(
+                f"🎯 stock_overrides 策略白名单过滤：{before_filter} → {len(filtered)} "
+                f"（丢弃 {dropped_whitelist} 条不在白名单内的信号）"
+            )
+        detected_stocks = filtered
+
+    # ==========================================================================
     # Step 6：写 CSV → 缓存命中率统计 → 分段耗时 → 各策略命中统计
     # ==========================================================================
     chosen_df = pd.DataFrame(detected_stocks, columns=['股票代码', '股票名称', '策略名称'])
@@ -511,10 +572,22 @@ def choose_stock_action(spot_df, fund_rank_df=None,
 #       → 二次策略确认（detect_signal + should_buy）
 #       → 涨跌停精筛 → 执行买入（通达信UI + 持仓CSV原子更新 + 交易日志）
 # ==============================================================================
-def buy_stock_action(spot_df, fund_rank_df=None):
-    """【买入执行】读取选股结果 → 逐支复核 → 满足条件则执行买入。"""
+def buy_stock_action(spot_df, fund_rank_df=None, stock_overrides=None):
+    """【买入执行】读取选股结果 → 逐支复核 → 满足条件则执行买入。
+
+    stock_overrides: List[StockOverride]，per-stock 精细覆盖。
+                     当前股票在 override 表里 → accounts/buy_ratio 取 override 值；
+                     否则正常取策略类默认值（allowed_accounts / default_buy_ratio）。
+    """
     t0 = time.time()
     logger.info("📈 股票交易自动买入程序，开始执行")
+
+    override_lookup: Dict[str, Any] = {}
+    if stock_overrides:
+        for ov in stock_overrides:
+            code = coerce_code(ov.stock_code)
+            if code:
+                override_lookup[code] = ov
 
     chosen_stock_df = read_csv_safe(RUNTIME_CHOSEN_STOCK_CSV, dtype=CHOSEN_STOCK_SCHEMA)
     success_count = 0
@@ -576,8 +649,20 @@ def buy_stock_action(spot_df, fund_rank_df=None):
         if signal:
             flag, reason = strategy_instance.should_buy(ind, i, signal, current_time)
             if flag:
-                account_types = list(getattr(trading_strategy_class, 'allowed_accounts', []))
-                buy_ratio = getattr(trading_strategy_class, 'default_buy_ratio', '1/1')
+                base_accounts = list(getattr(trading_strategy_class, 'allowed_accounts', []))
+                base_buy_ratio = getattr(trading_strategy_class, 'default_buy_ratio', '1/1')
+
+                ov = override_lookup.get(stock_code)
+                if ov is not None:
+                    account_types = list(ov.accounts) if ov.accounts else base_accounts
+                    buy_ratio = ov.buy_ratio or base_buy_ratio
+                    if ov.accounts:
+                        logger.info(f"🔄 [{strategy_name}] {stock_name}({stock_code}) 账户覆盖：{base_accounts} → {account_types}")
+                    if ov.buy_ratio:
+                        logger.info(f"🔄 [{strategy_name}] {stock_name}({stock_code}) 仓位覆盖：{base_buy_ratio} → {buy_ratio}")
+                else:
+                    account_types = base_accounts
+                    buy_ratio = base_buy_ratio
                 buy_signal = True
                 buy_reason = reason
             else:

@@ -11,7 +11,7 @@ import pandas as pd
 from src.utils.logger import setup_logger, TRADE_LOG_FILE
 from src.proxy.network import install_patch
 from src.trading.scheduler import run
-from src.trading.config import TradingConfig
+from src.trading.config import StockOverride, TradingConfig
 
 
 # ---------- 第一时间初始化日志系统 ----------
@@ -45,7 +45,6 @@ if __name__ == '__main__':
 
     # ==================== 统一配置 ====================
     config = TradingConfig(
-        # 取消注释启用
         enabled_strategies=[
             "换斗移星（华锦版）",
             "法拉利法",
@@ -53,8 +52,19 @@ if __name__ == '__main__':
             "慌境",
             "可利融义",
         ],
-        # 股票池: 'all'=全市场 / 'hot_rank_top100'=人气榜前100 / 板块名 / 自定义list
         stock_pool='hot_rank_top100',
+        # -----------------------------------------------------------
+        # per-stock 精细覆盖（每只股票独立配置「谁来检测 / 哪个账户 / 多少仓位」）
+        # 被 override 的股票会自动追加到选股池，无需再配 extra_stocks
+        # -----------------------------------------------------------
+        stock_overrides=[
+            StockOverride(
+                stock_code='000636',
+                strategies=['可利融义', '慌境'],
+                accounts=['信达证券账户A', '信达证券账户B'],
+                buy_ratio='1/1',
+            ),
+        ],
     )
     # =================================================
 
