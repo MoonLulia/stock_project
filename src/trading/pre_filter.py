@@ -18,6 +18,9 @@
 每步独立开关（FILTER_*_ENABLED），禁用时该步整段跳过并记录日志说明。
 """
 
+# ---------- 标准库 ----------
+from typing import Any, List, Optional, Tuple
+
 # ---------- 第三方库 ----------
 import pandas as pd
 
@@ -25,6 +28,7 @@ import pandas as pd
 from src.rules.stock_filters import filter_st_stocks, filter_mainboard_only
 from src.rules.limit import get_limit_pct_by_code
 from src.utils.code_normalize import coerce_code
+from .pool_resolver import resolve_stock_pool
 
 
 # --- 过滤层开关 ---
@@ -54,8 +58,6 @@ def apply_pre_filter_funnel(spot_df, stock_pool_config='全市场',
         - funnel_log_lines: 每一步的人类可读日志行
         注：before_count = len(spot_df)、after_count = len(stock_code_list) 调用方自算。
     """
-    from typing import Any, List, Optional, Tuple
-
     funnel_lines: List[str] = []
 
     if spot_df is None or len(spot_df) == 0:
@@ -83,7 +85,6 @@ def apply_pre_filter_funnel(spot_df, stock_pool_config='全市场',
 
     # ===== Step 1：股票池白名单过滤（非 '全市场' 模式才执行）=====
     if stock_pool_config != '全市场' and has_code:
-        from src.trading.pool_resolver import resolve_stock_pool
         whitelist = resolve_stock_pool(stock_pool_config, spot_df)
         if whitelist:
             before_s1 = len(spot)
