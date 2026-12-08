@@ -17,7 +17,7 @@ from src.data.updater import (
 from src.data.akshare_contracts import (
     apply_contract, SPOT_SCHEMA,
 )
-from src.proxy.akshare_patch import OutsideTradingWindowError
+from src.proxy.akshare_concurrent import OutsideTradingWindowError
 from src.trading.gui_automation import TradeAction
 from src.trading.position_manager import daily_rollover
 from src.trading.engine import choose_stock_action, buy_stock_action, sell_stock_action

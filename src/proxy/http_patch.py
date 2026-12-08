@@ -13,7 +13,7 @@ from curl_cffi.requests import BrowserType
 import requests as std_requests
 
 # ---------- 本地模块 ----------
-from .akshare_patch import fetch_paginated_data as _patched_fetch_paginated_data
+from .akshare_concurrent import fetch_paginated_data as _patched_fetch_paginated_data
 from .proxy_pool import default_proxy_manager
 
 logger = logging.getLogger(__name__)
