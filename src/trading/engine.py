@@ -517,6 +517,53 @@ def choose_stock_action(spot_df, fund_rank_df=None,
         detected_stocks = filtered
 
     # ==========================================================================
+    # Step 5.8：override 增量检测
+    #   对 stock_overrides 里每只股票的白名单策略，单独跑 detect_signal
+    #   这些策略可能根本不在 enabled_strategies 里（全局没跑），所以在这里补一次
+    #   只跑这一只股票 × 指定策略，完全不影响其他股票
+    # ==========================================================================
+    if stock_overrides:
+        global_set = set(enabled_strategies or [])
+        extra_rows = []
+        for ov in stock_overrides:
+            if not ov.strategies:
+                continue
+            code = coerce_code(ov.stock_code)
+            if not code:
+                continue
+            extra_strategies = [s for s in ov.strategies if s not in global_set]
+            if not extra_strategies:
+                continue
+            stock_data = build_realtime_indicator_df(code, spot_df, fund_rank_df)
+            if stock_data is None or len(stock_data) == 0:
+                logger.warning(f"📥 override 增量检测：{code} 行情数据构建失败，跳过")
+                continue
+            try:
+                stock_name = str(stock_data.get('股票名称', ['']).iloc[-1]) if '股票名称' in stock_data.columns else ''
+            except Exception:
+                stock_name = ''
+            i = len(stock_data) - 1
+            for strat_name in extra_strategies:
+                cls = get_strategy_class(strat_name)
+                if cls is None:
+                    logger.warning(f"📥 override 增量检测：策略 [{strat_name}] 未注册，跳过")
+                    continue
+                inst = cls()
+                try:
+                    signal = inst.detect_signal(stock_data, i)
+                except Exception as _e:
+                    logger.warning(f"📥 override 增量检测：{code}×{strat_name} detect_signal 异常: {_e}")
+                    continue
+                if signal:
+                    extra_rows.append([code, stock_name, strat_name])
+        if extra_rows:
+            detected_stocks.extend(extra_rows)
+            logger.info(
+                f"🧩 override 增量检测：追加 {len(extra_rows)} 条信号 "
+                f"（{len(stock_overrides)} 只 override 股票，额外 {len(extra_rows)} 个策略-股票组合）"
+            )
+
+    # ==========================================================================
     # Step 6：写 CSV → 缓存命中率统计 → 分段耗时 → 各策略命中统计
     # ==========================================================================
     chosen_df = pd.DataFrame(detected_stocks, columns=['股票代码', '股票名称', '策略名称'])
