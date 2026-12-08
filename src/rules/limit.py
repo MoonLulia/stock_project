@@ -10,7 +10,7 @@
   输入：(stock_code, current_price, prev_close)  三个标量
   函数：is_at_limit_up / is_at_limit_down
   调用点：
-    selection_filter.apply_pre_filter_funnel  → 9 步粗筛 Step4（向量化批量）
+    pre_filter.apply_pre_filter_funnel        → 9 步粗筛 Step4（向量化批量）
     worker_pool.choose_single_stock_action    → worker 精筛（单股）
     engine._check_buy / _check_sell           → 下单前最终防线（单股）
 
