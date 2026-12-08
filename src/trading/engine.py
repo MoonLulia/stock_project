@@ -58,6 +58,7 @@ last_detected_count = 0                   # 上一轮命中总数（监控增量
 # 【选股检测 · 前置过滤层】9 步向量化粗筛（合并自 selection_filter.py）
 # ==============================================================================
 
+# --- 过滤层开关 ---
 FILTER_PRICE_ENABLED = True         # 价格区间 5~100 元（去仙股/超高价）
 FILTER_AMOUNT_ENABLED = False       # 成交额 ≥3000万（流动性枯竭根本买不到）
 FILTER_TURNOVER_ENABLED = False     # 换手率 0.5%~40%（去僵尸股/次新狂妖）
