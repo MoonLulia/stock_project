@@ -1,4 +1,4 @@
-"""回测配置（与 trading.config.TradingConfig 对称）。"""
+﻿"""回测配置（与 trading.config.TradingConfig 对称）。"""
 
 # ---------- 标准库 ----------
 from dataclasses import dataclass
@@ -11,8 +11,7 @@ class BacktestConfig:
     回测配置 — 在入口脚本 stock_backtest.py 中实例化。
 
     enabled_strategies:
-        None  → 全部启用（所有已注册的回测策略）
-        []    → 全部禁用
+        None / []          → 不启用任何策略
         ["尾盘随机"] → 只启用列表中指定的策略
     """
 
