@@ -275,7 +275,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
     for chunk_rows, cache_stat in tasks:
         if chunk_rows:
             all_detected_rows.extend(chunk_rows)
-        if cache_stat:
+        if cache_stat and cache_stat[0] >= 0:
             total_hit += cache_stat[0]
             total_miss += cache_stat[1]
     t_pool_done = time.time()
