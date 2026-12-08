@@ -1,4 +1,4 @@
-"""Excel 报表生成器：交易记录/业绩报表导出。"""
+﻿"""Excel 报表生成器：交易记录/业绩报表导出。"""
 
 # ---------- 标准库 ----------
 from datetime import datetime
@@ -102,8 +102,8 @@ def _create_styles(wb: Workbook) -> dict:
 
 
 def generate_excel_report(trades, performance, output_dir,
+                          enabled_strategies: List[str],
                           strategy_label="回测",
-                          enabled_strategies: List[str] = None,
                           start_date: str = None,
                           end_date: str = None):
     """生成回测报告 Excel 文件（动态列）"""
