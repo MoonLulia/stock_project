@@ -18,8 +18,6 @@ from src.data.akshare_contracts import (
 
 logger = logging.getLogger(__name__)
 
-HOT_RANK_MODE = '人气榜前100'
-
 
 def resolve_stock_pool(stock_pool_config: Any, spot_df: pd.DataFrame) -> List[str]:
     """解析实盘股票池，返回 6 位字符串格式的股票代码白名单（去重）。
@@ -43,7 +41,7 @@ def resolve_stock_pool(stock_pool_config: Any, spot_df: pd.DataFrame) -> List[st
         _log_info(f"股票池模式: 全市场（spot_df 全部 {len(spot_df)} 只）")
         return _normalize_list(spot_df['stock_code'].tolist())
 
-    if stock_pool_config == HOT_RANK_MODE:
+    if stock_pool_config == '人气榜前100':
         codes = _resolve_hot_rank()
         if codes:
             _log_info(f"股票池模式: 东方财富人气榜前100（解析得 {len(codes)} 只）")
@@ -131,4 +129,4 @@ def _normalize_list(raw: List[Any]) -> List[str]:
     return list(dict.fromkeys(normalized))
 
 
-__all__ = ['resolve_stock_pool', 'HOT_RANK_MODE']
+__all__ = ['resolve_stock_pool']
