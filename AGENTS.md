@@ -380,7 +380,7 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 | 主 IDE | **PyCharm**（IntelliJ 内核） | 路径 API 是 IntelliJ 体系 |
 | AI 工具层 | **Trae 插件**（嵌在 PyCharm 里） | Read/Edit/RunCommand 是 Trae 插件提供的，不是 PyCharm 原生 AI |
 | 终端 | PyCharm 内置终端，shell = **PowerShell 5.1** | PS5 语法禁忌表的来源；终端编码由 PyCharm 设置决定 |
-| 编码/格式化 | `.editorconfig` 锁定 `charset=utf-8` + `end_of_line=lf`；`.gitattributes` 再锁一层 `eol=lf`；git `core.autocrlf=input` | 跨环境 clone 后自动生效，无需手动改 IDE 设置 |
+| 编码/格式化 | `.editorconfig` 锁定 `charset=utf-8` + `end_of_line=lf` + `trim_trailing_whitespace=true` + `insert_final_newline=true`（`*.md` 例外不去尾空格）；`.gitattributes` 再锁一层 `eol=lf`；git `core.autocrlf=input` | 跨环境 clone 后自动生效，无需手动改 IDE 设置 |
 
 ### 🔴 PowerShell 5 语法禁忌（极易踩坑）
 
