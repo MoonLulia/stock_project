@@ -1,7 +1,7 @@
 """实盘配置（与 backtest.config.BacktestConfig 对称）。"""
 
 # ---------- 标准库 ----------
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Optional, Union
 
 
@@ -38,7 +38,7 @@ class TradingConfig:
     实盘交易配置 — 在入口脚本 stock_trade.py 中实例化。
 
     enabled_strategies:
-        None / []          → 不启用任何全局策略（全局选股阶段跳过）
+        []                → 不启用任何全局策略（全局选股阶段跳过）
         ["换斗移星（华锦版）"] → 只启用列表中指定的策略
 
     stock_pool:
@@ -48,16 +48,16 @@ class TradingConfig:
         list[str]          → 自定义代码列表（如 ['600001', '000002']）
 
     stock_overrides:
-        None / []          → 不覆盖（默认）
+        []                → 不覆盖（默认）
         list[StockOverride] → per-stock 精细配置，自动追加到选股池
     """
 
-    enabled_strategies: Optional[List[str]] = None
+    enabled_strategies: List[str] = field(default_factory=list)
     stock_pool: Union[str, List[str]] = '全市场'
-    stock_overrides: Optional[List[StockOverride]] = None
+    stock_overrides: List[StockOverride] = field(default_factory=list)
 
     def extra_stock_codes(self) -> List[str]:
-        return [ov.stock_code for ov in (self.stock_overrides or [])]
+        return [ov.stock_code for ov in self.stock_overrides]
 
 
 __all__ = ["StockOverride", "TradingConfig"]
