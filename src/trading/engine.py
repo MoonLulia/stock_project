@@ -291,12 +291,11 @@ def choose_stock_action(spot_df, fund_rank_df=None,
     t0_total = time.time()
     global detected_stocks, last_detected_count
 
-    if enabled_strategies is None:
-        enabled_strategies = get_strategy_names()
-        logger.warning(f"choose_stock_action 未传 enabled_strategies，动态加载所有已注册实盘策略：{enabled_strategies}")
+    if not enabled_strategies:
+        logger.warning("📋 enabled_strategies 为空或 None，未启用任何策略，选股将跳过全局检测")
 
     logger.info("🔍 股票交易方案检测分类程序，开始执行")
-    logger.info(f"📋 启用策略: {enabled_strategies if enabled_strategies is not None else '全部'}")
+    logger.info(f"📋 启用策略: {enabled_strategies}")
 
     # ==========================================================================
     # Step 0：前置批量 spot 过滤（详见 limit.py · 9 步向量化粗筛）

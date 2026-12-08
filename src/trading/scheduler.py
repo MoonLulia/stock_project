@@ -45,7 +45,7 @@ def run(config: TradingConfig = None,
     enabled_list = config.enabled_strategies
 
     logger.info(f"🚀 股票自动交易程序，执行开始！！！！！")
-    logger.info(f"📋 启用策略: {enabled_list if enabled_list is not None else '全部'}")
+    logger.info(f"📋 启用策略: {enabled_list}")
 
     # ========== 确保交易日历 Parquet 存在 ==========
     # trading_calendar.is_trading_day() 依赖此 Parquet 判断交易日（覆盖法定节假日 + 调休），
