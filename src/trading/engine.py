@@ -111,7 +111,7 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = '全
 
     # ===== Step 1：股票池白名单过滤（非 '全市场' 模式才执行）=====
     if stock_pool_config != '全市场' and has_code:
-        from src.trading.pool_resolver import resolve_stock_pool
+        from src.trading.stock_pool_resolver import resolve_stock_pool
         whitelist = resolve_stock_pool(stock_pool_config, spot_df)
         if whitelist:
             before_s1 = len(spot)
