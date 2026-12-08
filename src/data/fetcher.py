@@ -108,7 +108,8 @@ def fetch_minute_hist(symbol, period='30', days=31):
 def fetch_fund_flow(stock, market):
     """拉取单只股票的资金流（profile="fund"）。
 
-    契约: 所有异常原样上抛，空 df 原样返回，调用方自行降级。
+    契约: akshare 内部因东方财富返回 null data 而炸的 TypeError/KeyError/IndexError
+          降级为空 DataFrame（表示该股票无资金流数据）；其他异常（网络等）原样上抛。
     """
     default_proxy_manager.set_profile("fund")
     try:
@@ -118,6 +119,9 @@ def fetch_fund_flow(stock, market):
         if not df.empty:
             check_akshare_cols(df, set(FUND_FLOW_SCHEMA.keys()), f"stock_fund_flow_individual_hist_em ({stock})")
         return df
+    except (TypeError, KeyError, IndexError) as e:
+        logger.debug(f"资金流 {stock} ({market}): akshare 内部解析异常 {type(e).__name__}, 降级为空 DataFrame")
+        return pd.DataFrame()
     finally:
         default_proxy_manager.clear_profile()
 
