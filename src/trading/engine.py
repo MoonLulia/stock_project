@@ -71,8 +71,11 @@ CHUNKSIZE_MAX = 100                    # 单次 pool.map 任务上限
 #          · 3a: _broadcast_ctx_and_verify 冗余派分+补派 100% 覆盖
 #          · 3b: pool.map(_ctx_check_sentinel) 极端崩溃兜底 FATAL
 #   Step4  sorted 等分切桶 + apply_async×(N×30) 冗余 bind 硬绑定
-#   Step5  收集 chunk 返回 → 锁保护原子覆盖 detected_stocks（Dash无空窗）
-#   Step6  写 CSV + 缓存统计 + 分段耗时 + 各策略命中统计
+#   Step5  结果收集 + stock_overrides 后处理（共享 detected_stocks 变量）
+#          · 5a: 锁保护原子覆盖 detected_stocks（Dash 无空窗）
+#          · 5b: 策略白名单过滤（丢弃 override 指定股票的非白名单信号）
+#          · 5c: 增量检测（补跑全局未启用但 override 指定的策略）
+#   Step6  写 CSV + 分段耗时 + 各策略命中统计
 # ==============================================================================
 def choose_stock_action(spot_df, fund_rank_df=None,
                         enabled_strategies=None, stock_pool_config='全市场',
@@ -262,7 +265,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
         )
 
     # ==========================================================================
-    # Step 5：收集 chunk 返回值 → 锁保护原子覆盖 detected_stocks
+    # Step 5a：结果收集 → 锁保护原子覆盖 detected_stocks（Dash 无空窗）
     # ==========================================================================
     all_detected_rows = []
     for chunk_rows, _cache_stat in tasks:
@@ -275,7 +278,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
         last_detected_count = len(detected_stocks)
 
     # ==========================================================================
-    # Step 5.5：stock_overrides 策略白名单过滤
+    # Step 5b：stock_overrides 策略白名单过滤
     #   对被 override 的股票，如果指定了 strategies 白名单，非白名单策略发出的信号直接丢弃
     # ==========================================================================
     override_strategy_whitelist: Dict[str, Optional[set]] = {}
@@ -307,7 +310,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
         detected_stocks = filtered
 
     # ==========================================================================
-    # Step 5.8：override 增量检测
+    # Step 5c：override 增量检测
     #   对 stock_overrides 里每只股票的白名单策略，单独跑 detect_signal
     #   这些策略可能根本不在 enabled_strategies 里（全局没跑），所以在这里补一次
     #   只跑这一只股票 × 指定策略，完全不影响其他股票
