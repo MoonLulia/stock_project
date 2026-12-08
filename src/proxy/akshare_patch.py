@@ -12,7 +12,7 @@ akshare 原生 utils/func.fetch_paginated_data 是串行分页：for page in ran
     交易时段 stop_flag 熔断、单页错误隔离。
 
 === 如何生效 ===
-src/proxy/network.py.install_fast_patch() 在启动时遍历 sys.modules 中所有 akshare*
+src/proxy/http_patch.py.install_fast_patch() 在启动时遍历 sys.modules 中所有 akshare*
     子模块，把它们各自的 fetch_paginated_data 指针指向这里的并发版。
     只替换这一个函数，akshare 原生其他函数一律不动。
 当前 patch 覆盖约 19 个 akshare 子模块（stock_zh_a_hist、stock_fund_em 等）。
