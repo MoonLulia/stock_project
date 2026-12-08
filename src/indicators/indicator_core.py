@@ -528,8 +528,7 @@ def _merge_weekly_to_daily(working_copy, weekly, prefix):
     working_copy['week'] = working_copy['date'].dt.to_period('W-FRI')
     weekly_cols = [c for c in weekly.columns if c.startswith(prefix) or c == 'week']
     merged = working_copy.merge(weekly[weekly_cols], on='week', how='left')
-    merged.drop('week', axis=1, inplace=True)
-    return merged
+    return merged.drop(columns='week')
 
 
 def add_backtest_weekly_indicators_to_daily(daily_df, prefix='weekly_'):
