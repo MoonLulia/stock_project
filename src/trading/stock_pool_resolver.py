@@ -18,28 +18,28 @@ from src.data.akshare_contracts import (
 
 logger = logging.getLogger(__name__)
 
-HOT_RANK_MODE = 'hot_rank_top100'
+HOT_RANK_MODE = '人气榜'
 
 
 def resolve_stock_pool(stock_pool_config: Any, spot_df: pd.DataFrame) -> List[str]:
     """解析实盘股票池，返回 6 位字符串格式的股票代码白名单（去重）。
 
-    关键设计原则：用户明确选择非 'all' 模式 = 明确指定选股边界，解析失败时
+    关键设计原则：用户明确选择非 '全市场' 模式 = 明确指定选股边界，解析失败时
     返回空列表（而非 fallback 全市场），确保不越界买股票池外的股票。
 
     参数:
         stock_pool_config: TradingConfig.stock_pool 字段值，支持四种：
-            'all'           → 全市场（直接返回 spot_df 全部代码，不做额外处理）
-            'hot_rank_top100' → 东方财富人气榜前 100（akshare 实时拉取，失败返回空列表）
-            str (板块名)    → 从 BOARD_INDUSTRY_PARQUET 解析成分股（静态，找不到返回空列表）
-            list[str]       → 自定义代码列表
-        spot_df: 实盘本轮行情快照 DataFrame（含 'stock_code' 列），仅 'all' 模式直接使用
+            '全市场'          → 全市场（直接返回 spot_df 全部代码，不做额外处理）
+            '人气榜'          → 东方财富人气榜前 100（akshare 实时拉取，失败返回空列表）
+            str (板块名)      → 从 BOARD_INDUSTRY_PARQUET 解析成分股（静态，找不到返回空列表）
+            list[str]         → 自定义代码列表
+        spot_df: 实盘本轮行情快照 DataFrame（含 'stock_code' 列），仅 '全市场' 模式直接使用
 
     返回:
         list[str]: 6 位股票代码列表（字符串格式，含前导零，已去重）
                    空列表 = 本轮选股阶段应输出空代码（不买任何新股票）
     """
-    if stock_pool_config == 'all':
+    if stock_pool_config == '全市场':
         _log_info(f"股票池模式: 全市场（spot_df 全部 {len(spot_df)} 只）")
         return _normalize_list(spot_df['stock_code'].tolist())
 

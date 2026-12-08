@@ -42,8 +42,8 @@ class TradingConfig:
         ["换斗移星（华锦版）"] → 只启用列表中指定的策略
 
     stock_pool:
-        'all'              → 全市场（默认）
-        'hot_rank_top100'  → 东方财富人气榜前 100（动态，需 akshare + 代理）
+        '全市场'            → 全市场（默认）
+        '人气榜'            → 东方财富人气榜前 100（动态，需 akshare + 代理）
         str (板块名)       → 从 BOARD_INDUSTRY_PARQUET 解析成分股（静态，如 '贵金属'）
         list[str]          → 自定义代码列表（如 ['600001', '000002']）
 
@@ -53,7 +53,7 @@ class TradingConfig:
     """
 
     enabled_strategies: Optional[List[str]] = None
-    stock_pool: Union[str, List[str]] = 'all'
+    stock_pool: Union[str, List[str]] = '全市场'
     stock_overrides: Optional[List[StockOverride]] = None
 
     def extra_stock_codes(self) -> List[str]:

@@ -18,13 +18,13 @@ class StockPoolResolver:
 
     负责将 strategy_config['stock_pool'] 解析为具体的股票代码列表。
     支持三种模式：
-    - 'all': 使用已清洗（ST/前缀过滤）的全市场股票
+    - '全市场': 使用已清洗（ST/前缀过滤）的全市场股票
     - str (板块名): 从板块成分表自动解析
     - list: 自定义股票代码列表（不做额外过滤）
     """
 
     def __init__(self, strategy_config: dict):
-        self._stock_pool_config = strategy_config.get('stock_pool', 'all')
+        self._stock_pool_config = strategy_config.get('stock_pool', '全市场')
 
     def resolve(self, spot_df: pd.DataFrame) -> List[str]:
         """解析股票池，返回 6 位字符串格式的股票代码列表（去重、保留原顺序）。
@@ -37,7 +37,7 @@ class StockPoolResolver:
         """
         config = self._stock_pool_config
 
-        if config == 'all':
+        if config == '全市场':
             raw_list = spot_df['stock_code'].tolist()
             logger.info(f"使用全市场股票池（{len(raw_list)} 只）")
 

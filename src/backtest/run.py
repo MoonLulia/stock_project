@@ -25,7 +25,7 @@ def run(config: BacktestConfig, disable_dash: bool = False):
     logger.info(f"日期范围: {config.start_date} ~ {config.end_date}")
     pool_val = config.stock_pool
     if isinstance(pool_val, str):
-        if pool_val == 'all':
+        if pool_val == '全市场':
             logger.info("股票池: 全市场")
         else:
             logger.info(f"股票池: 板块「{pool_val}」")
