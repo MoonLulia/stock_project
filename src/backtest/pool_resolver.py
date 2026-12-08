@@ -9,6 +9,7 @@ import pandas as pd
 
 # ---------- 本地模块 ----------
 from src.data.loader import load_board_industry
+from src.utils.code_normalize import coerce_code
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +59,7 @@ class StockPoolResolver:
                 f"未知 stock_pool 类型: {type(config)}，回退到全市场（{len(raw_list)} 只）"
             )
 
-        normalized = [c for c in raw_list]
+        normalized = [coerce_code(c) for c in raw_list]
         return list(dict.fromkeys(normalized))
 
     @staticmethod
