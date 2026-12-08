@@ -38,8 +38,7 @@ class TradingConfig:
     实盘交易配置 — 在入口脚本 stock_trade.py 中实例化。
 
     enabled_strategies:
-        None  → 全部启用（所有已注册的实盘策略）
-        []    → 全部禁用
+        None / []          → 不启用任何全局策略（全局选股阶段跳过）
         ["换斗移星（华锦版）"] → 只启用列表中指定的策略
 
     stock_pool:

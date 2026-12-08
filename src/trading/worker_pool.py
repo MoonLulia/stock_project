@@ -222,9 +222,10 @@ def _proc_update_context(spot_df, fund_rank_df=None,
     if round_id is not None and _PROC_GLOBAL_LAST_ROUND_ID == round_id:
         return   # 同轮已完整赋值过，幂等跳过
 
-    # 兜底：None → 默认策略列表
+    # 直接使用传入的 enabled_strategies（None/空列表=不跑任何全局策略）
+    # 不再隐式 None→全集，调用方必须显式传策略列表
     if enabled_strategies is None:
-        enabled_strategies = get_strategy_names()
+        enabled_strategies = []
 
     _PROC_GLOBAL_SPOT_DF = spot_df
     _PROC_GLOBAL_ENABLED_STRATEGIES = enabled_strategies
@@ -297,7 +298,7 @@ def _broadcast_ctx_and_verify(pool, processes, spot_df,
         异常 = RuntimeError（补派 N 轮仍有 worker 未覆盖）
     """
     if enabled_strategies is None:
-        enabled_strategies = get_strategy_names()
+        enabled_strategies = []
 
     import pickle as _pickle
     # payload 顺序：数据源 → 配置 → 锚点 → 分桶（与 _proc_update_context / _ctx_force_update_and_report 对齐）
