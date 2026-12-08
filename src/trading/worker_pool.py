@@ -5,6 +5,7 @@ import os
 import time as _time
 import logging
 import traceback as _tb
+import multiprocessing.pool as _mp_pool
 from typing import Dict, List, Tuple, Any, Optional
 
 # ---------- 第三方库 ----------
@@ -21,28 +22,23 @@ logger = logging.getLogger(__name__)
 
 # ------------------------------------------------------------------------------
 # 【子进程端 · 进程私有全局变量】ONLY 子进程读写，主进程从不直接访问
-#   按语义分组：数据源 → 配置 → 轮次锚点 → 缓存层 → 统计 → 分桶绑定
+#   按语义分组：数据源 → 配置 → 轮次锚点 → 失败去重 → 分桶绑定
 # ------------------------------------------------------------------------------
 
 # --- 行情数据源（每轮主进程广播覆盖） ---
 _PROC_GLOBAL_SPOT_DF: Optional[pd.DataFrame] = None               # 全市场实时行情快照（每轮 spot_df）
 _PROC_GLOBAL_FUND_RANK_DF: Optional[pd.DataFrame] = None         # 全市场资金流排名截面（今日实时）
 
-# --- 策略/股票池配置（每轮主进程广播覆盖） ---
+# --- 策略配置（每轮主进程广播覆盖） ---
 _PROC_GLOBAL_ENABLED_STRATEGIES: Optional[List[str]] = None       # scheduler 下发的本轮启用策略名
-_PROC_GLOBAL_SHARED_STOCKS: Optional[List[str]] = None            # 股票池代码列表（分桶前全集）
 
 # --- 日期/轮次锚点（幂等去重用） ---
 _PROC_GLOBAL_TODAY_TS: Optional[Any] = None                      # 从 spot_df 取，防跨午夜漂移
 _PROC_GLOBAL_LAST_ROUND_ID: Optional[Any] = None                 # 同轮去重赋值
 _PROC_GLOBAL_LAST_BIND_ROUND_ID: Optional[Any] = None            # 同round_id重复抢到→空返回
 
-# --- 缓存层（跨轮保留，省 IO/CPU） ---
-_PROC_GLOBAL_IND_CACHE: Optional[Dict[str, Any]] = None          # {code: ind_df} 指标结果缓存（不含今日行）
+# --- 失败去重（跨轮保留） ---
 _PROC_GLOBAL_HIST_FAIL_SET: Optional[set] = None                 # {code} 读失败/长度不足，省重复IO
-
-# --- 缓存统计（每轮清零） ---
-_PROC_GLOBAL_CACHE_STAT: Optional[List[int]] = None              # [hit, miss]
 
 # --- 分桶绑定 ---
 _BIND_BUCKETS: Optional[List[List[str]]] = None                  # list[list[str]]，长度=N进程
@@ -53,7 +49,6 @@ _PROC_GLOBAL_WORKER_ID: int = -1                                 # ∈ [0, N)，
 # 【主进程端 · 常驻进程池】lazy 初始化 → 一次 spawn → 跨 30s 循环复用
 #   外部模块通过以下高层 API 操作，禁止直接读写 _RESIDENT_POOL 等私有变量
 # ------------------------------------------------------------------------------
-import multiprocessing.pool as _mp_pool
 _RESIDENT_POOL: Optional[_mp_pool.Pool] = None
 _RESIDENT_POOL_SIZE = 0
 _ROUND_ID_COUNTER = 0
@@ -124,31 +119,25 @@ def _proc_pool_init():
     """
     # global 声明顺序 = 变量定义顺序（语义分组）
     global _PROC_GLOBAL_SPOT_DF, _PROC_GLOBAL_FUND_RANK_DF
-    global _PROC_GLOBAL_ENABLED_STRATEGIES, _PROC_GLOBAL_SHARED_STOCKS
+    global _PROC_GLOBAL_ENABLED_STRATEGIES
     global _PROC_GLOBAL_TODAY_TS, _PROC_GLOBAL_LAST_ROUND_ID, _PROC_GLOBAL_LAST_BIND_ROUND_ID
-    global _PROC_GLOBAL_IND_CACHE, _PROC_GLOBAL_HIST_FAIL_SET
-    global _PROC_GLOBAL_CACHE_STAT
+    global _PROC_GLOBAL_HIST_FAIL_SET
     global _BIND_BUCKETS, _PROC_GLOBAL_WORKER_ID
 
     # --- 行情数据源 ---
     _PROC_GLOBAL_SPOT_DF = None
     _PROC_GLOBAL_FUND_RANK_DF = None
 
-    # --- 策略/股票池配置 ---
+    # --- 策略配置 ---
     _PROC_GLOBAL_ENABLED_STRATEGIES = None
-    _PROC_GLOBAL_SHARED_STOCKS = None
 
     # --- 日期/轮次锚点 ---
     _PROC_GLOBAL_TODAY_TS = pd.Timestamp('2100-01-01')
     _PROC_GLOBAL_LAST_ROUND_ID = None
     _PROC_GLOBAL_LAST_BIND_ROUND_ID = None
 
-    # --- 缓存层 ---
-    _PROC_GLOBAL_IND_CACHE = {}
+    # --- 失败去重 ---
     _PROC_GLOBAL_HIST_FAIL_SET = set()
-
-    # --- 缓存统计 ---
-    _PROC_GLOBAL_CACHE_STAT = [0, 0]
 
     # --- 分桶绑定 ---
     _BIND_BUCKETS = None
@@ -208,15 +197,14 @@ def _proc_update_context(spot_df, fund_rank_df=None,
                          round_id=None, buckets=None):
     """【上下文广播 · 第1层防护】抢占式概率覆盖 + round_id 幂等去重。
 
-    覆盖内容（每轮必变，缓存类跨轮保留）：
+    覆盖内容（每轮必变，失败去重跨轮保留）：
         spot_df / enabled_strategies / today_ts / fund_rank_df（实时数据）
         buckets（分桶结果，可选，传入则同时设置 _BIND_BUCKETS）
-        CACHE_STAT 清零 / LAST_ROUND_ID 记录（本轮统计重置）
+        LAST_ROUND_ID 记录（本轮就绪标记）
     """
     global _PROC_GLOBAL_SPOT_DF, _PROC_GLOBAL_FUND_RANK_DF
     global _PROC_GLOBAL_ENABLED_STRATEGIES
     global _PROC_GLOBAL_TODAY_TS, _PROC_GLOBAL_LAST_ROUND_ID
-    global _PROC_GLOBAL_CACHE_STAT
     global _BIND_BUCKETS
 
     if round_id is not None and _PROC_GLOBAL_LAST_ROUND_ID == round_id:
@@ -233,7 +221,6 @@ def _proc_update_context(spot_df, fund_rank_df=None,
     _PROC_GLOBAL_FUND_RANK_DF = fund_rank_df
     if buckets is not None:
         _BIND_BUCKETS = buckets
-    _PROC_GLOBAL_CACHE_STAT = [0, 0]
 
     # ⚠️ LAST_ROUND_ID 必须放在所有字段赋值的最后，作为「全部就绪」的 commit 标记
     if round_id is not None:
@@ -375,12 +362,13 @@ def _ctx_check_sentinel(_):
 
 
 # ==============================================================================
-# 【缓存加载器 · P0 重构版】子进程内单股核心加载（IND_CACHE + tools 统一封装）
+# 【单股加载器】子进程内单股核心加载 + 全量指标计算
 # ==============================================================================
 
-def _cached_load_and_compute_global(code, spot_df_arg=None):
-    """【P0 重构版 · 子进程内 · 单股核心加载函数】
-    每支股票调用 1 次：IND_CACHE 省 CPU + tools 统一封装数据组装。
+def _load_and_compute_global(code):
+    """【子进程内 · 单股核心加载】
+    数据加载 → 完整性校验 → append 今日行 → 全量重算指标（铁律①：OBV/MA/MACD 绝不增量）。
+    失败哨兵：_PROC_GLOBAL_HIST_FAIL_SET 跨轮保留，避免重复读已知失败的股票。
     """
     from src.data.loader import load_stock_history
     from src.data.tools import merge_fund_flow, append_today_row, attach_name_value
@@ -388,46 +376,18 @@ def _cached_load_and_compute_global(code, spot_df_arg=None):
     spot_df = _PROC_GLOBAL_SPOT_DF
     fund_rank_df = _PROC_GLOBAL_FUND_RANK_DF
 
-    # ==========================
-    # 0. 失败哨兵
-    # ==========================
     if code in _PROC_GLOBAL_HIST_FAIL_SET:
         return None
 
-    # ==========================
-    # 1. IND_CACHE：先查 CPU 密集产物的缓存
-    # ==========================
-    ind_cached = _PROC_GLOBAL_IND_CACHE.get(code)
-    if ind_cached is False:
+    raw_df = load_stock_history(code)
+    if raw_df is None or len(raw_df) < 100:
+        _PROC_GLOBAL_HIST_FAIL_SET.add(code)
         return None
-    if ind_cached is None:
-        _PROC_GLOBAL_CACHE_STAT[1] += 1
-        raw_df = load_stock_history(code)
-        if raw_df is None or len(raw_df) < 100:
-            _PROC_GLOBAL_HIST_FAIL_SET.add(code)
-            _PROC_GLOBAL_IND_CACHE[code] = False
-            return None
-        raw_df = merge_fund_flow(raw_df, code)
-        raw_df = attach_name_value(raw_df, code, spot_df)
-        ind_cached = compute_indicators_realtime(raw_df, stock_code=code)
-        _PROC_GLOBAL_IND_CACHE[code] = ind_cached
-        _last_raw_df_for_append = raw_df
-    else:
-        _PROC_GLOBAL_CACHE_STAT[0] += 1
-        raw_df = load_stock_history(code)
-        if raw_df is None or len(raw_df) < 100:
-            _PROC_GLOBAL_HIST_FAIL_SET.add(code)
-            _PROC_GLOBAL_IND_CACHE[code] = False
-            return None
-        raw_df = merge_fund_flow(raw_df, code)
-        raw_df = attach_name_value(raw_df, code, spot_df)
-        _last_raw_df_for_append = raw_df
 
-    # ================================================================
-    # 2. append 今日行 + 全量重算指标（铁律①：OBV/MA/MACD 绝不增量）
-    # ================================================================
-    hist = _last_raw_df_for_append
-    df_with_today = append_today_row(hist.copy(), code, spot_df, fund_rank_df)
+    raw_df = merge_fund_flow(raw_df, code)
+    raw_df = attach_name_value(raw_df, code, spot_df)
+
+    df_with_today = append_today_row(raw_df.copy(), code, spot_df, fund_rank_df)
     df_with_today = attach_name_value(df_with_today, code, spot_df)
     return compute_indicators_realtime(df_with_today, stock_code=code)
 
@@ -453,15 +413,15 @@ def _bind_worker(round_id_and_dummy):
 
     last_bind = globals().get('_PROC_GLOBAL_LAST_BIND_ROUND_ID', None)
     if last_bind == round_id:
-        return [], [0, 0]
+        return [], None
 
     worker_id = globals().get('_PROC_GLOBAL_WORKER_ID', -1)
     if worker_id < 0:
-        return [], [0, 0]
+        return [], None
 
     buckets = globals().get('_BIND_BUCKETS', None)
     if buckets is None or worker_id < 0 or worker_id >= len(buckets):
-        return [], [0, 0]
+        return [], None
     my_codes = buckets[worker_id]
     if not my_codes:
         _PROC_GLOBAL_LAST_BIND_ROUND_ID = round_id
@@ -491,14 +451,13 @@ def _chunk_worker_global(chunk_codes):
             rows = choose_single_stock_action(
                 code,
                 spot_df,
-                None,
                 enabled_strategies,
             )
             if rows:
                 local_results.extend(rows)
         except Exception as _e:
             print(f"[worker warn] code={code} skip: {_e}\n{_tb.format_exc(limit=2)}")
-    return local_results, _PROC_GLOBAL_CACHE_STAT
+    return local_results, None
 
 
 # ==============================================================================
@@ -508,7 +467,6 @@ def _chunk_worker_global(chunk_codes):
 def choose_single_stock_action(
         stock_code,
         spot_df,
-        shared_stocks,
         enabled_strategies=None,
 ):
     """【单股检测】多进程 worker 的实际检测单元。
@@ -519,10 +477,7 @@ def choose_single_stock_action(
     stock_rows = []
 
     # ---- 数据加载：OBV 等非增量指标必须全量重算（铁律①）----
-    stock_data = _cached_load_and_compute_global(
-        stock_code,
-        spot_df
-    )
+    stock_data = _load_and_compute_global(stock_code)
 
     if stock_data is None:
         return stock_rows
@@ -561,10 +516,6 @@ def choose_single_stock_action(
                 f"[策略异常跳过] 股票={stock_code}, 策略={strategy_name}, "
                 f"错误={repr(_e)}\n{_tb.format_exc(limit=3)}"
             )
-
-    if shared_stocks is not None and stock_rows:
-        for row in stock_rows:
-            shared_stocks.append(row)
 
     return stock_rows
 
