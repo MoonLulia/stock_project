@@ -65,7 +65,12 @@ FILTER_MV_ENABLED = False           # 流通市值 50亿~1000亿（去退市风�
 
 FILTER_CODE_PREFIX_MAINBOARD = True   # 仅保留主板（000/001/002/600/601/603/605），True=启用
 
-BIND_TASK_MULTIPLIER = 40             # 多进程 bind 阶段：每个进程生成的任务数（排序等分不均时可调大）
+# --- 多进程调参 ---
+BIND_TASK_MULTIPLIER = 40             # 每进程 bind 阶段生成的任务数（排序等分不均时可调大）
+PROC_POOL_HARD_CAP = 28                # 进程池硬上限（spawn 下每进程 ~100-200MB）
+CPU_RESERVE_CORES = 4                  # 留给 OS / Dash / 通达信 UI 的核数
+CHUNKSIZE_FACTOR = 4                   # chunksize = 股票数 / (进程数 × 此值)
+CHUNKSIZE_MAX = 100                    # 单次 pool.map 任务上限
 
 
 def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = '全市场',
@@ -319,7 +324,6 @@ def choose_stock_action(spot_df, fund_rank_df=None,
     # Step 1：环境准备 —— 进程数 / chunksize / today_ts / round_id
     # ==========================================================================
     cpu_count = multiprocessing.cpu_count()
-    _PROC_POOL_HARD_CAP = 28
     _env_procs = _os.environ.get('STOCK_PROC_POOL_SIZE', '').strip()
     if _env_procs.isdigit():
         processes = max(1, min(int(_env_procs), cpu_count))
@@ -328,14 +332,14 @@ def choose_stock_action(spot_df, fund_rank_df=None,
         # 32 核机器默认 31 个 → 单池本身安全（今日实盘已跑通 1 小时无崩）
         # 真正的崩溃点是【engine 常驻池 31 + precompute 临时池 31 = 62 叠加】，已在
         # scheduler.py 收盘回调前 destroy_resident_pool() 解决，此处可大胆拉满。
-        # 留 4 核给 OS/Dash 前端响应 + pywinauto 通达信 UI 操作，避免 UI 卡顿点失败。
-        processes = max(1, min(cpu_count - 4, _PROC_POOL_HARD_CAP))
+        # 留 CPU_RESERVE_CORES 核给 OS/Dash 前端响应 + pywinauto 通达信 UI 操作，避免 UI 卡顿点失败。
+        processes = max(1, min(cpu_count - CPU_RESERVE_CORES, PROC_POOL_HARD_CAP))
 
     from multiprocessing import get_context
     ctx = get_context('spawn')
 
     total = len(stock_code_list)
-    chunksize = max(1, min(100, total // max(1, processes * 4)))
+    chunksize = max(1, min(CHUNKSIZE_MAX, total // max(1, processes * CHUNKSIZE_FACTOR)))
 
     # today_ts：优先从 spot_df 实际日期列取（防跨午夜 23:59→00:00 漂移）
     _today_ts = None
