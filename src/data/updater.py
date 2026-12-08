@@ -196,7 +196,11 @@ def _update_single_stock_fund_flow(stock_code):
         market_id = 'sh'
     elif stock_code.startswith('8'):
         market_id = 'bj'
-    new_df = fetch_fund_flow(stock=stock_code, market=market_id)
+    try:
+        new_df = fetch_fund_flow(stock=stock_code, market=market_id)
+    except (TypeError, KeyError, IndexError):
+        logger.debug(f"股票 {stock_code} 资金流接口无数据（可能退市/北交所），跳过")
+        return
     if new_df.empty:
         return
     combined_df = pd.concat([existing_df, new_df], ignore_index=True) if existing_df is not None else new_df
