@@ -20,7 +20,7 @@ class BacktestConfig:
     start_date: str = "2026-01-01"
     end_date: str = "2026-12-31"
     enabled_strategies: Optional[List[str]] = None
-    stock_pool: Any = "all"
+    stock_pool: Any = "全市场"
     enable_screenshot: bool = True
     max_workers: Optional[int] = None
 

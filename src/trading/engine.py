@@ -66,7 +66,7 @@ FILTER_MV_ENABLED = False           # 流通市值 50亿~1000亿（去退市风�
 FILTER_CODE_PREFIX_MAINBOARD = True   # 仅保留主板（000/001/002/600/601/603/605），True=启用
 
 
-def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all',
+def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = '全市场',
                             extra_stocks: Optional[List[str]] = None) -> Tuple[List[str], List[str]]:
     """【前置过滤漏斗 · 9 步向量化粗筛】choose_stock_action 专用。
 
@@ -75,7 +75,7 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
 
     参数:
         spot_df: 原始全量实时行情快照（scheduler 层不做任何过滤，直接传入）
-        stock_pool_config: 股票池配置，'all' / 'hot_rank_top100' / str(板块名) / list(自定义代码)
+        stock_pool_config: 股票池配置，'全市场' / '人气榜' / str(板块名) / list(自定义代码)
         extra_stocks: 在股票池解析结果基础上额外追加的股票代码列表（可为 None/空列表）
 
     返回:
@@ -109,8 +109,8 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
         else:
             funnel_lines.append(f"  [{step_no}] {label}：{cur_count if removed>=0 else 'N/A'} → {new_total}（剔除 {removed} 只）")
 
-    # ===== Step 1：股票池白名单过滤（非 'all' 模式才执行）=====
-    if stock_pool_config != 'all' and has_code:
+    # ===== Step 1：股票池白名单过滤（非 '全市场' 模式才执行）=====
+    if stock_pool_config != '全市场' and has_code:
         from src.trading.stock_pool_resolver import resolve_stock_pool
         whitelist = resolve_stock_pool(stock_pool_config, spot_df)
         if whitelist:
@@ -123,7 +123,7 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
             funnel_lines.append(f"  [1] 股票池白名单({stock_pool_config})：解析为空 → 本轮选股池清空（不会买入股票池外的票）")
             spot = spot.iloc[0:0].copy()
             cur_count = 0
-    elif stock_pool_config != 'all' and not has_code:
+    elif stock_pool_config != '全市场' and not has_code:
         funnel_lines.append(f"  [1] 股票池白名单({stock_pool_config})：已跳过（列「stock_code」缺失）")
 
     # ===== Step 2：名称 ST/*ST/PT/退（退市风险，策略完全不碰）=====
@@ -272,7 +272,7 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = 'all
 #   Step6  写 CSV + 缓存统计 + 分段耗时 + 各策略命中统计
 # ==============================================================================
 def choose_stock_action(spot_df, fund_rank_df=None,
-                        enabled_strategies=None, stock_pool_config='all',
+                        enabled_strategies=None, stock_pool_config='全市场',
                         extra_stocks: Optional[List[str]] = None,
                         stock_overrides=None):
     """【选股检测 · 实盘入口】scheduler 每 30 秒调用一次。
@@ -281,7 +281,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
         spot_df: 实时行情快照（全市场 N 支 × 价格/量/换手率/PE 等列）
         fund_rank_df: 全市场资金流排名截面（今日实时，可选）
         enabled_strategies: 启用的策略名称列表；None 表示使用默认 ENABLED_STRATEGIES
-        stock_pool_config: 股票池配置，'all' / 'hot_rank_top100' / str(板块名) / list(自定义代码)
+        stock_pool_config: 股票池配置，'全市场' / '人气榜' / str(板块名) / list(自定义代码)
         extra_stocks: 在股票池解析结果基础上额外追加的股票代码列表
         stock_overrides: List[StockOverride]，per-stock 精细覆盖；含 strategies 白名单
 
