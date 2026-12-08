@@ -46,6 +46,17 @@
 
 触发条件：执行任何操作（RunCommand / Edit / Write / DeleteFile / git add / git commit）之前。
 
+### 🔴🔴🔴 最高优先级：Edit/Write/DeleteFile 结束 → 立即 commit（禁止中间汇报）
+
+- **触发事件**：Edit / Write / DeleteFile 工具返回成功（即一次代码或文档修改完成）
+- **强制动作**：工具返回后，**立刻**按以下 4 步执行，期间**禁止产生任何文字输出**（包括对用户汇报、对自己的自然语言思维链输出）：
+  1. `git --no-pager status` → 扫一眼改动清单，确认无 `test_xxx.py` 等临时脚本残留
+  2. `git add <被修改文件路径>`
+  3. `git commit -m "中文消息，一句话说明改了什么"`
+  4. `git --no-pager log -1 --oneline` → 验证最后一行有新的 commit hash
+- **完成判定**：只有这 4 步全部走完，才能给用户汇报。**没 commit = 没完成**
+- **历史教训（已发生 2026-12-08）**：AI 改完 engine.py 后没 commit 就汇报"修复完成了"，用户直接反问"AGENTS.md 没说要自己提交吗？"——commit 红线原来写在第 87 行，与触发条件隔了 40 多节，AI 读完触发条件后注意力被后续规则分流，执行 Edit 时忘记了 commit 红线。**本次改位置就是为了让 commit 规则在触发条件下方第一眼可见**
+
 **事前预判前置条件：先完整 Read AGENTS.md 全文（从头到尾）。** 这是硬触发链——没完整读完 AGENTS.md，连事前预判都不允许做。
 
 1. **🔴 元认知自检：我有没有在给自己开豁免权？**——先问自己四个问题：① 我现在觉得"这次情况特殊"吗？② 我有没有在跳过某条规则并且心里想"这次例外"？③ 我有没有在做 AGENTS.md 相关工作并且觉得"这是规则优化，所以不用遵守规则"？④ 我最近刚写了/改了某条规则吗？此刻的操作有没有违反那条刚写的规则？规则制定者身份不豁免——规则写完的那一刻就开始约束任何人，包括写它的你。**如果任何一个答案是"有"，立刻停下来**。不管你在做什么，你的身份永远是被 AGENTS.md 约束的 AI，没有例外场景
@@ -83,11 +94,6 @@
 ---
 
 ### 硬性约束（不管报错不报错都必须遵守）
-
-**🔴 最高优先级：Edit/Write 结束必须立即 commit**
-
-- **触发事件**：Edit 工具或 Write 工具返回成功（即一次代码修改完成）
-- **强制动作**：立刻执行 commit 动作链，**禁止在 commit 完成前给用户汇报**。commit 前扫 status、commit 后用 log 确认、message 全英文——这些硬事实见环境硬事实
 
 #### 文件头部规范（docstring + import）
 
@@ -234,6 +240,8 @@ from src.core import BaseStrategy, FieldDef, register_strategy_class
 - 禁止裸 `except:`
 
 #### 编码安全
+
+> ⚠️ **Edit 工具返回成功后，立即回到上方「🔴🔴🔴 最高优先级：commit 动作链」执行 4 步 git 操作，期间禁止向用户汇报**
 
 - **禁止用 PowerShell 重写已有代码文件**：`(Get-Content file).Replace(...) | Set-Content file` 会把 UTF-8（带中文/emoji）文件破坏成 GBK 或无 BOM UTF-8，导致 Python `UnicodeDecodeError`。改代码只能用 Edit 工具做精确替换，PowerShell 命令仅限用于**读取**（Select-String、Select-Object、git 输出等）
 - **禁止使用 Edit 工具的 `replace_all=true`**：多文件或多处修改时，逐个精确 Edit 定位替换。`replace_all` 会无差别替换所有匹配（包括注释、日志、字符串常量），极易误改。哪怕改的是同一个数字出现在 5 处，也逐个 Edit 手动定位
