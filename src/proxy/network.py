@@ -17,7 +17,7 @@ from curl_cffi.requests.errors import RequestsError as RequestException
 import requests as std_requests
 
 # ---------- 本地模块 ----------
-from .akshare_src.func import fetch_paginated_data as _patched_fetch_paginated_data
+from .akshare_patch import fetch_paginated_data as _patched_fetch_paginated_data
 from src.utils.secrets import secrets
 from src.rules.trading_calendar import is_trading_time
 
