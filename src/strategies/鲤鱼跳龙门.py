@@ -51,6 +51,11 @@ class LiYuTiaoLongMenStrategy(BaseStrategy):
     default_buy_ratio = "1/2"
     default_sell_ratio = "1/1"
 
+    # ==================== 策略常量 ====================
+    RSI1_THRESHOLD = 50.0
+    LOW_WINDOW = 10
+    BUY_TOLERANCE = 0.05
+
     # ==================== 回测属性 ====================
     excel_fields = [
         FieldDef('low_day_date',      '最低价日',     14, '',    'center'),
