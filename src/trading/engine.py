@@ -65,6 +65,8 @@ FILTER_MV_ENABLED = False           # 流通市值 50亿~1000亿（去退市风�
 
 FILTER_CODE_PREFIX_MAINBOARD = True   # 仅保留主板（000/001/002/600/601/603/605），True=启用
 
+BIND_TASK_MULTIPLIER = 40             # 多进程 bind 阶段：每个进程生成的任务数（排序等分不均时可调大）
+
 
 def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = '全市场',
                             extra_stocks: Optional[List[str]] = None) -> Tuple[List[str], List[str]]:
@@ -440,7 +442,6 @@ def choose_stock_action(spot_df, fund_rank_df=None,
     #         buckets 已在 Step 3 合并广播，此处直接进入 bind
     # ==========================================================================
 
-    BIND_TASK_MULTIPLIER = 40
     n_bind_tasks = processes * BIND_TASK_MULTIPLIER
     bind_futures = [
         pool.apply_async(_bind_worker, args=((_round_id, i),))
