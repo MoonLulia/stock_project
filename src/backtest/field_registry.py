@@ -103,10 +103,14 @@ def set_strategy_field_order(strategy_name: str, field_names: List[str]):
     _STRATEGY_FIELD_ORDERS[strategy_name] = list(field_names)
 
 
-def get_all_fields(enabled_strategies: List[str] = None) -> List[FieldDef]:
-    """获取所有字段，若指定启用策略，则只返回基础字段+属于这些策略的额外字段"""
-    if enabled_strategies is None:
-        return list(BASE_FIELDS) + [e.field_def for e in _EXTRA_FIELDS]
+def get_all_fields(enabled_strategies: List[str]) -> List[FieldDef]:
+    """获取字段：BASE_FIELDS + 传入策略的额外字段。
+
+    空列表表示空集——只返回 BASE_FIELDS，不加任何策略专属字段。
+    调用方必须显式传入策略列表。
+    """
+    if not enabled_strategies:
+        return list(BASE_FIELDS)
 
     extra_for_strategy: List[FieldDef] = []
     seen_names: Set[str] = set()
