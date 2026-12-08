@@ -1,9 +1,1 @@
-* text=auto eol=crlf
-
-*.parquet binary
-*.pyc binary
-*.db binary
-*.sqlite binary
-*.png binary
-*.jpg binary
-*.gif binary
+﻿* text=auto eol=lf
