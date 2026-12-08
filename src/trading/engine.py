@@ -102,7 +102,7 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = '全
     has_mv = 'circulating_market_cap' in spot.columns
     has_code = 'stock_code' in spot.columns
 
-    def _step(step_no: int, label: str, removed: int, new_total: int, skip_reason: str = None):
+    def _step(step_no: int, label: str, removed: int, new_total: int, skip_reason: Optional[str] = None):
         """统一追加日志行，格式："  [N] 标签名：A → B（剔除 X 只）" 或 "  [N] 标签名：已跳过（原因）" """
         if skip_reason is not None:
             funnel_lines.append(f"  [{step_no}] {label}：已跳过（{skip_reason}）")
