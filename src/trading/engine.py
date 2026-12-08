@@ -362,7 +362,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
             )
 
     # ==========================================================================
-    # Step 6：写 CSV → 缓存命中率统计 → 分段耗时 → 各策略命中统计
+    # Step 6：写 CSV → 分段耗时 → 各策略命中统计
     # ==========================================================================
     chosen_df = pd.DataFrame(detected_stocks, columns=['股票代码', '股票名称', '策略名称'])
     chosen_df = chosen_df.sort_values(by=['股票代码', '策略名称']).reset_index(drop=True)
