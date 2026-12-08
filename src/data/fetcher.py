@@ -49,7 +49,7 @@ def fetch_realtime_spot():
     try:
         df = ak.stock_zh_a_spot_em()
         if '序号' in df.columns:
-            df.drop(columns='序号', inplace=True)
+            df = df.drop(columns='序号')
         if not df.empty:
             check_akshare_cols(df, set(SPOT_SCHEMA.keys()), "stock_zh_a_spot_em (实时行情)")
         return df
@@ -278,7 +278,7 @@ def fetch_fund_flow_rank(indicator="今日"):
     try:
         df = ak.stock_fund_flow_individual_rank_em(indicator=indicator)
         if '序号' in df.columns:
-            df.drop(columns='序号', inplace=True)
+            df = df.drop(columns='序号')
         if not df.empty:
             check_akshare_cols(df, set(FUND_FLOW_RANK_SCHEMA.keys()), "stock_fund_flow_individual_rank_em (个股资金流排名)")
         return df
