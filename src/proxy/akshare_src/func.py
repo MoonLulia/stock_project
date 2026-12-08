@@ -1,7 +1,26 @@
 # !/usr/bin/env python
 """
-Date: 2025/3/10 18:00
-Desc: 通用帮助函数
+akshare 原生 fetch_paginated_data 的并发增强补丁。
+
+=== 替换原理 ===
+akshare 原生 utils/func.fetch_paginated_data 是串行分页：for page in range(2, total+1)
+    一页一页顺序请求，每页还 sleep(0.5~1.5s) 限流。
+实盘 30s 窗口约束下，20 页就是 20 × (RTT + 1s) ≈ 30s+，直接超时。
+
+本模块重写 fetch_paginated_data 为 ThreadPoolExecutor(max_workers=8) 并发版，
+    配合 timeout=15s（覆盖 akshare 全局默认 (10, 60) 的 60s 读取容忍值）、
+    交易时段 stop_flag 熔断、单页错误隔离。
+
+=== 如何生效 ===
+src/proxy/network.py.install_fast_patch() 在启动时遍历 sys.modules 中所有 akshare*
+    子模块，把它们各自的 fetch_paginated_data 指针指向这里的并发版。
+    只替换这一个函数，akshare 原生其他函数一律不动。
+当前 patch 覆盖约 19 个 akshare 子模块（stock_zh_a_hist、stock_fund_em 等）。
+
+=== 本模块只暴露两个内部函数 ===
+_get_page / fetch_paginated_data。其余 akshare.utils.func 的函数（ffill_to_index、
+    resample_kline、check_kline_period、set_df_columns）不在本模块重复，
+    patch 机制也不碰它们。
 """
 
 # ---------- 标准库 ----------
@@ -11,7 +30,7 @@ import random
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import List, Dict, Optional
+from typing import Dict, Optional
 
 # ---------- 第三方库 ----------
 import pandas as pd
@@ -108,20 +127,3 @@ def fetch_paginated_data(url: str, base_params: Dict, timeout: int = 15):
     temp_df = temp_df.reset_index()
     temp_df["index"] = temp_df["index"].astype(int) + 1
     return temp_df
-
-
-def set_df_columns(df: pd.DataFrame, cols: List[str]) -> pd.DataFrame:
-    """
-    设置 pandas.DataFrame 为空的情况
-    :param df: 需要设置命名的数据框
-    :type df: pandas.DataFrame
-    :param cols: 字段的列表
-    :type cols: list
-    :return: 重新设置后的数据
-    :rtype: pandas.DataFrame
-    """
-    if df.shape == (0, 0):
-        return pd.DataFrame(data=[], columns=cols)
-    else:
-        df.columns = cols
-        return df
