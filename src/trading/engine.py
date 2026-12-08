@@ -68,8 +68,9 @@ CHUNKSIZE_MAX = 100                    # 单次 pool.map 任务上限
 #   Step1  确定 processes / chunksize / today_ts / round_id
 #   Step2  常驻进程池 lazy 初始化 + 两步走分配永久 worker_id
 #   Step3  上下文广播 + 哨兵屏障（铁律③：update→chunk 之间必须阻塞验证）
-#          · 3a: _broadcast_ctx_and_verify 冗余派分+补派 100% 覆盖
-#          · 3b: pool.map(_ctx_check_sentinel) 极端崩溃兜底 FATAL
+#          · 3a: sorted 等分 buckets（合并进 ctx payload，省独立 pool.map 轮次）
+#          · 3b: _broadcast_ctx_and_verify 冗余派分+补派 100% 覆盖
+#          · 3c: pool.map(_ctx_check_sentinel) 哨兵兜底 FATAL
 #   Step4  sorted 等分切桶 + apply_async×(N×30) 冗余 bind 硬绑定
 #   Step5  结果收集 + stock_overrides 后处理（共享 detected_stocks 变量）
 #          · 5a: 锁保护原子覆盖 detected_stocks（Dash 无空窗）
@@ -212,10 +213,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
     t_pool_start = time.time()
 
     # ==========================================================================
-    # Step 3：上下文广播 + 分桶合并 + 哨兵屏障（铁律③：update → chunk 之间必有阻塞屏障）
-    #   · 3a: 预先 sorted 等分 buckets → 合并进 ctx payload（省掉独立 pool.map 轮次）
-    #   · 3b: _broadcast_ctx_and_verify 冗余派分 + 补派 100% 覆盖所有 worker
-    #   · 3c: pool.map 哨兵兜底，极端崩溃直接抛 FATAL
+    # Step 3a：sorted 等分 buckets → 合并进 ctx payload（省掉独立 pool.map 轮次）
     # ==========================================================================
     sorted_codes = sorted(stock_code_list)
     total_codes = len(sorted_codes)
@@ -228,6 +226,9 @@ def choose_stock_action(spot_df, fund_rank_df=None,
             for i in range(processes)
         ]
 
+    # ==========================================================================
+    # Step 3b：_broadcast_ctx_and_verify 冗余派分 + 补派 100% 覆盖所有 worker
+    # ==========================================================================
     _broadcast_ctx_and_verify(
         pool, processes,
         spot_df, fund_rank_df=fund_rank_df,
@@ -238,7 +239,11 @@ def choose_stock_action(spot_df, fund_rank_df=None,
         max_retries=5,
         logger=logger,
     )
-    _ = list(pool.map(_ctx_check_sentinel, range(processes), chunksize=1))   # Step 3c：哨兵
+
+    # ==========================================================================
+    # Step 3c：pool.map 哨兵屏障（铁律③：update → chunk 之间必有阻塞验证）
+    # ==========================================================================
+    _ = list(pool.map(_ctx_check_sentinel, range(processes), chunksize=1))
 
     # ==========================================================================
     # Step 4：apply_async × N×40 概率覆盖 → 等分切片硬绑定 → 真正开始策略检测
