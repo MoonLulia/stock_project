@@ -204,7 +204,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
     logger.debug(
         f"进程池: {processes} 进程{' [首次初始化]' if first_init else ' [常驻复用]'}, "
         f"股票 {total} 只, chunksize={chunksize}, 任务批次≈ {num_batches} 次IPC, "
-        f"启用: 精简指标计算 + Parquet历史跨轮缓存 + 常驻进程零冷启动 + 排序等分切片↔进程硬绑定"
+        f"启用: 常驻进程零冷启动 + 排序等分切片↔进程硬绑定"
     )
     t_pool_start = time.time()
 
@@ -250,14 +250,9 @@ def choose_stock_action(spot_df, fund_rank_df=None,
     task_results_raw = [f.get() for f in bind_futures]
     tasks = []
     for chunk_rows, cache_stat in task_results_raw:
-        has_rows = chunk_rows is not None and len(chunk_rows) > 0
-        has_cache = cache_stat is not None and (cache_stat[0] > 0 or cache_stat[1] > 0)
-        is_empty_bucket = cache_stat is not None and cache_stat[0] == -1 and cache_stat[1] == -1
-        if has_rows or has_cache or is_empty_bucket:
-            if is_empty_bucket:
-                tasks.append(([], None))
-            else:
-                tasks.append((chunk_rows, cache_stat))
+        is_empty_bucket = (cache_stat is not None) and (cache_stat[0] == -1) and (cache_stat[1] == -1)
+        if is_empty_bucket or (chunk_rows is not None and len(chunk_rows) > 0):
+            tasks.append((chunk_rows if chunk_rows is not None else [], None))
     n_effective = len(tasks)
     if n_effective != processes:
         logger.warning(
@@ -270,14 +265,9 @@ def choose_stock_action(spot_df, fund_rank_df=None,
     # Step 5：收集 chunk 返回值 → 锁保护原子覆盖 detected_stocks
     # ==========================================================================
     all_detected_rows = []
-    total_hit = 0
-    total_miss = 0
-    for chunk_rows, cache_stat in tasks:
+    for chunk_rows, _cache_stat in tasks:
         if chunk_rows:
             all_detected_rows.extend(chunk_rows)
-        if cache_stat and cache_stat[0] >= 0:
-            total_hit += cache_stat[0]
-            total_miss += cache_stat[1]
     t_pool_done = time.time()
 
     with detected_lock:
@@ -372,12 +362,6 @@ def choose_stock_action(spot_df, fund_rank_df=None,
     atomic_write_csv(chosen_df, RUNTIME_CHOSEN_STOCK_CSV)
     t_write_done = time.time()
 
-    cache_total = total_hit + total_miss
-    if cache_total > 0 and total_miss > 0:
-        logger.warning(
-            f"进程池私有缓存: hit={total_hit}, miss={total_miss}, "
-            f"命中率={total_hit/cache_total*100:.1f}%"
-        )
     logger.info(
         f"⏱  分段耗时：前置过滤 {t_filter_done - t0_total:.2f}s | "
         f"进程池检测 {t_pool_done - t_pool_start:.2f}s | "
