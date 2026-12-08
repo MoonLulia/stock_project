@@ -38,13 +38,13 @@ def resolve_stock_pool(stock_pool_config: Any, spot_df: pd.DataFrame) -> List[st
                    空列表 = 本轮选股阶段应输出空代码（不买任何新股票）
     """
     if stock_pool_config == '全市场':
-        _log_info(f"股票池模式: 全市场（spot_df 全部 {len(spot_df)} 只）")
+        logger.info(f"股票池模式: 全市场（spot_df 全部 {len(spot_df)} 只）")
         return _normalize_list(spot_df['stock_code'].tolist())
 
     if stock_pool_config == '人气榜前100':
         codes = _resolve_hot_rank()
         if codes:
-            _log_info(f"股票池模式: 东方财富人气榜前100（解析得 {len(codes)} 只）")
+            logger.info(f"股票池模式: 东方财富人气榜前100（解析得 {len(codes)} 只）")
             return codes
         logger.error("⚠️ 人气榜解析失败，本轮白名单为空 → 不会买入股票池外的票（卖出照常）")
         return []
@@ -52,7 +52,7 @@ def resolve_stock_pool(stock_pool_config: Any, spot_df: pd.DataFrame) -> List[st
     if isinstance(stock_pool_config, str):
         codes = _resolve_board_stocks(stock_pool_config)
         if codes:
-            _log_info(f"股票池模式: 板块「{stock_pool_config}」（{len(codes)} 只）")
+            logger.info(f"股票池模式: 板块「{stock_pool_config}」（{len(codes)} 只）")
             return codes
         logger.error(f"⚠️ 板块「{stock_pool_config}」未找到或解析失败，本轮白名单为空 → 不会买入股票池外的票（卖出照常）")
         return []
@@ -60,7 +60,7 @@ def resolve_stock_pool(stock_pool_config: Any, spot_df: pd.DataFrame) -> List[st
     if isinstance(stock_pool_config, list):
         codes = _normalize_list(stock_pool_config)
         if codes:
-            _log_info(f"股票池模式: 自定义列表（{len(codes)} 只）")
+            logger.info(f"股票池模式: 自定义列表（{len(codes)} 只）")
         else:
             logger.warning("自定义 list 为空，本轮白名单为空")
         return codes
@@ -69,11 +69,6 @@ def resolve_stock_pool(stock_pool_config: Any, spot_df: pd.DataFrame) -> List[st
         f"未知 stock_pool 类型: {type(stock_pool_config)}（值={stock_pool_config!r}），fallback 到全市场"
     )
     return _normalize_list(spot_df['stock_code'].tolist())
-
-
-def _log_info(msg: str):
-    if logger.isEnabledFor(logging.INFO):
-        logger.info(msg)
 
 
 def _resolve_hot_rank() -> List[str]:
