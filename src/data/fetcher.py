@@ -32,7 +32,7 @@ from src.data.akshare_contracts import (
     INDEX_HIST_EN_COLS, INDEX_INFO_EN_COLS, BOARD_NAME_CN_COLS, BOARD_CONS_CN_COLS,
     TRADE_CAL_COLS,
 )
-from src.proxy.network import default_proxy_manager
+from src.proxy.proxy_pool import default_proxy_manager
 
 logger = logging.getLogger(__name__)
 
