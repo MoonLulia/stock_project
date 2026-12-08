@@ -601,8 +601,8 @@ def choose_stock_action(spot_df, fund_rank_df=None,
             logger.info(f"  {strat_name}: 0只")
         else:
             stock_list = " | ".join(
-                f"{row['股票代码']} {row['股票名称']}"
-                for _, row in strat_df.iterrows()
+                f"{r.股票代码} {r.股票名称}"
+                for r in strat_df.itertuples(index=False)
             )
             logger.info(f"  {strat_name}: {n}只")
             logger.info(f"    {stock_list}")
@@ -644,10 +644,10 @@ def buy_stock_action(spot_df, fund_rank_df=None, stock_overrides=None):
     detect_signal_drop_count = 0
     executor_guard_skip_count = 0
 
-    for _, row in chosen_stock_df.iterrows():
-        stock_code = coerce_code(row['股票代码'])
-        stock_name = row['股票名称']
-        strategy_name = row['策略名称']
+    for row in chosen_stock_df.itertuples(index=False):
+        stock_code = coerce_code(row.股票代码)
+        stock_name = row.股票名称
+        strategy_name = row.策略名称
 
         # 基于下单时刻的最新行情 重算指标（铁律①：OBV 全量重算）
         stock_data = build_realtime_indicator_df(stock_code, spot_df, fund_rank_df)
@@ -806,19 +806,19 @@ def sell_stock_action(spot_df, fund_rank_df=None):
     custom_sell_count = 0
     limit_down_skip_count = 0
 
-    for index, row in position_df.iterrows():
-        stock_code = coerce_code(row['股票代码'])
-        stock_name = row['股票名称']
-        account_type = row['账户类型']
-        strategy_name = row['策略名称']
-        buy_date = row['买入日期']
-        buy_price = row['买入价格']
-        buy_quantity = row['买入数量']
-        position_days = row['持仓天数']
-        today_buy_status = row['今日买入状态']
-        today_sell_status = row['今日卖出状态']
-        today_add_position_status = row['今日加仓状态']
-        expect_sell_price = row['预期卖出价格']
+    for row in position_df.itertuples(index=False):
+        stock_code = coerce_code(row.股票代码)
+        stock_name = row.股票名称
+        account_type = row.账户类型
+        strategy_name = row.策略名称
+        buy_date = row.买入日期
+        buy_price = row.买入价格
+        buy_quantity = row.买入数量
+        position_days = row.持仓天数
+        today_buy_status = row.今日买入状态
+        today_sell_status = row.今日卖出状态
+        today_add_position_status = row.今日加仓状态
+        expect_sell_price = row.预期卖出价格
 
         # T+1 / 重复卖出 过滤（A股今日买 → 明日才能卖）
         if today_buy_status == 1:

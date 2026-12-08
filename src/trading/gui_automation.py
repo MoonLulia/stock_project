@@ -699,17 +699,17 @@ class TradeAction:
             return
 
         # 解析股票数据（带类型转换）
-        for index, row in trade_log_df.iterrows():
-            stock_code = coerce_code(row['股票代码'])
-            stock_name = row['股票名称']
-            account_type = row['账户类型']
-            strategy_name = row['策略名称']
-            trade_type = row['交易类型']
-            trade_date = row['交易日期']
-            trade_time = row['交易时间']
-            trade_price = row['交易价格']
-            trade_reason = row['交易理由']
-            trade_quantity = row['交易数量']
+        for row in trade_log_df.itertuples(index=False):
+            stock_code = coerce_code(row.股票代码)
+            stock_name = row.股票名称
+            account_type = row.账户类型
+            strategy_name = row.策略名称
+            trade_type = row.交易类型
+            trade_date = row.交易日期
+            trade_time = row.交易时间
+            trade_price = row.交易价格
+            trade_reason = row.交易理由
+            trade_quantity = row.交易数量
 
             # 只输出当天的交易记录
             if current_date == trade_date:
