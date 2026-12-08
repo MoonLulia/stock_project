@@ -43,7 +43,7 @@ class TradingConfig:
 
     stock_pool:
         '全市场'            → 全市场（默认）
-        '人气榜'            → 东方财富人气榜前 100（动态，需 akshare + 代理）
+        '人气榜前100'        → 东方财富人气榜前 100（动态，需 akshare + 代理）
         str (板块名)       → 从 BOARD_INDUSTRY_PARQUET 解析成分股（静态，如 '贵金属'）
         list[str]          → 自定义代码列表（如 ['600001', '000002']）
 

@@ -18,7 +18,7 @@ from src.data.akshare_contracts import (
 
 logger = logging.getLogger(__name__)
 
-HOT_RANK_MODE = '人气榜'
+HOT_RANK_MODE = '人气榜前100'
 
 
 def resolve_stock_pool(stock_pool_config: Any, spot_df: pd.DataFrame) -> List[str]:
@@ -30,7 +30,7 @@ def resolve_stock_pool(stock_pool_config: Any, spot_df: pd.DataFrame) -> List[st
     参数:
         stock_pool_config: TradingConfig.stock_pool 字段值，支持四种：
             '全市场'          → 全市场（直接返回 spot_df 全部代码，不做额外处理）
-            '人气榜'          → 东方财富人气榜前 100（akshare 实时拉取，失败返回空列表）
+            '人气榜前100'      → 东方财富人气榜前 100（akshare 实时拉取，失败返回空列表）
             str (板块名)      → 从 BOARD_INDUSTRY_PARQUET 解析成分股（静态，找不到返回空列表）
             list[str]         → 自定义代码列表
         spot_df: 实盘本轮行情快照 DataFrame（含 'stock_code' 列），仅 '全市场' 模式直接使用
