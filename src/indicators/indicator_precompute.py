@@ -39,13 +39,13 @@ def process_one_stock(stock_code):
     try:
         df = build_precompute_indicator_df(stock_code)
         if df is None:
-            return None
+            return stock_code, 'skip'
         out_path = STOCK_INDICATORS_DIR / f"{stock_code}.parquet"
         atomic_write_parquet(df, out_path)
-        return stock_code
+        return stock_code, 'ok'
     except Exception as e:
-        logger.error(f"处理 {stock_code} 失败: {e}")
-        return None
+        logger.error(f"预计算异常 {stock_code}: {e}")
+        return stock_code, 'error'
 
 
 def precompute_all():
@@ -66,15 +66,30 @@ def precompute_all():
     ctx = multiprocessing.get_context('spawn')
     with ProcessPoolExecutor(max_workers=max_workers, mp_context=ctx) as executor:
         futures = {executor.submit(process_one_stock, code): code for code in stock_codes}
-        done_ok = 0
+        ok_count = 0
+        skip_count = 0
+        error_count = 0
+        error_details = []
         for future in tqdm(as_completed(futures), total=len(futures), desc="计算进度"):
             try:
-                if future.result() is not None:
-                    done_ok += 1
+                result = future.result()
+                code, status = result
+                if status == 'ok':
+                    ok_count += 1
+                elif status == 'skip':
+                    skip_count += 1
+                elif status == 'error':
+                    error_count += 1
+                    error_details.append(code)
             except Exception as e:
                 code = futures.get(future, '?')
                 logger.error(f"子进程崩溃 股票={code}: {repr(e)}")
-    logger.info(f"所有指标预计算完成！成功 {done_ok}/{len(stock_codes)} 只")
+                error_count += 1
+                error_details.append(code)
+    total = len(stock_codes)
+    logger.info(f"预计算完成：成功 {ok_count} 只 / 跳过 {skip_count} 只（日线不足或无数据） / 异常 {error_count} 只 / 总计 {total} 只")
+    if error_details:
+        logger.warning(f"异常股票列表: {error_details[:20]}{' ...' if len(error_details) > 20 else ''}")
 
 
 if __name__ == '__main__':
