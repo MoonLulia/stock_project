@@ -117,9 +117,11 @@ def run(config: TradingConfig = None,
             choose_stock_action(
                 spot_df, fund_rank_df,
                 enabled_strategies=enabled_list, stock_pool_config=config.stock_pool,
+                extra_stocks=config.extra_stock_codes(),
+                stock_overrides=config.stock_overrides,
             )
             # 最后买入（单股复核 + 调 position_manager.execute_buy 下单）
-            buy_stock_action(spot_df, fund_rank_df)
+            buy_stock_action(spot_df, fund_rank_df, stock_overrides=config.stock_overrides)
 
             # 盘中不 sleep：跑完一轮立即启动下一轮，行情数据不会等你
 
