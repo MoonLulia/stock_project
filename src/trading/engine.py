@@ -75,7 +75,7 @@ def apply_pre_filter_funnel(spot_df: pd.DataFrame, stock_pool_config: Any = '全
 
     参数:
         spot_df: 原始全量实时行情快照（scheduler 层不做任何过滤，直接传入）
-        stock_pool_config: 股票池配置，'全市场' / '人气榜' / str(板块名) / list(自定义代码)
+        stock_pool_config: 股票池配置，'全市场' / '人气榜前100' / str(板块名) / list(自定义代码)
         extra_stocks: 在股票池解析结果基础上额外追加的股票代码列表（可为 None/空列表）
 
     返回:
@@ -281,7 +281,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
         spot_df: 实时行情快照（全市场 N 支 × 价格/量/换手率/PE 等列）
         fund_rank_df: 全市场资金流排名截面（今日实时，可选）
         enabled_strategies: 启用的策略名称列表；None 表示使用默认 ENABLED_STRATEGIES
-        stock_pool_config: 股票池配置，'全市场' / '人气榜' / str(板块名) / list(自定义代码)
+        stock_pool_config: 股票池配置，'全市场' / '人气榜前100' / str(板块名) / list(自定义代码)
         extra_stocks: 在股票池解析结果基础上额外追加的股票代码列表
         stock_overrides: List[StockOverride]，per-stock 精细覆盖；含 strategies 白名单
 
