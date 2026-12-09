@@ -298,7 +298,7 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 | 策略实现 | `src/strategies/` | 每个文件 = 一个完整策略类（中文文件名，自动发现注册） |
 | 指标计算 | `src/indicators/` | KDJ/MA/LWR/RSI/BOLL 等数学公式 |
 | 回测引擎 | `src/backtest/` | 回测编排/单股回测/持仓管理/批量并行/绩效/Excel 报告 |
-| 实盘引擎 | `src/trading/` | 调度器/选股/买入/卖出/通达信 GUI 自动化/进程池/**stock_pool_resolver 股票池解析** |
+| 实盘引擎 | `src/trading/` | 调度器/选股/买入/卖出/通达信 GUI 自动化/进程池/**pool_resolver 股票池解析** |
 | 数据层 | `src/data/` | fetcher（akshare抓取）/ loader（读Parquet）/ updater（批量更新） |
 | 代理层 | `src/proxy/` | proxy_pool.py（代理池）+ http_patch.py（猴子补丁安装器）+ akshare_concurrent.py（并发分页实现） |
 | 可视化 | `src/dashboard/` | Dash 回测报告 + 实盘监控 |
@@ -673,9 +673,9 @@ fetcher 返回 df（akshare 原始 dtype）
 | 拼今日行情 | `tools.append_today_row(raw_df, code, spot_df, fund_rank_df)` | **同** |
 | 算指标 | `compute_indicators_realtime(df, code)` | **同** |
 | 补元信息 | `tools.attach_name_value(df, code, spot_df)` | **同**（已统一复用 tools 函数） |
-| 性能优化 | 无（单股只调一次，无需缓存） | **IND_CACHE**（子进程内指标结果缓存，同一子进程多策略复用省 CPU）+ **HIST_FAIL_SET**（记录读不到/长度不足的股票下次跳过）+ **常驻进程池**（4-5GB 内存换省掉 fork 开销） |
+| 性能优化 | 无（单股只调一次，无需缓存） | **HIST_FAIL_SET**（记录读不到/长度不足的股票下次跳过）+ **常驻进程池**（4-5GB 内存换省掉 fork 开销） |
 
-**为什么 choose_stock 不走 pipeline？** pipeline 是"组装链"，每只股票调一次没问题。但 choose_stock 在 `multiprocessing.Pool` 里跑 28 个子进程，每进程处理约 200 只股票、每只股票要过多个策略检测——如果每只都走 pipeline，CPU 开销是现在的 2-3 倍。worker_pool 的内联路径把"算指标"这个 CPU 密集产物缓存在子进程内存里（`_PROC_GLOBAL_IND_CACHE`），同一子进程内多策略复用，这是盘中选股能跑完的关键性能设计。
+**为什么 choose_stock 不走 pipeline？** pipeline 是"组装链"，单股只调一次没问题。但 choose_stock 在 `multiprocessing.Pool` 里跑 28 个子进程，每进程处理约 200 只股票、每只股票要过多个策略检测——如果每只都走 pipeline，CPU 开销是现在的 2-3 倍。worker_pool 的内联路径把"读日线 → 算指标"这两步数据密集操作收敛到一个函数里（`_cached_load_and_compute_global`），避免每只股票重复做函数调用链组装的 Python 层开销。这是盘中选股能跑完的关键性能设计。
 
 **维护注意**：所有数据组装逻辑（merge 资金流、append 今日行、补元信息）**单点封装在 `src/data/tools.py`**，pipeline 和 worker_pool 都直接调用——不存在"两处手动维护同一份逻辑"的问题。
 
@@ -1315,7 +1315,7 @@ reason 格式规范遵循 CLIENT_RULES 模板；空串 `""` = 静默拒绝不打
 
 #### 实盘股票池四种模式（独立 resolver，不 import 回测层）
 
-`src/trading/stock_pool_resolver.py` 实盘专用，根据 `TradingConfig.stock_pool` 解析，支持多一个**动态**模式：
+`src/trading/pool_resolver.py` 实盘专用，根据 `TradingConfig.stock_pool` 解析，支持多一个**动态**模式：
 
 | `stock_pool` 值 | 含义 | 数据源 | 实盘独有 |
 |---|---|---|---|
@@ -1396,17 +1396,16 @@ worker.py 遍历 i
 
 ```
 stock_trade.py
+  │       ├── ProxyManager() + install_patch()            ← 全局代理补丁生效
   │
-  ├── ProxyManager() + install_patch()            ← 全局代理补丁生效
-  │
-  ├── TradingScheduler（src/trading/scheduler.py）
-  │   └── run() — 盘中持续轮询（跑完立即下一轮），非盘中 30 秒轮询检查
+  ├── scheduler.run()（src/trading/scheduler.py）
+  │   └── 盘中持续轮询（跑完立即下一轮），非盘中 30 秒轮询检查
   │       │   所有时段判断委托 trading_calendar.py 的 should_run_trading() / is_close_of_day()
   │       │
   │       ├── should_run_trading()=True（09:30~14:57 盘中）
   │       │   ├── update_stock_spot()           ← 拉全量实时行情（A 股全部）→ fetcher 剥序号列 → 落盘 STOCK_SPOT_PARQUET
   │       │   ├── sell_stock_action()             ← 先卖：持仓卖出检查（一字板不卖 → 化境卖出30min）
-  │       │   ├── choose_stock_action()           ← 选股：stock_pool_resolver 白名单(Step 1) + engine.apply_pre_filter_funnel(9步粗筛) → multiprocessing.Pool(28 硬上限常驻进程池 → worker_pool._chunk_worker_global 并行 detect_signal)
+  │       │   ├── choose_stock_action()           ← 选股：pool_resolver.resolve_stock_pool 白名单(Step 1) + pre_filter.apply_pre_filter_funnel(9步粗筛) → multiprocessing.Pool(28 硬上限常驻进程池 → worker_pool._chunk_worker_global 并行 detect_signal)
   │       │   ├── buy_stock_action()              ← 后买：should_buy 确认 → position_manager.execute_buy() → TradeAction.place_buy_order()（pywinauto → 通达信 GUI）
   │       │   └── 无 sleep，立即启动下一轮
   │       │
@@ -1434,7 +1433,7 @@ scheduler.py 盘中持续轮询（交易时段）
   │
   ├─ choose_stock_action()              ← 选股（worker_pool.py 多进程，**内联不走 pipeline**）
   │     全市场前置过滤 → worker_pool._cached_load_and_compute_global(code)
-  │       → load_stock_history → append_today_row → compute_indicators_realtime（IND_CACHE 子进程内缓存复用）
+  │       → load_stock_history → append_today_row → compute_indicators_realtime
   │       → detect_signal → dict 丢弃，只记 [code,strategy] 到 CSV
   │
   └─ buy_stock_action()                 ← 后买
@@ -1501,28 +1500,28 @@ if __name__ == '__main__':       # ← Windows spawn 必须，否则无限递归
 **A/B 对比步骤**：
 
 1. **跑原始版**：`git stash` 存当前改动 → `git checkout <目标commit> -- src/trading/` 恢复原始版 → 跑完原始版测量 → `git checkout HEAD -- src/trading/` 恢复当前版
-2. **冷启动 + 热缓存分开测**：先 `destroy_resident_pool()`，第一轮是冷启动（指标全量从 parquet 加载 + 进程 spawn 开销大，14-20s），第二轮起是热缓存（worker 进程内 `_PROC_GLOBAL_IND_CACHE` 复用，7-8s）。**实盘永远是热缓存状态**，以热缓存为准
-3. **先 warmup 再测量**：`choose_stock_action()` 先跑 1 轮 warmup（让 worker 缓存填充），然后测 5 轮取 median/mean
-4. **必须记录三个指标**：热缓存 median 时间、命中股票数量、不含时间戳的结果 hash
+2. **冷启动 vs 热状态分开测**：先 `destroy_resident_pool()`，第一轮是冷启动（进程 spawn + parquet 首次从磁盘加载，14-20s），第二轮起是热状态（进程已常驻 + parquet 被 OS page cache 命中，7-8s）。**实盘永远是热状态**，以热状态为准
+3. **先 warmup 再测量**：`choose_stock_action()` 先跑 1 轮 warmup（让进程池常驻 + OS 页缓存填充），然后测 5 轮取 median/mean
+4. **必须记录三个指标**：热状态 median 时间、命中股票数量、不含时间戳的结果 hash
 
 **实测数据参考**（28 进程 + 5931 只股票 + 3 策略 + 本地 5926 parquet 缓存）：
 
-| 版本 | 冷启动首轮 | 热缓存 median | 命中数 | hash |
+| 版本 | 冷启动首轮 | 热状态 median | 命中数 | hash |
 |------|-----------|--------------|--------|------|
 | 原始版 aa06a3f | 14.34s | 7.99s | 2131 | 08efbd0ddf63974e |
 | 确定性修复 bfbc63f | 14.69s | 7.41s | 2131 | 08efbd0ddf63974e |
 
 **判定标准**：
-- ❌ 负优化：热缓存 median 变慢超过 **0.5s**（冷启动波动大，热缓存波动小，以热缓存为准）
+- ❌ 负优化：热状态 median 变慢超过 **0.5s**（冷启动波动大，热状态波动小，以热状态为准）
 - ❌ 命中数变化（排除策略本身修改的情况）
 - ❌ 不含时间戳的 hash 变化
-- ✅ 可接受：热缓存差异 < 0.5s、命中数不变、hash 不变
+- ✅ 可接受：热状态差异 < 0.5s、命中数不变、hash 不变
 
 ##### 三、常见陷阱
 
-1. **测试脚本每轮 destroy_resident_pool()**：这是把实盘当冷启动测，进程池销毁重建 = 所有 worker 的指标缓存清空。正确做法是只在最开始 destroy 一次，后面复用
+1. **测试脚本每轮 destroy_resident_pool()**：这是把实盘当冷启动测，进程池销毁重建 = 下次重新 spawn + parquet 重新从磁盘加载。正确做法是只在最开始 destroy 一次，后面复用
 2. **Windows spawn 无限递归**：测试脚本忘了 `if __name__ == '__main__'` 保护 → 子进程重复 import 脚本 → 重复创建进程池 → RuntimeError。**任何涉及 multiprocessing 的测试脚本必须加此保护**
-3. **git checkout 恢复旧文件名**：`git checkout <旧commit> -- src/trading/` 会把历史上的 `pool.py`、`pool_resolver.py` 恢复出来。跑完 A/B 对比后要检查：`Get-ChildItem src\trading\*.py`，旧文件名必须手动 `Remove-Item` 删掉
+3. **git checkout 恢复旧文件名**：`git checkout <旧commit> -- src/trading/` 会把历史上的旧文件名恢复出来。跑完 A/B 对比后要检查：`Get-ChildItem src\trading\*.py`，旧文件名必须手动 `Remove-Item` 删掉
 4. **异步完成顺序 = 行顺序不稳定**：`pool.map()` 返回顺序固定（按输入顺序），`apply_async()` 收集顺序不固定。worker_pool 用的是 `apply_async`，主进程收集后**必须按业务主键排序**才能稳定
 5. **pickle payload 膨胀**：ctx 广播时 `pickle.dumps` 的 payload 大小影响 IPC 开销。不要塞大对象（DataFrame、numpy 数组）进 payload，只塞配置常量
 
