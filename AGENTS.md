@@ -300,7 +300,7 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 | 回测引擎 | `src/backtest/` | 回测编排/单股回测/持仓管理/批量并行/绩效/Excel 报告 |
 | 实盘引擎 | `src/trading/` | 调度器/选股/买入/卖出/通达信 GUI 自动化/进程池/**stock_pool_resolver 股票池解析** |
 | 数据层 | `src/data/` | fetcher（akshare抓取）/ loader（读Parquet）/ updater（批量更新） |
-| 代理层 | `src/proxy/` | akshare 反反爬代理 + akshare_src/ 自定义请求实现 |
+| 代理层 | `src/proxy/` | proxy_pool.py（代理池）+ http_patch.py（猴子补丁安装器）+ akshare_concurrent.py（并发分页实现） |
 | 可视化 | `src/dashboard/` | Dash 回测报告 + 实盘监控 |
 | 业务规则 | `src/rules/` | 费率/涨跌停/化境卖出/选股过滤（人类制定的交易规则，跨回测+实盘共用） |
 | 开发工具 | `src/utils/` | 路径常量/CSV+Parquet原子读写/日志/敏感信息（领域无关的辅助工具） |
@@ -434,7 +434,7 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 **任何涉及 `akshare` 网络调用、或任何访问东方财富 API 的代码，第一行必须先装代理补丁，否则 100% 会被限流/断开，没有成功的可能。**
 
 ```python
-from src.proxy.network import install_patch
+from src.proxy.http_patch import install_patch
 install_patch(fast=True, retry=999999999)
 ```
 
@@ -1629,7 +1629,7 @@ IEEE754 双精度浮点中，0.1、0.005、0.195 等十进制数是无限循环�
 
 ## 代理系统
 
-**位置**：`src/proxy/network.py`
+**位置**：代理池生命周期 → `src/proxy/proxy_pool.py`；猴子补丁安装器 → `src/proxy/http_patch.py`；akshare 并发分页实现 → `src/proxy/akshare_concurrent.py`
 
 **代理特性**：国内-短效代理，**按量提取、按 IP 数量计费**——1 万个 IP ￥30（0.003 元/IP），每个 IP 存活周期 1-5 分钟（API 返回 `deadline` 字段转为 `expire_at` 时间戳）。提取即消耗 1 个 IP 配额，无论该 IP 最终用了 1 秒还是活满 5 分钟。核心效率指标是 **每个 IP 能完成多少个成功请求**。
 
@@ -1718,10 +1718,10 @@ finally:
 - ❌ 禁止在 `with slot_lock` 块内放 HTTP 请求或 sleep
 - ❌ 禁止让请求线程同步等待替换完成（必须走后台线程 `_fetch_new_slot`）
 - ❌ 禁止绕过 `expire_at` 检查直接使用代理
-- `src/proxy/akshare_src/func.py` 是项目自己编写的补丁实现（以 akshare 新版 `http.request_with_retry` 为 API 底，叠加非交易时段保护、stop_flag 提前终止、结果按页重排等业务逻辑），**可以随时修改**。但修改后需要重新验证：akshare 升级时 API 路径可能变（历史上 `akshare.utils.request.request_with_retry` → `akshare.utils.http.request_with_retry`），不要硬编码旧路径
+- `src/proxy/akshare_concurrent.py` 是项目自己编写的补丁实现（以 akshare 新版 `http.request_with_retry` 为 API 底，叠加非交易时段保护、stop_flag 提前终止、结果按页重排等业务逻辑），**可以随时修改**。但修改后需要重新验证：akshare 升级时 API 路径可能变（历史上 `akshare.utils.request.request_with_retry` → `akshare.utils.http.request_with_retry`），不要硬编码旧路径
 - ❌ 禁止猜测外部库的实际 HTTP 请求量（如 `ak.stock_zh_a_spot_em()` 不是 1 次请求，底层走 `fetch_paginated_data` 分页拉取），必须追到 HTTP 源码层验证
-- 代理系统会在运行时动态覆盖 akshare 原有函数（`install_fast_patch()` 通过 `setattr` 替换 `sys.modules['akshare.*']` 下的函数为 `src/proxy/akshare_src/` 里的 patched 版本）。遇到 akshare 函数行为异常时，**先查 `network.py` 和 `src/proxy/akshare_src/`，不要跑到 pip 安装的 akshare 源码里找**
-- `fetch_paginated_data()` proxy patch（`src/proxy/akshare_src/func.py`）用 `max_workers=min(8, len(pages))` 并发分页 + 每页 `time.sleep(random.uniform(0.5, 1.5))` 降速 + 结果按页码重排（dict 收集后按 pages 顺序 extend，避免并发完成顺序导致 DataFrame 行顺序不稳定）。另外有时间哨兵：非交易时段直接 raise `OutsideTradingWindowError` 放弃本轮；并发中途越过交易时段边界时 `stop_flag` 让剩余线程提前 return None。分析请求量时注意 8 并发 × 每页随机 sleep
+- 代理系统会在运行时动态覆盖 akshare 原有函数（`http_patch.py.install_fast_patch()` 通过 `setattr` 替换 `sys.modules['akshare.*']` 下的函数为 `akshare_concurrent.py` 里的并发版）。遇到 akshare 函数行为异常时，**先查 `http_patch.py` 和 `src/proxy/akshare_concurrent.py`，不要跑到 pip 安装的 akshare 源码里找**
+- `fetch_paginated_data()` proxy patch（`src/proxy/akshare_concurrent.py`）用 `max_workers=min(8, len(pages))` 并发分页 + 每页 `time.sleep(random.uniform(0.5, 1.5))` 降速 + 结果按页码重排（dict 收集后按 pages 顺序 extend，避免并发完成顺序导致 DataFrame 行顺序不稳定）。另外有时间哨兵：非交易时段直接 raise `OutsideTradingWindowError` 放弃本轮；并发中途越过交易时段边界时 `stop_flag` 让剩余线程提前 return None。分析请求量时注意 8 并发 × 每页随机 sleep
 - `PatchedSession.request()` 的 `retry=999999999` 是"永不放弃"设计，但**请求层面没有熔断**——当出口 IP 被封但代理 API 正常返回代理时，retry 会无限烧 IP。代理 API 层面有完整的令牌桶 + 熔断 + 错误分类三层防护，请求层面没有。这是已知的架构限制
 
 ---
