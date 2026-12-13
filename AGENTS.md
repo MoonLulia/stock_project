@@ -1187,7 +1187,7 @@ def should_sell(self, ind, i, position, current_time):
    - 回测：跳过（化境卖出条件在30分钟K线，日线不准模拟）
 3. **策略自定义卖出**：各策略 `should_sell(ind, i, position, current_time) → Optional[Dict]`
    - 实盘：化境未触发才调用。返回 dict 时 `reason` 字段记入卖出原因
-   - 回测：调用 `sell_signal(ind, i, current_trade)`（接口签名不同于实盘 `should_sell`）
+   - 回测：化境未触发时调用 `sell_signal(ind, i, current_trade)`（接口签名不同于实盘 `should_sell`，由买入该持仓的策略判定）
    - 慌境等无自定义卖出的策略直接 `return None` 即可
 
 **已禁用的引擎层规则**：自动止盈，用户要求暂时禁用（会造成意外主动卖出），代码保留但注释中。
@@ -1203,13 +1203,13 @@ def should_sell(self, ind, i, position, current_time):
 | 函数 | 返回值 | 产生者 | 消费者 | 最终去向 |
 |------|--------|--------|--------|----------|
 | `buy_signal(ind, i)` | `(bool, buy_price, reason, trade_extra)` | 策略实现 | src/backtest/worker.py | bool→是否买入；price→成交价；**reason**→Excel buy_reason 列（宽40，**只写 P买 来源公式**如"P买=收盘价"，策略条件禁止写入——excel_fields 独立列承载条件精确值）；**trade_extra**→展开进 Position.current_trade |
-| `sell_signal(ind, i, current_trade)` | `(bool, sell_price, reason)` | 策略实现（接口保留，当前阶段暂返回空值） | src/backtest/worker.py（当前阶段暂不调用） | **设计意图**：策略可定义个性化卖出条件（如盘中止盈、期限平仓），当前阶段用户要求统一用化境卖出，策略暂返回 `(False, None, None)`。恢复时只需在策略里实现实际逻辑，worker.py 会自动调用（详见"卖出信号：策略自定义 vs 引擎层化境卖出"） |
+| `sell_signal(ind, i, current_trade)` | `(bool, sell_price, reason)` | 策略实现 | src/backtest/worker.py（化境卖出未触发时调用） | 策略可定义个性化卖出条件（如盘中止盈、期限平仓、清仓指标）。多数策略返回 `(False, None, None)` 占位，可利融义已实现（J+L1<100 / R1<R3 清仓）。已接线，未来策略实现真实逻辑即自动生效，无需再改 worker.py |
 
-`current_trade` 由回测引擎构建（src/backtest/position.py），包含 `buy_index` + buy_signal 的 trade_extra 所有字段 → 原设计供 sell_signal 读取，现 sell_signal 返回空值后未使用。
+`current_trade` 由回测引擎构建（src/backtest/position.py），包含 `buy_index` + buy_signal 的 trade_extra 所有字段 → 供 sell_signal 读取（如可利融义读 buy_price/buy_index 算持股天数与止损）。
 
 > **excel_fields vs trade_extra 分工**（两者完全独立，无自动关联）：
 > - `excel_fields`（类属性）= Excel 展示用的字段声明列表，决定回测报告多哪些列，纯展示
-> - `trade_extra`（buy_signal 第 4 返回值）= 运行时跨期数据通道，展开进 `current_trade`（sell_signal 返回空值后，此通道目前未被消费）
+> - `trade_extra`（buy_signal 第 4 返回值）= 运行时跨期数据通道，展开进 `current_trade`，供 sell_signal 读取（如可利融义读 buy_price/buy_index）
 
 ##### 实盘接口（被 `src/trading/` 调用）
 
@@ -1314,8 +1314,8 @@ reason 格式规范遵循 CLIENT_RULES 模板；空串 `""` = 静默拒绝不打
 
 | `stock_pool` 值 | 含义 | 数据源 |
 |---|---|---|
-| `'all'`（默认） | 全市场 | 已清洗（ST/前缀过滤）的行情快照 DataFrame |
-| 字符串（如 `'贵金属'`） | 指定板块 | `BOARD_INDUSTRY_PARQUET` 中 `板块名称` 匹配的成分股 |
+| `'全市场'`（默认） | 全市场 | 已清洗（ST/前缀过滤）的行情快照 DataFrame |
+| 字符串（如 `'贵金属'`） | 指定板块 | `BOARD_INDUSTRY_PARQUET` 中 `board_name` 匹配的成分股 |
 | 列表（如 `['600001','000002']`） | 自定义代码 | 直接使用，**不做 ST/前缀过滤** |
 
 三种模式都输出 6 位字符串格式股票代码（自动 zfill(6)），自动去重。
@@ -1326,22 +1326,22 @@ reason 格式规范遵循 CLIENT_RULES 模板；空串 `""` = 静默拒绝不打
 
 | `stock_pool` 值 | 含义 | 数据源 | 实盘独有 |
 |---|---|---|---|
-| `'all'`（默认） | 全市场 | 直接返回 `spot_df` 全部代码 | ❌ |
-| `'hot_rank_top100'` | 东方财富人气榜前 100 | `ak.stock_hot_rank_em()` 实时拉取（剥 SZ/SH/BJ 前缀） | ✅ |
+| `'全市场'`（默认） | 全市场 | 直接返回 `spot_df` 全部代码 | ❌ |
+| `'人气榜前100'` | 东方财富人气榜前 100 | `ak.stock_hot_rank_em()` 实时拉取（剥 SZ/SH/BJ 前缀） | ✅ |
 | 字符串（如 `'贵金属'`） | 指定板块 | 同回测侧 `BOARD_INDUSTRY_PARQUET` 静态解析 | ❌ |
 | 列表（如 `['600001','000002']`） | 自定义代码 | 直接 list → zfill(6) → 去重 | ❌ |
 
-三种静态模式（'all'/板块/列表）的 resolver 代码独立拷贝（不 import 回测层），边界干净。
+三种静态模式（'全市场'/板块/列表）的 resolver 代码独立拷贝（不 import 回测层），边界干净。
 
-**白名单内连接时机**：`pre_filter.py` `apply_pre_filter_funnel` 的 **Step 1**（漏斗第一步，非 `'all'` 模式才执行）。白名单解析出的代码跟全市场 spot_df 做内连接，之后继续跑 ST 剔除 / 主板过滤 / 涨跌停 / 价格区间 等 8 步粗筛（Step 2-9）。
+**白名单内连接时机**：`pre_filter.py` `apply_pre_filter_funnel` 的 **Step 1**（漏斗第一步，非 `'全市场'` 模式才执行）。白名单解析出的代码跟全市场 spot_df 做内连接，之后继续跑 ST 剔除 / 主板过滤 / 涨跌停 / 价格区间 等 8 步粗筛（Step 2-9）。
 
-**边界铁律（不静默放宽）**：用户明确选择非 `'all'` 模式 = 明确指定选股边界。解析失败时**绝不 fallback 全市场**：
-- `'hot_rank_top100'` 拉取失败（网络/限流）→ 白名单为空 → Step 1 内连接后选股池变空 → 本轮不买任何新股票（卖出照常）
+**边界铁律（不静默放宽）**：用户明确选择非 `'全市场'` 模式 = 明确指定选股边界。解析失败时**绝不 fallback 全市场**：
+- `'人气榜前100'` 拉取失败（网络/限流）→ 白名单为空 → Step 1 内连接后选股池变空 → 本轮不买任何新股票（卖出照常）
 - 板块名找不到 → 同上，空池不买
 - 自定义 list 为空 → 同上，空池不买
 - **仅当 `stock_pool_config` 本身是完全未知类型（防御性兜底）时，才 fallback 全市场**（属于配置层 bug，非预期正常路径）
 
-**不省掉全市场行情获取**：`'hot_rank_top100'` 模式下 `scheduler.py` 仍然要拉 `ak.stock_zh_a_spot_em()` 全市场行情——卖出轮次需要全量持仓匹配，白名单只缩选股范围，不缩行情获取量。
+**不省掉全市场行情获取**：`'人气榜前100'` 模式下 `scheduler.py` 仍然要拉 `ak.stock_zh_a_spot_em()` 全市场行情——卖出轮次需要全量持仓匹配，白名单只缩选股范围，不缩行情获取量。
 
 #### 🔴 策略相关日志必须带策略名（强制）
 
@@ -1367,7 +1367,7 @@ stock_backtest.py
   │   ├── ProcessPoolExecutor(batch.py)          ← 并行调度
   │   └── StockBacktestWorker（src/backtest/worker.py）
   │       ├── 逐股回测
-  │       ├── 每日调用策略 buy_signal；化境卖出引擎层统一判定（当前阶段暂不调用策略 sell_signal，可恢复）
+  │       ├── 每日卖出＝一字板不卖 → 化境卖出（日线跳过）→ 策略 sell_signal → 结束日强平；买入＝策略 buy_signal
   │       ├── 结束日强制平仓（跌停除外以收盘价卖出）
   │       ├── 涨跌停双层防护
   │       └── PositionManager 记录交易
@@ -1381,8 +1381,8 @@ stock_backtest.py
 
 ```
 worker.py 遍历 i
-  ├─ 化境卖出（回测跳过，日线不准模拟30分钟K线条件）
-  ├─ sell_signal(ind, i, current_trade) → 策略自定义卖出（如实现）
+  ├─ 化境卖出 check_hua_jing_sell_daily(ind, i)（回测日线数据永远返回 False，占位跳过）
+  ├─ 策略自定义卖出 sell_signal(ind, i, current_trade)（多数策略返回空占位，可利融义已实现清仓逻辑）
   └─ buy_signal(ind, i)
         → bool=True → worker 构建 trade_info（buy_index + trade_extra 全部展开）
                       → PositionManager.execute_buy(trade_info)
@@ -1406,7 +1406,7 @@ stock_trade.py
   │       ├── ProxyManager() + install_patch()            ← 全局代理补丁生效
   │
   ├── scheduler.run()（src/trading/scheduler.py）
-  │   └── 盘中持续轮询（跑完立即下一轮），非盘中 30 秒轮询检查
+  │   └── 盘中持续轮询（跑完立即下一轮），非盘中 5 秒轮询检查
   │       │   所有时段判断委托 trading_calendar.py 的 should_run_trading() / is_close_of_day()
   │       │
   │       ├── should_run_trading()=True（09:30~14:57 盘中）
@@ -1419,7 +1419,7 @@ stock_trade.py
   │       └── is_close_of_day()=True（15:00 收盘后）
   │           ├── destroy_resident_pool()         ← 释放 4-5GB 内存
   │           ├── send_stock_message_all()        ← 微信推送
-  │           ├── post_market_position_update()
+  │           ├── daily_rollover()             ← 持仓天数+1，重置今日买入/卖出/加仓状态标记
   │           ├── update_stock_daily()             ← 智能分流日线更新（除权股全量重拉 + 普通股增量追加）
   │           ├── update_stock_fund_flow()         ← 全量资金流更新
   │           └── precompute_all()                ← 重算全量指标 Parquet
@@ -1492,7 +1492,7 @@ if __name__ == '__main__':       # ← Windows spawn 必须，否则无限递归
 
     hashes = []
     for i in range(3):
-        df = choose_stock_action(spot, None, enabled_strategies=strategies, stock_pool_config='all')
+        df = choose_stock_action(spot, None, enabled_strategies=strategies, stock_pool_config='全市场')
         cols = [c for c in df.columns if c != '检测时间']   # 排除时间列
         h = hashlib.md5(df[cols].sort_values(by=cols).reset_index(drop=True).to_csv(index=False).encode()).hexdigest()
         hashes.append(h)

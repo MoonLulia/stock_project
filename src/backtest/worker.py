@@ -200,9 +200,13 @@ class StockBacktestWorker:
     ) -> None:
         """检查并执行卖出信号。
 
-        化境卖出条件（KDJ J<K 且 LWR L1>L2）是为 30分钟K线 设计的。
-        回测引擎只有日线数据，check_hua_jing_sell_daily() 直接返回 False 跳过。
-        这里的 if 分支实际上永远不会触发化境卖出信号（目前是占位，供未来扩展）。
+        卖出判定优先级（与实盘 engine.py 对称）：
+        1. 一字板不卖：涨停/跌停全天封死，无流动性，直接 return。
+        2. 化境卖出：check_hua_jing_sell_daily() 因回测只有日线数据、
+           化境条件（30分钟K线 KDJ/LWR）无法模拟，固定返回 False 跳过。
+        3. 策略自定义卖出：sell_signal(ind, i, current_trade)，由买入该持仓的
+           策略判定。多数策略返回 (False, None, None) 占位；已实现真实逻辑的
+           策略（如可利融义）接线后直接生效，无需再改 worker.py。
         """
         if is_limit_down_day(ind, i):
             return
@@ -215,8 +219,21 @@ class StockBacktestWorker:
 
         from src.rules.hua_jing_sell import check_hua_jing_sell_daily
         sell_signal, sell_price, sell_reason = check_hua_jing_sell_daily(ind, i)
+
+        # 化境卖出未触发时，交给买入该持仓的策略自定义卖出（预留接线）
+        if not sell_signal:
+            strategy = self._strategy_map.get(strategy_name)
+            if strategy is not None:
+                sell_signal, sell_price, sell_reason = strategy.sell_signal(ind, i, current_trade)
+
         if not sell_signal:
             return
+
+        # 策略可能不指定卖出价/理由：价格取当日收盘价，理由给默认文案
+        if sell_price is None:
+            sell_price = ind.close_price[i]
+        if sell_reason is None:
+            sell_reason = "策略自定义卖出"
 
         orig_sell_price = sell_price
         sell_price, clamped = _clamp_price_to_range(sell_price, ind.high_price[i], ind.low_price[i])
