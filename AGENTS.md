@@ -556,21 +556,24 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 ##### akshare_contracts.py 关键约束
 
 - **本地存储原则（铁律）**：所有 raw/ 层 Parquet **严格保留上游原始列和原始数据**——不 rename、不加工、不补列、不删除列。Parquet 是"保真快照"，下游消费端需要什么列/格式由 loader 层 `apply_contract()` 负责翻译和筛选。上游 API 变更时，快照能直接对比出差异。**例外 1**：板块成分股有两层落盘，ODS 层 `board_cons_raw/` 严格保真上游 16 列，DWD 层 `board_industry_cons.parquet` 是消费端需要的 4 列映射表（由 updater 手工重构，两层之间由代码连接）。**例外 2**：fetcher 层统一 drop 东方财富 API 的 `序号` 列——这是 akshare 从东方财富 `f1` 字段 rename 来的分页行索引（1,2,3...），不是股票行情数据，每次拉取都变，无持久化价值，全项目无下游消费。所有涉及东方财富 `stock_zh_a_spot_em` / `fund_etf_spot_em` / `fund_lof_spot_em` / `stock_fund_flow_individual_rank_em` 的 fetcher 函数都 drop 此列
-- **`apply_contract(df, COLUMN_MAP)` 是全项目唯一翻译入口** — 读 Parquet 后必须调，禁止手动 `df.rename()` 或硬编码中文列消费
+- **`apply_contract(df, column_map, expected_en_cols)` 是全项目唯一翻译入口** — 读 Parquet 后必须调（`expected_en_cols` 必填，缺失抛 RuntimeError），禁止手动 `df.rename()` 或硬编码中文列消费
 - 源头层 Parquet 列名风格：**中文**（akshare 原生列名，保真快照）；消费端 DataFrame 列名风格：**英文**（由 `apply_contract()` 翻译）
 - 板块成分股 DWD 层的"股票代码"列是 updater 从上游 `'代码'` rename 来的（不是我们凭空加的），板块代码/名称也是 updater 合并时从函数参数带入的（上游返回里没有板块标识，因为成分股是按板块代码查的）
-- 当前维护 11 组 COLUMN_MAP：
-  - 日线行情：`STOCK_COLUMN_MAP`、`ETF_COLUMN_MAP`、`LOF_COLUMN_MAP`
-  - 分钟线：`MINUTE_COLUMN_MAP`
-  - 实时行情：`SPOT_COLUMN_MAP`、`ETF_SPOT_COLUMN_MAP`、`LOF_SPOT_COLUMN_MAP`、`FUND_FLOW_RANK_COLUMN_MAP`
-  - 板块：`BOARD_NAME_COLUMN_MAP`（板块名→代码）、`BOARD_CONS_COLUMN_MAP`（板块成分）
-  - 技术指标：`CYQ_COLUMN_MAP`（筹码分布）
+- 当前维护 13 组 CN→EN 映射 schema（dict，作为 `apply_contract` 的 `column_map` 参数）+ 6 组源头校验专用列集（set，下游不消费）：
+  - 日线行情：`STOCK_HIST_SCHEMA`、`ETF_HIST_SCHEMA`、`LOF_HIST_SCHEMA`
+  - 资金流：`FUND_FLOW_SCHEMA`（独立接口，与日线 merge 时 loader 会 drop 重复的 `close_price`/`price_change_pct` 列）
+  - 分钟线：`MINUTE_SCHEMA`
+  - 实时行情：`SPOT_SCHEMA`、`ETF_SPOT_SCHEMA`、`LOF_SPOT_SCHEMA`、`FUND_FLOW_RANK_SCHEMA`
+  - 人气榜：`HOT_RANK_SCHEMA`
+  - 板块：`BOARD_NAME_SCHEMA`（板块名→代码）、`BOARD_CONS_SCHEMA`（板块成分 DWD 4 列）
+  - 技术指标：`CYQ_SCHEMA`（筹码分布）
+  - 源头校验专用（set）：`BOARD_NAME_CN_COLS`、`BOARD_CONS_CN_COLS`、`LHB_CN_COLS`、`INDEX_HIST_EN_COLS`、`INDEX_INFO_EN_COLS`、`TRADE_CAL_COLS`
 
 ##### internal_contracts.py 关键约束
 
-- 4 个 CSV 的列定义为 `list` 常量（单一真相源，同时承担完整性校验 + 写入顺序）：`ACCOUNT_ORDER`、`POSITION_ORDER`、`TRADE_LOG_ORDER`、`CHOSEN_STOCK_ORDER`
-- **所有向这 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加 `assert set(df.columns) == set(对应_ORDER)`** — position_manager.py 10 处 + engine.py 1 处，共 11 处已强制。改写入列时只需改 internal_contracts.py 里对应的 list
-- 列名用中文是因为 runtime CSV 同时给**人手动查看/修正**，跟通达信导出风格一致。如果将来想统一英文，只改 internal_contracts.py list 值 + position_manager/engine 里引用常量替换硬编码即可，影响范围清晰可控
+- 4 个 CSV 的列定义为 `dict` 常量（单一真相源，同时承担完整性校验 + dtype 约束 + 写入顺序）：`ACCOUNT_SCHEMA`、`POSITION_SCHEMA`、`TRADE_LOG_SCHEMA`、`CHOSEN_STOCK_SCHEMA`
+- **所有向这 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加 `assert set(df.columns) == set(对应_SCHEMA)`** — position_manager.py 10 处 + engine.py 1 处，共 11 处已强制。改写入列时只需改 internal_contracts.py 里对应 dict 的 key（`set()` 取的是 dict 的 key）
+- 列名用中文是因为 runtime CSV 同时给**人手动查看/修正**，跟通达信导出风格一致。如果将来想统一英文，只改 internal_contracts.py dict 的 key + position_manager/engine 里引用常量替换硬编码即可，影响范围清晰可控
 
 ### 🔴 loader.py 统一契约（强制）
 
@@ -658,7 +661,7 @@ fetcher 返回 df（akshare 原始 dtype）
 |------|----------|----------|
 | 入口函数 | `indicator_pipeline.build_backtest_indicator_df()` | **sell/buy**：`indicator_pipeline.build_realtime_indicator_df()` <br> **choose_stock**：`worker_pool._cached_load_and_compute_global()`（内联不走 pipeline，见下文） |
 | 数据源 | 直接读 `stock_indicators/` Parquet 缓存（**预计算时已经算好全部指标**） | 两条路径相同：`loader.load_stock_history()` 读日线 Parquet → `tools.append_today_row()` 拼今日实时行情 |
-| 计算函数 | **不计算**（缓存就是最终成品） | 两条路径相同：`indicator_compute.compute_indicators_realtime()` — 精简版（**45 列**，快 40-50%；含 10 列资金流） |
+| 计算函数 | **不计算**（缓存就是最终成品） | 两条路径相同：`indicator_compute.compute_indicators_realtime()` — 精简版（只算策略实际引用的 **~18 列指标** + 1 列 weekly_ma5 + winner，快 40-50%；资金流 10 列来自原始数据，非本函数计算） |
 | 是否碰缓存 | ✅ 只读缓存，**不会主动检查是否过期** | ❌ 每次强制重新计算，完全不碰 `stock_indicators/` |
 | 缓存写入方 | `indicator_precompute.py` → `indicator_pipeline.build_precompute_indicator_df()` → `indicator_compute.compute_indicators_backtest()` — 全量（**88 列**），收盘后全量重算 → 写入 `stock_indicators/` | 不写缓存 |
 
@@ -681,7 +684,7 @@ fetcher 返回 df（akshare 原始 dtype）
 
 #### 列级差异（精确到每一列）
 
-**原始行情 + 资金流列**（两条路径完全相同，来自 `src/data/akshare_contracts.py` `STOCK_COLUMN_MAP` + loader.py 行情追加）：
+**原始行情 + 资金流列**（两条路径完全相同，来自 `src/data/akshare_contracts.py` `STOCK_HIST_SCHEMA` + `FUND_FLOW_SCHEMA` + loader.py 行情追加）：
 
 `date`, `stock_code`, `open_price`, `close_price`, `high_price`, `low_price`, `trade_volume`, `trade_amount`, `amplitude`, `price_change_pct`, `price_change_amount`, `turnover_rate`, `main_net_inflow_amount`, `main_net_inflow_pct`, `huge_net_inflow_amount`, `huge_net_inflow_pct`, `large_net_inflow_amount`, `large_net_inflow_pct`, `medium_net_inflow_amount`, `medium_net_inflow_pct`, `small_net_inflow_amount`, `small_net_inflow_pct`, `stock_name`, `stock_value` — **回测 ✅ | 实盘 ✅**
 
@@ -775,7 +778,7 @@ fetcher 返回 df（akshare 原始 dtype）
 | `market_data/runtime/trade_log.csv` | 买卖交易记录 | `src/trading/position_manager.py` | 尾盘消息 + 回测 | 有交易时实时 |
 | `market_data/runtime/chosen_stock.csv` | 选股结果 | `src/trading/engine.py` | 买入轮 + 日志 | 选股阶段写入 |
 
-**运行时 CSV 写入列名校验（强制）**：所有向上述 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加一行 `assert set(df.columns) == 对应的 COLUMNS 常量`（常量定义在 `src/data/internal_contracts.py`）。改写入列时必须同步更新 internal_contracts.py 里的 frozenset——assert 是"写磁盘前最后一道安检门"，漏列/多列会在写入瞬间爆炸，错误信息精确到差集（缺少哪几列 / 多余哪几列）。position_manager.py 10 处 + engine.py 1 处已全覆盖。
+**运行时 CSV 写入列名校验（强制）**：所有向上述 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加一行 `assert set(df.columns) == set(对应的 _SCHEMA)`（常量定义在 `src/data/internal_contracts.py`，是 dict，`set()` 取的是 dict 的 key）。改写入列时必须同步更新 internal_contracts.py 里对应 _SCHEMA 的 key——assert 是"写磁盘前最后一道安检门"，漏列/多列会在写入瞬间爆炸，错误信息精确到差集（缺少哪几列 / 多余哪几列）。position_manager.py 10 处 + engine.py 1 处已全覆盖。
 
 #### src/data/updater.py 线程池配置（影响数据更新速度）
 
@@ -783,6 +786,10 @@ fetcher 返回 df（akshare 原始 dtype）
 |------|------------|--------|------|
 | `update_stock_daily` | **8** | **动态分流**：今日除权股全量（1990~今日，通常 0~20 只） + 新股全量 + 其余普通股增量（仅 last_date+1~今日，~5900 只） | 日线行情（**当前盘后实际执行**） |
 | `update_stock_fund_flow` | **100** | 每只股票 1 次 | 资金流（**当前盘后实际执行**） |
+| `update_etf_daily` | **100** | 每只 ETF 1 次 | ETF 日线 |
+| `update_lof_daily` | **100** | 每只 LOF 1 次 | LOF 日线 |
+| `update_stock_cyq` | **3** | 每只股票 1 次 | 筹码分布 |
+| `update_board_industry_cons` | **15** | 每板块 1 次 | 板块成分股 |
 
 #### 日线智能分流机制详解
 
@@ -808,7 +815,7 @@ fetcher 返回 df（akshare 原始 dtype）
 |------|------|
 | 有多少只股票？ | `market_data/raw/stock_daily_hist/` 下的 parquet 文件数（与 `STOCK_SPOT_PARQUET` 行数一致） |
 | `src.data.updater` 从哪拿股票列表？ | `read_parquet_safe(STOCK_SPOT_PARQUET)` → `market_data/raw/stock_meta/stock_spot.parquet` |
-| 代理池实际并行量？ | **pool_size=1（始终只维护一个 current_slot），失效后异步 fetch 新槽位替换** |
+| 代理池实际并行量？ | **单槽位设计（`ProxyManager` 始终只维护一个 `current_slot`），失效后异步 fetch 新槽位替换** |
 | 盘后总请求量？ | 日线（动态分流：今日除权股 0~20 只全量 + 新股 + 其余 ~5900 只增量）+ 资金流（每只股票 1 次）+ 1 次 datacenter-web API 除权识别 |
 
 ### 📚 指标与列名速查
@@ -817,7 +824,7 @@ fetcher 返回 df（akshare 原始 dtype）
 
 本文档中 `A5`、`BOLL.UB`、`MACD.DIF` 等是**语义速记**（给人看的写法），实际 DataFrame 列名**全是小写下划线风格**。策略代码里通过 `get_indicator_namespace()` 封装为 `SimpleNamespace`，访问方式是 `ind.列名[i]`。
 
-##### 行情原始列映射速查（akshare_contracts.py STOCK_COLUMN_MAP）
+##### 行情原始列映射速查（akshare_contracts.py STOCK_HIST_SCHEMA）
 
 | 原始中文列 | 映射后英文列 | 类别 |
 |-----------|-------------|------|
@@ -829,7 +836,7 @@ fetcher 返回 df（akshare 原始 dtype）
 | 主力净流入-净额 / 主力净流入-净占比 | `main_net_inflow_amount` / `main_net_inflow_pct` | 资金流 |
 | 超大单 / 大单 / 中单 / 小单 净流入-净额 / -净占比 | `huge_*` / `large_*` / `medium_*` / `small_*` | 资金流 |
 
-**不要绕过 loader/scheduler 的 apply_contract 直接 `pd.read_parquet()` 读原始数据**——跳过 `STOCK_COLUMN_MAP` 会得到中文列名，下游所有指标计算函数都会因为 KeyError 找不到 `close_price` 而崩。
+**不要绕过 loader/scheduler 的 apply_contract 直接 `pd.read_parquet()` 读原始数据**——跳过 `STOCK_HIST_SCHEMA` 会得到中文列名，下游所有指标计算函数都会因为 KeyError 找不到 `close_price` 而崩。
 
 ---
 
@@ -1326,7 +1333,7 @@ reason 格式规范遵循 CLIENT_RULES 模板；空串 `""` = 静默拒绝不打
 
 三种静态模式（'all'/板块/列表）的 resolver 代码独立拷贝（不 import 回测层），边界干净。
 
-**白名单内连接时机**：`engine.py` `apply_pre_filter_funnel` 的 **Step 1**（漏斗第一步，非 `'all'` 模式才执行）。白名单解析出的代码跟全市场 spot_df 做内连接，之后继续跑 ST 剔除 / 主板过滤 / 涨跌停 / 价格区间 等 8 步粗筛（Step 2-9）。
+**白名单内连接时机**：`pre_filter.py` `apply_pre_filter_funnel` 的 **Step 1**（漏斗第一步，非 `'all'` 模式才执行）。白名单解析出的代码跟全市场 spot_df 做内连接，之后继续跑 ST 剔除 / 主板过滤 / 涨跌停 / 价格区间 等 8 步粗筛（Step 2-9）。
 
 **边界铁律（不静默放宽）**：用户明确选择非 `'all'` 模式 = 明确指定选股边界。解析失败时**绝不 fallback 全市场**：
 - `'hot_rank_top100'` 拉取失败（网络/限流）→ 白名单为空 → Step 1 内连接后选股池变空 → 本轮不买任何新股票（卖出照常）
@@ -1446,8 +1453,8 @@ scheduler.py 盘中持续轮询（交易时段）
 
 #### 运行时参数
 
-- **非盘中轮询间隔 5 秒**：`src/trading/scheduler.py` `_IDLE_POLL_SECONDS = 5`，仅用于非盘中（11:30~13:00、14:57~15:00）的时间检查。**盘中不 sleep**，跑完一轮行情获取→卖出→选股→买入后立即启动下一轮；行情获取跨点触发 `OutsideTradingWindowError` 时直接 `continue` 回循环顶部，让 `should_run_trading()` / `is_close_of_day()` 自行决定走哪个分支
-- **进程池硬上限 28**：`src/trading/engine.py` `_PROC_POOL_HARD_CAP = 28`，28-31 进程占 4-5GB 内存
+- **非盘中轮询间隔 5 秒**：`src/trading/scheduler.py` 硬编码 `time.sleep(5)`（无对应常量），仅用于非盘中（11:30~13:00、14:57~15:00）的时间检查。**盘中不 sleep**，跑完一轮行情获取→卖出→选股→买入后立即启动下一轮；行情获取跨点触发 `OutsideTradingWindowError` 时直接 `continue` 回循环顶部，让 `should_run_trading()` / `is_close_of_day()` 自行决定走哪个分支
+- **进程池硬上限 28**：`src/trading/engine.py` `PROC_POOL_HARD_CAP = 28`，28-31 进程占 4-5GB 内存
 - **destroy_resident_pool 收盘后必调**：常驻进程池只在盘中有用，收盘后销毁释放内存
 
 #### 多进程检测性能与确定性验证方法论（实战总结）
@@ -1652,7 +1659,7 @@ IEEE754 双精度浮点中，0.1、0.005、0.195 等十进制数是无限循环�
 
 - 无论 API 返回多少不同端口，**所有代理对外出口 IP 始终是同一个**，东方财富反爬只看**出口 IP**，不看接入端口、TLS 指纹、User-Agent 等
 - 代理按 **IP 数量计费**，每个 IP 存活周期 1-5 分钟（API 返回 `deadline` 字段）
-- 维护多个代理槽位（pool_size > 1）是**无效优化**——多个代理接入端口不同，但出口 IP 相同
+- 维护多个代理槽位（多 `current_slot`）是**无效优化**——多个代理接入端口不同，但出口 IP 相同
 - 东方财富反爬的核心对策不是"多代理换 IP"（做不到），而是**降低单出口 IP 的请求密度**——减少并发数、增加请求间隔
 
 ### 核心设计原则
