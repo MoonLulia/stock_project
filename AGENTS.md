@@ -1185,6 +1185,7 @@ def should_sell(self, ind, i, position, current_time):
 2. **化境卖出**：KDJ J<K 且 LWR L1>L2
    - 实盘：实时拉 akshare 30分钟K线 → 算 KDJ/LWR 指标 → 判定
    - 回测：跳过（化境卖出条件在30分钟K线，日线不准模拟）
+   - 实盘 reason 前缀：以 `【统一卖出：化境卖出】` 开头（如 `【统一卖出：化境卖出】（30分钟K线）KDJ J=…✓；LWR L1=…>L2=…✓`）。"统一卖出"标明这是引擎层全局卖出、不是某条策略的自定义卖出——禁止写成 `【化境卖出】`，否则会被误读成"名为化境的策略"在卖出
 3. **策略自定义卖出**：各策略 `should_sell(ind, i, position, current_time) → Optional[Dict]`
    - 实盘：化境未触发才调用。返回 dict 时 `reason` 字段记入卖出原因
    - 回测：化境未触发时调用 `sell_signal(ind, i, current_trade)`（接口签名不同于实盘 `should_sell`，由买入该持仓的策略判定）
