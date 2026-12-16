@@ -47,6 +47,7 @@ market_data/
 # 临时测试脚本 / 垃圾文件
 # ============================================================
 /test.py
+/download_tool/
 /split_danmaku.py
 /_test_*.py
 /test_*.py
