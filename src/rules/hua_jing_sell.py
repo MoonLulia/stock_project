@@ -38,7 +38,7 @@ def _build_hua_jing_reason(ok, j_val, k_val, lwr1_val, lwr2_val,
                            bar_label="日线"):
     if ok:
         return (
-            f"化境卖出（{bar_label}）"
+            f"【化境卖出】（{bar_label}）"
             f"KDJ J={j_val:.2f}<K={k_val:.2f}✓；"
             f"LWR L1={lwr1_val:.2f}>L2={lwr2_val:.2f}✓"
         )

@@ -695,7 +695,7 @@ def sell_stock_action(spot_df, fund_rank_df=None):
 
         if sell_signal:
             sell_price = ind.close_price[i]
-            sell_reason = sell_reason + f"，(实时盈亏比例:{profit_ratio_display})"
+            sell_reason = sell_reason + f"，（实时盈亏比例：{profit_ratio_display}）"
 
             # 跌停精筛（避免跌停废单被记为成交 → 假空仓）
             prev_close = ind.close_price[i - 1] if i >= 1 else sell_price
