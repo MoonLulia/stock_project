@@ -48,7 +48,7 @@ market_data/
 # ============================================================
 /test.py
 /download_tool/
-/split_danmaku.py
+/danmaku_tool/
 /_test_*.py
 /test_*.py
 /experiment_*.py
@@ -58,7 +58,6 @@ market_data/
 /_check*.py
 /_lock*.txt
 /shuzi.txt
-danmaku_parts_*/
 
 # ============================================================
 # PS parser 静默创建的垃圾目录（RunCommand 单行参数解析 bug）
