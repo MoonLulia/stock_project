@@ -13,8 +13,13 @@ from curl_cffi.requests import BrowserType
 import requests as std_requests
 
 # ---------- 本地模块 ----------
-from .akshare_concurrent import fetch_paginated_data as _patched_fetch_paginated_data
+from .akshare_concurrent import (
+    fetch_paginated_data as _patched_fetch_paginated_data,
+    get_trade_fetch_flag,
+    TradeWindowAbortError,
+)
 from .proxy_pool import default_proxy_manager
+from src.rules.trading_calendar import is_trading_time
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +81,9 @@ def install_patch(
             with _CFFIBaseSession() as cffi_s:
                 consecutive_circuit_waits = 0
                 for i in range(retry):
+                    # 盘中分页行情：收盘后立即熔断在飞请求，避免 15:00 后空转
+                    if get_trade_fetch_flag() and not is_trading_time():
+                        raise TradeWindowAbortError("已越过交易时段边界，放弃当前请求")
                     proxies = default_proxy_manager.get_valid_proxy()
                     if proxies is None:
                         if default_proxy_manager._is_circuit_open():
