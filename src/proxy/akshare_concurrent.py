@@ -20,7 +20,7 @@ src/proxy/http_patch.py.install_fast_patch() 在启动时遍历 sys.modules 中�
 === 本模块暴露的内部接口 ===
 _get_page / fetch_paginated_data / QuoteFetchAbortError / set_quote_fetch_active /
     is_quote_fetch_active。后两者是线程级信号，供 http_patch 重试循环在收盘后熔断
-    在飞请求。其余 akshare.utils.func 的函数（ffill_to_index、resample_kline、
+    进行中的请求。其余 akshare.utils.func 的函数（ffill_to_index、resample_kline、
     check_kline_period、set_df_columns）不在本模块重复，patch 机制也不碰它们。
 """
 
@@ -49,7 +49,7 @@ class OutsideTradingWindowError(Exception):
 
 
 class QuoteFetchAbortError(Exception):
-    """在飞行情请求已越过交易时段边界，应立即放弃"""
+    """行情请求已发出但尚未返回，此时已越过交易时段边界，应立即放弃"""
 
 
 _quote_fetch_local = threading.local()
@@ -59,7 +59,7 @@ def set_quote_fetch_active(flag: bool) -> None:
     """标记当前线程正在执行盘中分页行情请求。
 
     供 http_patch 的重试循环做收盘熔断：重试循环发现该标记为真且已非交易时段时，
-    抛出 QuoteFetchAbortError 立即放弃在飞请求，避免 15:00 后空转。
+    抛出 QuoteFetchAbortError 立即放弃进行中的请求，避免 15:00 后空转。
     约束：_get_page 必须与 fetch_page 跑在同一线程（本线程），否则标记静默失效。
     """
     _quote_fetch_local.active = flag
@@ -124,7 +124,7 @@ def fetch_paginated_data(url: str, base_params: Dict, timeout: int = 15):
             if not is_trading_time():
                 stop_flag.set()
                 return None
-            # 标记当前线程为盘中分页请求，供 http_patch 重试循环在收盘后熔断在飞请求
+            # 标记当前线程为盘中分页请求，供 http_patch 重试循环在收盘后熔断进行中的请求
             set_quote_fetch_active(True)
             try:
                 page_params = base_params.copy()
@@ -145,7 +145,7 @@ def fetch_paginated_data(url: str, base_params: Dict, timeout: int = 15):
                 try:
                     page_results[page] = future.result()
                 except QuoteFetchAbortError:
-                    # 在飞页越过交易时段边界被熔断，与 stop_flag 等价，统一在循环外放弃
+                    # 进行中的页越过交易时段边界被熔断，与 stop_flag 等价，统一在循环外放弃
                     stop_flag.set()
                     page_results[page] = None
 
