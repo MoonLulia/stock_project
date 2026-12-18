@@ -81,7 +81,7 @@ def install_patch(
             with _CFFIBaseSession() as cffi_s:
                 consecutive_circuit_waits = 0
                 for i in range(retry):
-                    # 盘中分页行情：收盘后立即熔断在飞请求，避免 15:00 后空转
+                    # 盘中分页行情：收盘后立即熔断进行中的请求，避免 15:00 后空转
                     if is_quote_fetch_active() and not is_trading_time():
                         raise QuoteFetchAbortError("已越过交易时段边界，放弃当前请求")
                     proxies = default_proxy_manager.get_valid_proxy()
