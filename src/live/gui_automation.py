@@ -22,6 +22,7 @@ from src.utils.paths import (
     ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, SCREENSHOT_DIR
 )
 from src.utils.storage import read_csv_safe
+from src.utils.account_mapping import get_account_screenshot
 from src.indicators.indicator_pipeline import build_live_indicator_df
 from src.data.loader import load_stock_spot_snapshot
 from src.data.internal_contracts import TRADE_LOG_SCHEMA
@@ -331,14 +332,11 @@ class TradeAction:
             while True:
                 try:
                     time.sleep(1)
-                    if account_type == "信达证券账户A":
-                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_xdzq_a.png"), confidence=0.95))
-                    elif account_type == "信达证券账户B":
-                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_xdzq_b.png"), confidence=0.95))
-                    elif account_type == "南京证券账户A":
-                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_njzq_a.png"), confidence=0.95))
-                    elif account_type == "模拟炒股账户A":
-                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "account_simulate_a.png"), confidence=0.95))
+                    screenshot_name = get_account_screenshot(account_type)
+                    if screenshot_name is None:
+                        logger.warning(f"本地映射表缺少账户 {account_type} 的截图配置，跳过账户选择")
+                    else:
+                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / screenshot_name), confidence=0.95))
                     break
                 except Exception as e:
                     logger.warning(f"选择股票账户失败,重试中... ({type(e).__name__})")
