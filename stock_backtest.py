@@ -65,5 +65,5 @@ if __name__ == '__main__':
     # 运行回测主循环（engine→report 流水线内聚在 run() 里，dashboard 启动通过回调注入避免反向依赖）
     on_start_dashboard = None if os.environ.get('DASH_DISABLE') == '1' else _start_dashboard
     if on_start_dashboard is None:
-        print('[INFO] DASH_DISABLE=1，跳过 Dashboard 启动，报告仍会生成到 output/')
+        logger.info('DASH_DISABLE=1，跳过 Dashboard 启动，报告仍会生成到 output/')
     run_backtest(config, on_start_dashboard=on_start_dashboard)
