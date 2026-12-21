@@ -147,8 +147,8 @@ class TradeAction:
         """启动通达信并确保进入主交易界面。
 
         三层逻辑，从轻到重：
-        ① login_account.png 已在屏幕上 → _activate_trade_window() + return
-        ② xiadan 进程在跑 → _activate_trade_window() + 再测 login_account.png
+        ① trade_window_ready_icon.png 已在屏幕上 → _activate_trade_window() + return
+        ② xiadan 进程在跑 → _activate_trade_window() + 再测 trade_window_ready_icon.png
            （处理交易界面被同花顺主程序盖住、被最小化等情况）
         ③ 还是不行 → 点 ths_icon.png 启动同花顺 → 等 order_button.png →
            点击进入交易界面 → _activate_trade_window()
@@ -162,7 +162,7 @@ class TradeAction:
                 # ── ①：主界面已在屏幕上 ──
                 try:
                     if pg.locateOnScreen(
-                        str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
+                        str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8
                     ):
                         logger.info("通达信主界面已就绪，激活窗口")
                         try:
@@ -181,10 +181,10 @@ class TradeAction:
                     except Exception as e:
                         logger.warning(f"激活已有窗口失败: {e}")
 
-                    # 拉到前台后再测
+                    # 拉到前台后再测 trade_window_ready_icon
                     try:
                         if pg.locateOnScreen(
-                            str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
+                            str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8
                         ):
                             logger.info("激活后通达信主界面就绪")
                             return
@@ -240,13 +240,13 @@ class TradeAction:
                 pg.moveTo(order_btn.left - 30, order_btn.top + order_btn.height // 2)
                 logger.info("已点击交易按钮，等待交易界面加载...")
 
-                # 等交易界面的 login_account.png 出现
+                # 等交易界面的 trade_window_ready_icon.png 出现
                 start = time.time()
                 while time.time() - start < 30:
                     time.sleep(1)
                     try:
                         if pg.locateOnScreen(
-                            str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8
+                            str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8
                         ):
                             logger.info(f"通达信交易界面就绪，耗时 {time.time() - start:.1f}s")
                             # 激活新窗口到全屏最前
