@@ -39,21 +39,13 @@ default_hook_domains = [
 
 
 def install_patch(
-    auth_ip: str = "",
-    auth_token: str = "",
-    retry: int = 999999999,
     hook_domains: list = default_hook_domains,
     timeout: int = 5,
-    cookie: str = "",
     fast: bool = True,
 ):
     """
     安装 curl_cffi 伪装补丁（永不降级直连版）
 
-    参数与 akshare-proxy-patch 完全对齐：
-    - auth_ip: 授权服务器 IP（本实现中未使用，保留兼容）
-    - auth_token: 授权令牌（本实现中未使用，保留兼容）
-    - retry: 每个请求的最大重试次数（实际不希望失败退出，999999999 近乎无限）
     - hook_domains: 需要走代理的域名列表
     - timeout: 请求超时时间（秒）
     - fast: 是否启用多线程加速（默认 True）
@@ -80,7 +72,7 @@ def install_patch(
 
             with _CFFIBaseSession() as cffi_s:
                 consecutive_circuit_waits = 0
-                for i in range(retry):
+                while True:
                     # 盘中分页行情：收盘后立即熔断进行中的请求，避免 15:00 后空转
                     if is_quote_fetch_active() and not is_trading_time():
                         raise QuoteFetchAbortError("已越过交易时段边界，放弃当前请求")
@@ -121,15 +113,6 @@ def install_patch(
                     except Exception:
                         default_proxy_manager.mark_proxy_failed('fail')
                         continue
-
-            raise RuntimeError(
-                f"retry={retry} 次请求全部失败，无法访问 {url}。"
-                f"如果 retry < ProxyManager 换代理阈值，说明系统还没来得及换代理就提前放弃了。"
-                f"当前代理状态: "
-                f"slot={default_proxy_manager.current_slot.server if default_proxy_manager.current_slot else 'None'}, "
-                f"failures={default_proxy_manager.current_slot.consecutive_failures if default_proxy_manager.current_slot else 0}, "
-                f"threshold={default_proxy_manager._resolve_threshold()}"
-            )
 
     def patched_get(url, params=None, **kwargs):
         with PatchedSession() as s:
