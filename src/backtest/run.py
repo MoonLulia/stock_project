@@ -1,4 +1,4 @@
-"""回测包级入口：编排 engine → report → dashboard 全流水线。入口脚本只需 import run() 并传 BacktestConfig。"""
+"""回测包级入口：编排 engine → report 流水线，dashboard 启动由入口通过回调注入。入口脚本只需 import run() 并传 BacktestConfig。"""
 
 # ---------- 标准库 ----------
 import logging
@@ -9,12 +9,16 @@ from .engine import StockStrategyBacktester
 from .report import generate_backtest_report
 
 
-def run(config: BacktestConfig, disable_dash: bool = False):
+def run(config: BacktestConfig, *, on_start_dashboard=None):
     """
     回测主入口（薄壳：入口脚本只需调这一行）
 
-    串起 engine → report → dashboard 全流水线。
+    串起 engine → report 流水线；dashboard 启动通过 on_start_dashboard 回调由入口注入（避免反向依赖 dashboard 层）。
     setup_logger 由入口脚本在最顶部提前调用，这里只消费 logger。
+
+    参数:
+        config: BacktestConfig 配置实例
+        on_start_dashboard: 启动回测 Dashboard 的回调函数，接收 backtester 实例，由入口传入
     """
     from src.utils.paths import REPORT_DIR
 
@@ -45,13 +49,8 @@ def run(config: BacktestConfig, disable_dash: bool = False):
         end_date=config.end_date,
     )
 
-    if disable_dash:
-        return
-
-    from src.dashboard.backtest_dashboard import run_backtest_dashboard
-    run_backtest_dashboard(
-        backtester.stock_results,
-        backtester.all_trades,
-        backtester.overall_performance,
-        port=8050,
-    )
+    # 启动回测 Dashboard —— 通过依赖注入回调调用，防止 backtest 层反向依赖 dashboard
+    if on_start_dashboard is not None:
+        on_start_dashboard(backtester)
+    else:
+        logger.info("ℹ️  未配置 on_start_dashboard 回调，跳过 Dashboard 启动")
