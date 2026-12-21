@@ -19,6 +19,18 @@ setup_logger(log_file=BACKTEST_LOG_FILE)
 logger = logging.getLogger(__name__)
 
 
+# ==================== Dashboard 回调函数（入口侧实现，避免反向依赖）=====
+def _start_dashboard(backtester):
+    from src.dashboard.backtest_dashboard import run_backtest_dashboard
+    run_backtest_dashboard(
+        backtester.stock_results,
+        backtester.all_trades,
+        backtester.overall_performance,
+        port=8050,
+    )
+
+
+# ==================== 主入口 ====================
 if __name__ == '__main__':
     # 列名与数据对其显示
     pd.set_option('display.unicode.ambiguous_as_wide', True)
@@ -50,8 +62,8 @@ if __name__ == '__main__':
     )
     # ================================================================
 
-    # 运行回测主循环（engine→report→dashboard 流水线内聚在 run() 里）
-    disable_dash = os.environ.get('DASH_DISABLE') == '1'
-    if disable_dash:
-        print('[INFO] DASH_DISABLE=1, skip dashboard launch. Reports still generated in output/')
-    run_backtest(config, disable_dash=disable_dash)
+    # 运行回测主循环（engine→report 流水线内聚在 run() 里，dashboard 启动通过回调注入避免反向依赖）
+    on_start_dashboard = None if os.environ.get('DASH_DISABLE') == '1' else _start_dashboard
+    if on_start_dashboard is None:
+        print('[INFO] DASH_DISABLE=1，跳过 Dashboard 启动，报告仍会生成到 output/')
+    run_backtest(config, on_start_dashboard=on_start_dashboard)
