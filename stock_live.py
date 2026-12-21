@@ -18,7 +18,7 @@ from src.live.config import StockOverride, LiveConfig
 setup_logger(log_file=TRADE_LOG_FILE)
 
 # ---------- 再加载代理补丁（必须在任何 akshare import 之前） ----------
-install_patch(fast=True, retry=999999999)
+install_patch(fast=True)
 
 logger = logging.getLogger(__name__)
 

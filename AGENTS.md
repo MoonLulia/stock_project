@@ -447,7 +447,7 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 
 ```python
 from src.proxy.http_patch import install_patch
-install_patch(fast=True, retry=999999999)
+install_patch(fast=True)
 ```
 
 **触发场景**（全部适用）：
@@ -1754,7 +1754,7 @@ finally:
 - ❌ 禁止猜测外部库的实际 HTTP 请求量（如 `ak.stock_zh_a_spot_em()` 不是 1 次请求，底层走 `fetch_paginated_data` 分页拉取），必须追到 HTTP 源码层验证
 - 代理系统会在运行时动态覆盖 akshare 原有函数（`http_patch.py.install_fast_patch()` 通过 `setattr` 替换 `sys.modules['akshare.*']` 下的函数为 `akshare_concurrent.py` 里的并发版）。遇到 akshare 函数行为异常时，**先查 `http_patch.py` 和 `src/proxy/akshare_concurrent.py`，不要跑到 pip 安装的 akshare 源码里找**
 - `fetch_paginated_data()` proxy patch（`src/proxy/akshare_concurrent.py`）用 `max_workers=min(8, len(pages))` 并发分页 + 每页 `time.sleep(random.uniform(0.5, 1.5))` 降速 + 结果按页码重排（dict 收集后按 pages 顺序 extend，避免并发完成顺序导致 DataFrame 行顺序不稳定）。另外有时间哨兵：非交易时段直接 raise `OutsideTradingWindowError` 放弃本轮；并发中途越过交易时段边界时 `stop_flag` 让剩余线程提前 return None。分析请求量时注意 8 并发 × 每页随机 sleep
-- `PatchedSession.request()` 的 `retry=999999999` 是"永不放弃"设计，但**请求层面没有熔断**——当出口 IP 被封但代理 API 正常返回代理时，retry 会无限烧 IP。代理 API 层面有完整的令牌桶 + 熔断 + 错误分类三层防护，请求层面没有。这是已知的架构限制
+- `PatchedSession.request()` 用 `while True` 无限重试（"永不放弃"设计），但**请求层面没有熔断**——当出口 IP 被封但代理 API 正常返回代理时，会无限烧 IP。代理 API 层面有完整的令牌桶 + 熔断 + 错误分类三层防护，请求层面没有。这是已知的架构限制
 
 ---
 
