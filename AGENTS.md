@@ -52,7 +52,7 @@
 - **强制动作**：工具返回后，**立刻**按以下 4 步执行，期间**禁止产生任何文字输出**（包括对用户汇报、对自己的自然语言思维链输出）：
   1. `git --no-pager status` → 扫一眼改动清单，确认无 `test_xxx.py` 等临时脚本残留
   2. `git add <被修改文件路径>`
-  3. `git commit -m "中文消息，一句话说明改了什么"`
+  3. `git commit -m "<type>: <中文一句话说明>"`（type 规范见「Git 动作链硬事实 → commit message 规范」）
   4. `git --no-pager log -1 --oneline` → 验证最后一行有新的 commit hash
 - **完成判定**：只有这 4 步全部走完，才能给用户汇报。**没 commit = 没完成**
 - **历史教训（已发生 2026-12-08）**：AI 改完 engine.py 后没 commit 就汇报"修复完成了"，用户直接反问"AGENTS.md 没说要自己提交吗？"——commit 红线原来写在第 87 行，与触发条件隔了 40 多节，AI 读完触发条件后注意力被后续规则分流，执行 Edit 时忘记了 commit 红线。**本次改位置就是为了让 commit 规则在触发条件下方第一眼可见**
@@ -68,7 +68,7 @@
    - ❌ **有没有用 Unix 命令？**——grep/wc/head/tail/awk/sed/touch/find 在 PS5 里完全不存在。必须用 Glob/Grep 工具或 PS5 原生命令。完整列表见「环境硬事实 → PowerShell 5 语法禁忌」
    - ❌ **引号嵌套超过两层？**——AI 无法精确预测最终引号形态，立刻换 `test_xxx.py` 脚本方案。根因同「环境硬事实 → PowerShell 5 语法禁忌」
 4. **文件/路径/编码安全**——Edit 有没有写精确 old_string？Write 会不会覆盖用户文件？路径是绝对路径吗？会不会碰 UTF-8 中文文件被 PS Set-Content 写坏？
-5. **后续 Git 步骤预告**——如果这次操作最终要 commit，commit message 中英文均可（UTF-8 已修复，详见「环境硬事实 → Git 动作链」）；commit 前扫 status；commit 后用 log 确认
+5. **后续 Git 步骤预告**——如果这次操作最终要 commit，commit message 必须用 `<type>: <中文简述>` 格式（规范见「Git 动作链硬事实 → commit message 规范」）；commit 前扫 status；commit 后用 log 确认
 6. **RunCommand 后强制扫根目录**——任何 RunCommand 返回后，立刻 `Get-ChildItem -Directory` 和 `Get-ChildItem -File` 看项目根有没有多出奇怪东西（PS parser 可能静默把参数名当目录创建，exit code 0 不报错）
 
 ---
@@ -418,7 +418,25 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 
 ### Git 动作链硬事实
 
-**commit message 可以写中文**（UTF-8 修复后不再有 PS 乱码问题）。写英文或中文均可，按项目语境选择。
+**commit message 规范（Conventional Commits，2026-12-21 起强制）**：
+
+统一格式 `<type>(<scope>): <中文简述>`。UTF-8 已修复，中文无乱码。
+
+`type` 固定用以下之一（禁止自造 `cleanup:` 等非标准前缀）：
+- `feat`：新功能
+- `fix`：修复 bug
+- `refactor`：重构（不改行为）
+- `docs`：文档（AGENTS.md、注释、README）
+- `chore`：杂务/清理（import 清理、格式统一、依赖、.gitignore）
+- `perf`：性能优化
+- `test`：测试相关
+
+`scope` 可选，标注影响模块（如 `engine`、`proxy`、`AGENTS.md`），无明确模块可省略。
+
+示例：
+- `feat(engine): 回测引擎接线自定义卖出 sell_signal`
+- `fix(proxy): 行情熔断异常与线程信号命名`
+- `chore: 忽略 assets/（含敏感账户截图）`
 
 **commit 后必须验证**：`git --no-pager log -1 --oneline`——有新 hash 就是成功。这是保险步骤，和编码无关。
 
