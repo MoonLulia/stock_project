@@ -20,7 +20,7 @@
 
 **绝对不要**直接用 `python xxx.py` 或 `pip install xxx`——系统 Python 没有依赖。
 
-**`stock_backtest.py` 启动 Dash 阻塞**：**根治**（代码级）：设置环境变量 `DASH_DISABLE`。命令：`$env:DASH_DISABLE = '1'; python stock_backtest.py`。回测 30 秒完成，Excel 报告照常生成在 `output/reports/`，Dash 不启就不阻塞。**禁止**用 blocking:false + StopCommand 绕过。**没有 argparse，`--help` 参数被忽略**。
+**`stock_backtest.py` 启动 Dash 阻塞**：**根治**（代码级）：设置环境变量 `DASH_DISABLE`。命令：`$env:DASH_DISABLE = '1'; .venv\Scripts\python.exe stock_backtest.py`。回测 30 秒完成，Excel 报告照常生成在 `output/reports/`，Dash 不启就不阻塞。**禁止**用 blocking:false + StopCommand 绕过。**没有 argparse，`--help` 参数被忽略**。
 
 **cwd 持久性**：`RunCommand` 的工作目录行为——
 - **同一个 RunCommand 内**：`Set-Location` 或 `cd` 之后，后续所有命令都在新目录执行（相对路径全部跟着变）
@@ -420,6 +420,17 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 **commit message 可以写中文**（UTF-8 修复后不再有 PS 乱码问题）。写英文或中文均可，按项目语境选择。
 
 **commit 后必须验证**：`git --no-pager log -1 --oneline`——有新 hash 就是成功。这是保险步骤，和编码无关。
+
+### 🔴 文件/目录存在性验证铁律
+
+**验证磁盘上文件/目录是否真实存在，只用 PowerShell `Test-Path` / `Get-ChildItem`，禁止用下面两种"看似能判断"的假信号：**
+
+| ❌ 错误依据 | 为什么不可靠 | ✅ 正确做法 |
+|---|---|---|
+| Glob 工具的子目录/递归 pattern（`src/**/*.py`、`market_data/runtime/*`）返回 `No file found` | 本环境下 Glob 对**含子目录的 pattern 会失效**，目录明明存在也返回 No file found（简单 pattern 如根目录 `*.py` 可用） | `Test-Path <相对路径>`（返回 True/False）或 `Get-ChildItem <路径>` 直接探测磁盘 |
+| `git ls-files <路径>` 返回空 | **未被 git 跟踪 ≠ 不存在**——运行时数据（如 `market_data/runtime/`）本就在 `.gitignore` 里，git 里永远没有 | 同上，用 `Test-Path` 探测文件系统，别信 git |
+
+**历史教训（2026-12-21）**：审计时用 Glob `market_data/runtime/*` 返回 No file found，加上 `git ls-files` 返回空，就误判"runtime 目录不存在"；实际 `Test-Path market_data/runtime` 返回 True，里面 4 个实盘状态 CSV 当天还在更新。**判断存在性只信 `Test-Path`，不信 Glob、不信 git ls-files。**
 
 ### 🔴 临时文件铁律
 
