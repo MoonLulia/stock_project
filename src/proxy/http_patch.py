@@ -158,7 +158,7 @@ def install_fast_patch():
                     )
                     setattr(mod, "fetch_paginated_data", _patched_fetch_paginated_data)
     except Exception as e:
-        print("启动快速模式失败：", e)
+        logger.error(f"启动快速模式失败：{e}")
 
 
 def uninstall_patch():
@@ -171,4 +171,4 @@ def uninstall_patch():
             if mod_name in sys.modules:
                 setattr(sys.modules[mod_name], func_name, original_func)
     except Exception as e:
-        print("还原 akshare 模块失败：", e)
+        logger.error(f"还原 akshare 模块失败：{e}")

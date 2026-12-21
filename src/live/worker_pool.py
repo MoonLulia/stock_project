@@ -173,7 +173,7 @@ def _proc_assign_worker_id(pid_to_worker_id_map: Dict[int, int]):
     my_pid = os.getpid()
     wid = pid_to_worker_id_map.get(my_pid, -1)
     if wid < 0:
-        print(f"[worker_id FATAL pid={my_pid}] mapping={list(pid_to_worker_id_map.items())[:5]}...")
+        logger.error(f"[worker_id FATAL pid={my_pid}] mapping={list(pid_to_worker_id_map.items())[:5]}...")
     _PROC_GLOBAL_WORKER_ID = wid
     return wid
 
@@ -456,7 +456,7 @@ def _chunk_worker_global(chunk_codes):
             if rows:
                 local_results.extend(rows)
         except Exception as _e:
-            print(f"[worker warn] code={code} skip: {_e}\n{_tb.format_exc(limit=2)}")
+            logger.warning(f"[worker warn] code={code} skip: {_e}\n{_tb.format_exc(limit=2)}")
     return local_results, None
 
 
