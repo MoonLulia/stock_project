@@ -350,27 +350,30 @@ class TradeAction:
                     except Exception:
                         pass
 
-            # 三段全部成功 → 等交易主界面重建完成（pywinauto 窗口对象重新 connect）
+            # 三段全部成功 → 等交易主界面完全渲染好再往下走
             first_fail = None
             confirm_ok = False
             while True:
                 try:
+                    pg.locateOnScreen(
+                        str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8
+                    )
                     self._activate_trade_window()
                     confirm_ok = True
                     break
-                except Exception as e:
+                except Exception:
                     if first_fail is None:
                         first_fail = time.time()
                     elapsed = time.time() - first_fail
                     if elapsed > 30:
-                        logger.warning(f"等待交易主界面重建超时({elapsed:.1f}s),重启通达信重走流程...")
+                        logger.warning(f"等待交易主界面就绪超时({elapsed:.1f}s),重启通达信重走流程...")
                         first_fail = None
                         confirm_ok = False
                         self.start_trade_app()
                         need_restart = True
                         break
                     else:
-                        logger.warning(f"等待交易主界面重建中... ({elapsed:.1f}s)")
+                        logger.warning(f"等待交易主界面就绪中... ({elapsed:.1f}s)")
                     time.sleep(1)
 
             if confirm_ok:
