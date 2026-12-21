@@ -246,6 +246,7 @@ from src.core import BaseStrategy, FieldDef, register_strategy_class
 - **禁止用 PowerShell 重写已有代码文件**：`(Get-Content file).Replace(...) | Set-Content file` 会把 UTF-8（带中文/emoji）文件破坏成 GBK 或无 BOM UTF-8，导致 Python `UnicodeDecodeError`。改代码只能用 Edit 工具做精确替换，PowerShell 命令仅限用于**读取**（Select-String、Select-Object、git 输出等）
 - **禁止使用 Edit 工具的 `replace_all=true`**：多文件或多处修改时，逐个精确 Edit 定位替换。`replace_all` 会无差别替换所有匹配（包括注释、日志、字符串常量），极易误改。哪怕改的是同一个数字出现在 5 处，也逐个 Edit 手动定位
 - **禁止任何脚本批量修改源码**：不管是 `python -c` 内联脚本、还是 `.tmp/xxx.py` 临时脚本、还是 RunCommand 里的 PowerShell 重定向写文件——**所有对 `.py` 源码文件的修改，一律只能用 Edit 工具逐个文件精确操作**。脚本批量修改极易产生：双空行残留、marker 错位、代码块边界计算错误、跳过文件等隐蔽 bug（2026-11-26 教训：脚本批量交换属性块导致双空行和 marker 缺失；2026-12-02 教训：用 PowerShell `Set-Content` 写的 Python 脚本处理 position_manager.py/engine.py 加 assert 校验，脚本里写死 4 空格缩进，但原文件 atomic_write_csv 行是在多层函数嵌套内（8-12 空格），导致 assert 行比 atomic_write_csv 多 2 空格产生 IndentationError，必须 git checkout 两个文件后重跑正确版本）。脚本只允许用于**只读扫描/验证**（如统计某个模式在哪些文件出现），绝不允许用于写回修改
+- **编码/行尾转换前必须字节级验尸，禁止盲目用 UTF-8 读写**：`[System.IO.File]::ReadAllText($f)` 默认按 UTF-8 解码，遇到非 UTF-8 编码文件会静默破坏。转换任何文件的行尾/编码前，先 `ReadAllBytes` 读字节验尸：查开头 BOM（UTF-8=`EF BB BF`、UTF-16 LE=`FF FE`、UTF-16 BE=`FE FF`），并统计 NUL（`0x00`）字节数——UTF-16 的每个 ASCII 字符后都跟一个 `0x00`，NUL 大量存在即说明是 UTF-16。**2026-12-21 教训**：统一行尾时把 UTF-16 LE 的 `requirements.txt`（BOM `FF FE`、170 个 NUL）当 UTF-8 读写，破坏成「ÿþ+每字符后 NUL」的损坏文件（376→345 字节，pip 无法读取）。正确流程：字节验尸确认真实编码 → 按真实编码解码 → 转 LF → 写 UTF-8 无 BOM
 
 #### 🔴 费率计算：全局共享模块
 
