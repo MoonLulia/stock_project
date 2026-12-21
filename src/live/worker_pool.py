@@ -13,7 +13,7 @@ import pandas as pd
 
 # ---------- 本地模块 ----------
 from src.indicators.indicator_core import get_indicator_namespace
-from src.indicators.indicator_compute import compute_indicators_realtime
+from src.indicators.indicator_compute import compute_indicators_live
 from src.strategies import get_strategy_class, get_strategy_names
 from src.rules.limit import is_at_limit_up, is_at_limit_down
 
@@ -389,7 +389,7 @@ def _load_and_compute_global(code):
 
     df_with_today = append_today_row(raw_df.copy(), code, spot_df, fund_rank_df)
     df_with_today = attach_name_value(df_with_today, code, spot_df)
-    return compute_indicators_realtime(df_with_today, stock_code=code)
+    return compute_indicators_live(df_with_today, stock_code=code)
 
 
 # ==============================================================================

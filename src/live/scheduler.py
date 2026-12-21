@@ -18,28 +18,28 @@ from src.data.akshare_contracts import (
     apply_contract, SPOT_SCHEMA,
 )
 from src.proxy.akshare_concurrent import OutsideTradingWindowError
-from src.trading.gui_automation import TradeAction
-from src.trading.position_manager import daily_rollover
-from src.trading.engine import choose_stock_action, buy_stock_action, sell_stock_action
-from src.trading.worker_pool import destroy_resident_pool
-from src.trading.config import TradingConfig
+from src.live.gui_automation import TradeAction
+from src.live.position_manager import daily_rollover
+from src.live.engine import choose_stock_action, buy_stock_action, sell_stock_action
+from src.live.worker_pool import destroy_resident_pool
+from src.live.config import LiveConfig
 from src.indicators.indicator_precompute import precompute_all
 
 logger = logging.getLogger(__name__)
 
 
-def run(config: TradingConfig = None,
+def run(config: LiveConfig = None,
         *,
         on_start_dashboard=None):
     """
     股票自动交易主循环
 
     参数:
-        config: TradingConfig 配置实例，如果不传则使用默认配置（全部启用）
+        config: LiveConfig 配置实例，如果不传则使用默认配置（全部启用）
         on_start_dashboard: 启动仪表盘的回调函数，可由入口传入（避免反向依赖 dashboard 层）
     """
     if config is None:
-        config = TradingConfig()
+        config = LiveConfig()
 
     # 获取启用的策略列表
     enabled_list = config.enabled_strategies

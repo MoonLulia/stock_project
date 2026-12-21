@@ -12,7 +12,7 @@
 | 用途 | 命令 |
 |------|------|
 | 运行回测 | `.venv\Scripts\python.exe stock_backtest.py` |
-| 运行实盘 | `.venv\Scripts\python.exe stock_trade.py` |
+| 运行实盘 | `.venv\Scripts\python.exe stock_live.py` |
 | 单独跑预计算 | `.venv\Scripts\python.exe -m src.indicators.indicator_precompute` |
 | 单独跑任意子模块 | `.venv\Scripts\python.exe -m src.<路径>.<模块名>`（项目根目录下执行，自动走绝对 import） |
 | 语法检查 | `.venv\Scripts\python.exe -m py_compile <文件路径>` |
@@ -298,13 +298,13 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 | 策略实现 | `src/strategies/` | 每个文件 = 一个完整策略类（中文文件名，自动发现注册） |
 | 指标计算 | `src/indicators/` | KDJ/MA/LWR/RSI/BOLL 等数学公式 |
 | 回测引擎 | `src/backtest/` | 回测编排/单股回测/持仓管理/批量并行/绩效/Excel 报告 |
-| 实盘引擎 | `src/trading/` | 调度器/选股/买入/卖出/通达信 GUI 自动化/进程池/**pool_resolver 股票池解析** |
+| 实盘引擎 | `src/live/` | 调度器/选股/买入/卖出/通达信 GUI 自动化/进程池/**pool_resolver 股票池解析** |
 | 数据层 | `src/data/` | fetcher（akshare抓取）/ loader（读Parquet）/ updater（批量更新） |
 | 代理层 | `src/proxy/` | proxy_pool.py（代理池）+ http_patch.py（猴子补丁安装器）+ akshare_concurrent.py（并发分页实现） |
 | 可视化 | `src/dashboard/` | Dash 回测报告 + 实盘监控 |
 | 业务规则 | `src/rules/` | 费率/涨跌停/化境卖出/选股过滤（人类制定的交易规则，跨回测+实盘共用） |
 | 开发工具 | `src/utils/` | 路径常量/CSV+Parquet原子读写/日志/敏感信息（领域无关的辅助工具） |
-| 入口脚本 | `stock_backtest.py` / `stock_trade.py` | 回测 / 实盘启动入口 |
+| 入口脚本 | `stock_backtest.py` / `stock_live.py` | 回测 / 实盘启动入口 |
 
 ### 数据目录（**不要删**，除非你清楚知道丢了什么）
 
@@ -442,7 +442,7 @@ install_patch(fast=True, retry=999999999)
 - RunCommand 里直接调 `.venv\Scripts\python.exe -c "import akshare ..."`
 - 写 `test_xxx.py` / `experiment_xxx.py` 临时验证脚本测 akshare 接口
 - 写任何触发网络请求的单元测试
-- **唯一例外**：`stock_trade.py` 入口已经装过了，它 import 的模块里不用重复装
+- **唯一例外**：`stock_live.py` 入口已经装过了，它 import 的模块里不用重复装
 
 **反例教训**：2026-11-25 实测 `ak.stock_zh_a_spot_em()` 未装补丁直接调 → 东方财富 push2 服务器断连 → `Push2RateLimitError` 限流 5 分钟以上。装补丁后 3.5s 成功。补丁不仅换 IP，还会在非交易时段自动跳过剩余分页，避免浪费请求。
 
@@ -659,9 +659,9 @@ fetcher 返回 df（akshare 原始 dtype）
 
 | 维度 | 回测引擎 | 实盘引擎 |
 |------|----------|----------|
-| 入口函数 | `indicator_pipeline.build_backtest_indicator_df()` | **sell/buy**：`indicator_pipeline.build_realtime_indicator_df()` <br> **choose_stock**：`worker_pool._cached_load_and_compute_global()`（内联不走 pipeline，见下文） |
+| 入口函数 | `indicator_pipeline.build_backtest_indicator_df()` | **sell/buy**：`indicator_pipeline.build_live_indicator_df()` <br> **choose_stock**：`worker_pool._cached_load_and_compute_global()`（内联不走 pipeline，见下文） |
 | 数据源 | 直接读 `stock_indicators/` Parquet 缓存（**预计算时已经算好全部指标**） | 两条路径相同：`loader.load_stock_history()` 读日线 Parquet → `tools.append_today_row()` 拼今日实时行情 |
-| 计算函数 | **不计算**（缓存就是最终成品） | 两条路径相同：`indicator_compute.compute_indicators_realtime()` — 精简版（只算策略实际引用的 **~18 列指标** + 1 列 weekly_ma5 + winner，快 40-50%；资金流 10 列来自原始数据，非本函数计算） |
+| 计算函数 | **不计算**（缓存就是最终成品） | 两条路径相同：`indicator_compute.compute_indicators_live()` — 精简版（只算策略实际引用的 **~18 列指标** + 1 列 weekly_ma5 + winner，快 40-50%；资金流 10 列来自原始数据，非本函数计算） |
 | 是否碰缓存 | ✅ 只读缓存，**不会主动检查是否过期** | ❌ 每次强制重新计算，完全不碰 `stock_indicators/` |
 | 缓存写入方 | `indicator_precompute.py` → `indicator_pipeline.build_precompute_indicator_df()` → `indicator_compute.compute_indicators_backtest()` — 全量（**88 列**），收盘后全量重算 → 写入 `stock_indicators/` | 不写缓存 |
 
@@ -674,7 +674,7 @@ fetcher 返回 df（akshare 原始 dtype）
 | 读日线 | `loader.load_stock_history(code)` | **同** |
 | merge 历史资金流 | `tools.merge_fund_flow(raw_df, code)` | **同** |
 | 拼今日行情 | `tools.append_today_row(raw_df, code, spot_df, fund_rank_df)` | **同** |
-| 算指标 | `compute_indicators_realtime(df, code)` | **同** |
+| 算指标 | `compute_indicators_live(df, code)` | **同** |
 | 补元信息 | `tools.attach_name_value(df, code, spot_df)` | **同**（已统一复用 tools 函数） |
 | 性能优化 | 无（单股只调一次，无需缓存） | **HIST_FAIL_SET**（记录读不到/长度不足的股票下次跳过）+ **常驻进程池**（4-5GB 内存换省掉 fork 开销） |
 
@@ -709,10 +709,10 @@ fetcher 返回 df（akshare 原始 dtype）
 | MTM | mtm, mamtm | ✅ | ❌ | 同上 |
 | **涨跌停列** | limit_status, upper_limit_price, lower_limit_price（`rules.limit.attach_backtest_limit_columns` 输出） | ✅ | ❌ | 实盘用 `rules.limit.is_at_limit_up()` 直接算百分比，不依赖 ind 列 |
 | **筹码** | winner | ✅ | ✅ | — |
-| **周线** | weekly_ma5 | ✅ | ✅ | 实盘只算 weekly_ma5（`add_realtime_weekly_ma5_to_daily`） |
+| **周线** | weekly_ma5 | ✅ | ✅ | 实盘只算 weekly_ma5（`add_live_weekly_ma5_to_daily`） |
 | **周线全量** | weekly_ma5/10/20/30/60, weekly_vol_ma*, weekly_kdj*, weekly_macd*, weekly_boll*, weekly_obv*, weekly_rsi* ...（`add_backtest_weekly_indicators_to_daily` 输出） | ✅ | ❌ | 砍掉 30+ 个从未引用的 weekly_* 列 |
 
-**新增策略引用新指标时**：只需在 `indicator_core.py` 的 `ESSENTIAL_INDICATORS` 列表中追加对应 key（如加 `'cci'`），`compute_indicators_realtime` 下次运行自动补回该指标列，不需要改 compute 层代码。
+**新增策略引用新指标时**：只需在 `indicator_core.py` 的 `ESSENTIAL_INDICATORS` 列表中追加对应 key（如加 `'cci'`），`compute_indicators_live` 下次运行自动补回该指标列，不需要改 compute 层代码。
 
 #### 精度一致性规则（强制）
 
@@ -773,10 +773,10 @@ fetcher 返回 df（akshare 原始 dtype）
 
 | 路径 | 内容 | 写入方 | 读取方 | 刷新时机 |
 |------|------|--------|--------|---------|
-| `market_data/runtime/account_data.csv` | 账户资金/总资产 | `src/trading/position_manager.py` | 主循环每轮 | 盘中每轮刷新（无固定间隔） |
-| `market_data/runtime/position_data.csv` | 当前持仓明细 | `src/trading/position_manager.py` | 卖出/选股/尾盘更新 | 有交易时实时 + 收盘后更新持仓天数 |
-| `market_data/runtime/trade_log.csv` | 买卖交易记录 | `src/trading/position_manager.py` | 尾盘消息 + 回测 | 有交易时实时 |
-| `market_data/runtime/chosen_stock.csv` | 选股结果 | `src/trading/engine.py` | 买入轮 + 日志 | 选股阶段写入 |
+| `market_data/runtime/account_data.csv` | 账户资金/总资产 | `src/live/position_manager.py` | 主循环每轮 | 盘中每轮刷新（无固定间隔） |
+| `market_data/runtime/position_data.csv` | 当前持仓明细 | `src/live/position_manager.py` | 卖出/选股/尾盘更新 | 有交易时实时 + 收盘后更新持仓天数 |
+| `market_data/runtime/trade_log.csv` | 买卖交易记录 | `src/live/position_manager.py` | 尾盘消息 + 回测 | 有交易时实时 |
+| `market_data/runtime/chosen_stock.csv` | 选股结果 | `src/live/engine.py` | 买入轮 + 日志 | 选股阶段写入 |
 
 **运行时 CSV 写入列名校验（强制）**：所有向上述 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加一行 `assert set(df.columns) == set(对应的 _SCHEMA)`（常量定义在 `src/data/internal_contracts.py`，是 dict，`set()` 取的是 dict 的 key）。改写入列时必须同步更新 internal_contracts.py 里对应 _SCHEMA 的 key——assert 是"写磁盘前最后一道安检门"，漏列/多列会在写入瞬间爆炸，错误信息精确到差集（缺少哪几列 / 多余哪几列）。position_manager.py 10 处 + engine.py 1 处已全覆盖。
 
@@ -1121,6 +1121,19 @@ return ok, c1, c2, c3, c4, c5, diff, s   # 每条条件无论成败都保留
 
 ### 🔴 回测 vs 实盘规则（强制）
 
+#### 运行模式术语约定（强制）
+
+术语按**正交维度**区分，禁止混用——`live` 唯一承担"运行模式=实盘"语义，`trading` 还给"交易/交易日"中性语义：
+
+| 术语 | 语义维度 | 正确用法 | 禁止 |
+|------|---------|---------|------|
+| `live` | 运行模式=实盘 | 目录 `src/live/`、入口 `stock_live.py`、配置 `LiveConfig`、指标 `compute_live_indicators` / `build_live_indicator_df` / `add_live_weekly_ma5_to_daily`、dashboard `live_dashboard.py` | 用 `trading` / `realtime` 兼指"实盘运行模式" |
+| `backtest` | 运行模式=回测 | 目录 `src/backtest/`、入口 `stock_backtest.py`、配置 `BacktestConfig`、指标 `build_backtest_indicator_df` | 与 `live` 混用 |
+| `trading` | 中性=交易/交易日 | `TradeAction`、`trading_calendar`、`is_trading_day()`、`TRADE_LOG_*` | 用 `trading` 兼指"实盘" |
+| `realtime` | 数据时态=实时 vs 历史 | `fetch_realtime_spot()` | 用 `realtime` 兼指"实盘运行模式" |
+
+**判定铁律**：对立面是 `backtest` 的才改 `live`；对立面是"历史数据"的 `realtime`（如 `fetch_realtime_spot`）保留；无回测对立的中性词（`TradeAction` / `trading_calendar`）保留。
+
 **回测和实盘的信号逻辑必须分开写**，禁止互相调用：
 
 - 回测接口：`buy_signal`、`sell_signal`
@@ -1180,7 +1193,7 @@ def should_sell(self, ind, i, position, current_time):
 
 **设计原则**：策略自定义卖出是合理设计——每条策略可根据自身特点定义个性化卖出条件（如某策略适合盘中 9% 止盈，另一条适合次日 10:00 强平），回测/实盘各自独立实现，互不干扰。
 
-**引擎层卖出判定优先级**（`src/trading/engine.py` `sell_stock_action`，命中即截断）：
+**引擎层卖出判定优先级**（`src/live/engine.py` `sell_stock_action`，命中即截断）：
 1. **一字板不卖**（最高优先级）：当日全天封死一字板涨停 → 拒绝一切卖出
 2. **化境卖出**：KDJ J<K 且 LWR L1>L2
    - 实盘：实时拉 akshare 30分钟K线 → 算 KDJ/LWR 指标 → 判定
@@ -1212,17 +1225,17 @@ def should_sell(self, ind, i, position, current_time):
 > - `excel_fields`（类属性）= Excel 展示用的字段声明列表，决定回测报告多哪些列，纯展示
 > - `trade_extra`（buy_signal 第 4 返回值）= 运行时跨期数据通道，展开进 `current_trade`，供 sell_signal 读取（如可利融义读 buy_price/buy_index）
 
-##### 实盘接口（被 `src/trading/` 调用）
+##### 实盘接口（被 `src/live/` 调用）
 
 | 函数 | 返回值 | 产生者 | 消费者 | 最终去向 |
 |------|--------|--------|--------|----------|
-| `detect_signal(ind, i)` | `dict 或 None` | 策略实现 | src/trading/worker_pool.py、src/trading/engine.py | worker_pool→dict 直接丢弃（包括 reason，没人读），只记 [code,strategy] 到 CSV；engine→dict 传给 should_buy |
-| `should_buy(ind, i, signal, current_time)` | `(bool, reason)` | 策略实现 | src/trading/engine.py | bool→是否下单；**reason**→控制台 logger.info + 交易日志 CSV '交易理由' 列 + position CSV '买入理由' 列（无长度限制，写详细带精确数值如"HL向上穿越: n-1日HL=47.1% ≤ 阈值=47.1% ≤ n日HL=53.9%"，`【策略名+买入】` 开头） |
-| `should_sell(ind, i, position, current_time)` | `dict 或 None` | 策略实现（接口保留，当前阶段暂返回空值） | src/trading/engine.py（当前阶段暂不调用） | **设计意图**：策略可定义个性化卖出条件，返回 `dict={'sell_price','reason'}` 执行卖出。当前阶段用户要求统一用化境卖出，策略暂返回 `None`。恢复时只需在策略里实现实际逻辑，engine.py 会自动调用（详见"卖出信号：策略自定义 vs 引擎层化境卖出"） |
+| `detect_signal(ind, i)` | `dict 或 None` | 策略实现 | src/live/worker_pool.py、src/live/engine.py | worker_pool→dict 直接丢弃（包括 reason，没人读），只记 [code,strategy] 到 CSV；engine→dict 传给 should_buy |
+| `should_buy(ind, i, signal, current_time)` | `(bool, reason)` | 策略实现 | src/live/engine.py | bool→是否下单；**reason**→控制台 logger.info + 交易日志 CSV '交易理由' 列 + position CSV '买入理由' 列（无长度限制，写详细带精确数值如"HL向上穿越: n-1日HL=47.1% ≤ 阈值=47.1% ≤ n日HL=53.9%"，`【策略名+买入】` 开头） |
+| `should_sell(ind, i, position, current_time)` | `dict 或 None` | 策略实现（接口保留，当前阶段暂返回空值） | src/live/engine.py（当前阶段暂不调用） | **设计意图**：策略可定义个性化卖出条件，返回 `dict={'sell_price','reason'}` 执行卖出。当前阶段用户要求统一用化境卖出，策略暂返回 `None`。恢复时只需在策略里实现实际逻辑，engine.py 会自动调用（详见"卖出信号：策略自定义 vs 引擎层化境卖出"） |
 
 ##### detect_signal / should_buy 职责分离（强制）
 
-实盘买入分两轮执行：`src/trading/worker_pool.py` **批量选股** → `src/trading/engine.py` **下单确认**。两者之间的信号通道只有 detect_signal 的返回 dict（一次性用完即弃）。为了避免 worker_pool 选股时跑脏实盘独有校验、避免 should_buy 重复跑核心条件，必须严格分工：
+实盘买入分两轮执行：`src/live/worker_pool.py` **批量选股** → `src/live/engine.py` **下单确认**。两者之间的信号通道只有 detect_signal 的返回 dict（一次性用完即弃）。为了避免 worker_pool 选股时跑脏实盘独有校验、避免 should_buy 重复跑核心条件，必须严格分工：
 
 | 职责 | detect_signal | should_buy |
 |------|:---:|:---:|
@@ -1306,7 +1319,7 @@ reason 格式规范遵循 CLIENT_RULES 模板；空串 `""` = 静默拒绝不打
 4. 声明类属性（交易参数 + `excel_fields`）
 5. 实现 5 个抽象方法（回测 2 个 + 实盘 3 个，各自独立）
 6. 在 `stock_backtest.py` 的 `enabled_strategies` 中启用，回测验证
-7. 在 `stock_trade.py` 的 `enabled_strategies` 中启用，实盘验证
+7. 在 `stock_live.py` 的 `enabled_strategies` 中启用，实盘验证
 8. 验证通过后提交
 
 #### 批量回测股票池三种模式
@@ -1323,7 +1336,7 @@ reason 格式规范遵循 CLIENT_RULES 模板；空串 `""` = 静默拒绝不打
 
 #### 实盘股票池四种模式（独立 resolver，不 import 回测层）
 
-`src/trading/pool_resolver.py` 实盘专用，根据 `TradingConfig.stock_pool` 解析，支持多一个**动态**模式：
+`src/live/pool_resolver.py` 实盘专用，根据 `LiveConfig.stock_pool` 解析，支持多一个**动态**模式：
 
 | `stock_pool` 值 | 含义 | 数据源 | 实盘独有 |
 |---|---|---|---|
@@ -1403,10 +1416,10 @@ worker.py 遍历 i
 #### 宏观工作流
 
 ```
-stock_trade.py
+stock_live.py
   │       ├── ProxyManager() + install_patch()            ← 全局代理补丁生效
   │
-  ├── scheduler.run()（src/trading/scheduler.py）
+  ├── scheduler.run()（src/live/scheduler.py）
   │   └── 盘中持续轮询（跑完立即下一轮），非盘中 5 秒轮询检查
   │       │   所有时段判断委托 trading_calendar.py 的 should_run_trading() / is_close_of_day()
   │       │
@@ -1435,17 +1448,17 @@ scheduler.py 盘中持续轮询（交易时段）
   ├─ update_stock_spot() → fetcher 剥序号列 → 落盘 STOCK_SPOT_PARQUET ← 拉全量实时行情（同一份 DataFrame）
   │
   ├─ sell_stock_action()                ← 先卖
-  │     读持仓 CSV → indicator_pipeline.build_realtime_indicator_df(code, spot_df)
-  │       → load_stock_history → append_today_row → compute_indicators_realtime → attach_name_value
+  │     读持仓 CSV → indicator_pipeline.build_live_indicator_df(code, spot_df)
+  │       → load_stock_history → append_today_row → compute_indicators_live → attach_name_value
   │       → 一字板不卖（跳过）→ 化境卖出 check_hua_jing_sell_30min（拉30minK线）
   │
   ├─ choose_stock_action()              ← 选股（worker_pool.py 多进程，**内联不走 pipeline**）
   │     全市场前置过滤 → worker_pool._cached_load_and_compute_global(code)
-  │       → load_stock_history → append_today_row → compute_indicators_realtime
+  │       → load_stock_history → append_today_row → compute_indicators_live
   │       → detect_signal → dict 丢弃，只记 [code,strategy] 到 CSV
   │
   └─ buy_stock_action()                 ← 后买
-        读选股 CSV → indicator_pipeline.build_realtime_indicator_df(code, spot_df)   ← 和 sell 同一条 pipeline
+        读选股 CSV → indicator_pipeline.build_live_indicator_df(code, spot_df)   ← 和 sell 同一条 pipeline
           → detect_signal（第二次调，数据与 choose_stock 完全相同）
           → should_buy → 执行下单
 ```
@@ -1454,13 +1467,13 @@ scheduler.py 盘中持续轮询（交易时段）
 
 #### 运行时参数
 
-- **非盘中轮询间隔 5 秒**：`src/trading/scheduler.py` 硬编码 `time.sleep(5)`（无对应常量），仅用于非盘中（11:30~13:00、14:57~15:00）的时间检查。**盘中不 sleep**，跑完一轮行情获取→卖出→选股→买入后立即启动下一轮；行情获取跨点触发 `OutsideTradingWindowError` 时直接 `continue` 回循环顶部，让 `should_run_trading()` / `is_close_of_day()` 自行决定走哪个分支
-- **进程池硬上限 28**：`src/trading/engine.py` `PROC_POOL_HARD_CAP = 28`，28-31 进程占 4-5GB 内存
+- **非盘中轮询间隔 5 秒**：`src/live/scheduler.py` 硬编码 `time.sleep(5)`（无对应常量），仅用于非盘中（11:30~13:00、14:57~15:00）的时间检查。**盘中不 sleep**，跑完一轮行情获取→卖出→选股→买入后立即启动下一轮；行情获取跨点触发 `OutsideTradingWindowError` 时直接 `continue` 回循环顶部，让 `should_run_trading()` / `is_close_of_day()` 自行决定走哪个分支
+- **进程池硬上限 28**：`src/live/engine.py` `PROC_POOL_HARD_CAP = 28`，28-31 进程占 4-5GB 内存
 - **destroy_resident_pool 收盘后必调**：常驻进程池只在盘中有用，收盘后销毁释放内存
 
 #### 多进程检测性能与确定性验证方法论（实战总结）
 
-修改 `src/trading/worker_pool.py` 或 `src/trading/engine.py` 中涉及多进程选股（detect_signal 批量调用）的逻辑后，**必须用这套方法验证修改正确、无负优化**。禁止"改了就算"。
+修改 `src/live/worker_pool.py` 或 `src/live/engine.py` 中涉及多进程选股（detect_signal 批量调用）的逻辑后，**必须用这套方法验证修改正确、无负优化**。禁止"改了就算"。
 
 ##### 一、确定性验证（最高优先级）
 
@@ -1482,8 +1495,8 @@ import os, sys, hashlib, time
 sys.path.insert(0, '.')
 if __name__ == '__main__':       # ← Windows spawn 必须，否则无限递归
     os.environ['STOCK_PROC_POOL_SIZE'] = '28'
-    from src.trading.worker_pool import destroy_resident_pool
-    from src.trading.engine import choose_stock_action
+    from src.live.worker_pool import destroy_resident_pool
+    from src.live.engine import choose_stock_action
     from src.utils.paths import STOCK_SPOT_PARQUET
     from src.utils.storage import read_parquet_safe
 
@@ -1507,7 +1520,7 @@ if __name__ == '__main__':       # ← Windows spawn 必须，否则无限递归
 
 **A/B 对比步骤**：
 
-1. **跑原始版**：`git stash` 存当前改动 → `git checkout <目标commit> -- src/trading/` 恢复原始版 → 跑完原始版测量 → `git checkout HEAD -- src/trading/` 恢复当前版
+1. **跑原始版**：`git stash` 存当前改动 → `git checkout <目标commit> -- src/live/` 恢复原始版 → 跑完原始版测量 → `git checkout HEAD -- src/live/` 恢复当前版
 2. **冷启动 vs 热状态分开测**：先 `destroy_resident_pool()`，第一轮是冷启动（进程 spawn + parquet 首次从磁盘加载，14-20s），第二轮起是热状态（进程已常驻 + parquet 被 OS page cache 命中，7-8s）。**实盘永远是热状态**，以热状态为准
 3. **先 warmup 再测量**：`choose_stock_action()` 先跑 1 轮 warmup（让进程池常驻 + OS 页缓存填充），然后测 5 轮取 median/mean
 4. **必须记录三个指标**：热状态 median 时间、命中股票数量、不含时间戳的结果 hash
@@ -1529,7 +1542,7 @@ if __name__ == '__main__':       # ← Windows spawn 必须，否则无限递归
 
 1. **测试脚本每轮 destroy_resident_pool()**：这是把实盘当冷启动测，进程池销毁重建 = 下次重新 spawn + parquet 重新从磁盘加载。正确做法是只在最开始 destroy 一次，后面复用
 2. **Windows spawn 无限递归**：测试脚本忘了 `if __name__ == '__main__'` 保护 → 子进程重复 import 脚本 → 重复创建进程池 → RuntimeError。**任何涉及 multiprocessing 的测试脚本必须加此保护**
-3. **git checkout 恢复旧文件名**：`git checkout <旧commit> -- src/trading/` 会把历史上的旧文件名恢复出来。跑完 A/B 对比后要检查：`Get-ChildItem src\trading\*.py`，旧文件名必须手动 `Remove-Item` 删掉
+3. **git checkout 恢复旧文件名**：`git checkout <旧commit> -- src/live/` 会把历史上的旧文件名恢复出来。跑完 A/B 对比后要检查：`Get-ChildItem src\live\*.py`，旧文件名必须手动 `Remove-Item` 删掉
 4. **异步完成顺序 = 行顺序不稳定**：`pool.map()` 返回顺序固定（按输入顺序），`apply_async()` 收集顺序不固定。worker_pool 用的是 `apply_async`，主进程收集后**必须按业务主键排序**才能稳定
 5. **pickle payload 膨胀**：ctx 广播时 `pickle.dumps` 的 payload 大小影响 IPC 开销。不要塞大对象（DataFrame、numpy 数组）进 payload，只塞配置常量
 
@@ -1576,7 +1589,7 @@ ind.high_price[i] == ind.low_price[i]                          # 全天只有一
 | 层 | 函数 / 位置 | 文件 |
 |---|---|---|
 | 回测 | `compute_limit_status()` 生成 `limit_status == 'U'` → `is_limit_up_day()` 读取 → worker.py 在化境卖出之前拦截 | `src/rules/limit.py` + `src/backtest/worker.py` |
-| 实盘 | engine.py 内联判断，`is_one_coin_up=True` 时跳过整个卖出分支（化境卖出也不触发） | `src/trading/engine.py` |
+| 实盘 | engine.py 内联判断，`is_one_coin_up=True` 时跳过整个卖出分支（化境卖出也不触发） | `src/live/engine.py` |
 
 **（跨引擎通用）涨停判定统一用百分比容差（涨停 `≥ lim - 0.5%`，跌停 `≤ -lim + 0.5%`），不用 `round(prev*1.1, 2)` 精确匹配**——A 股交易所真实涨停价向上取整（ceil），round(2) 对约 50% 低价股会算出不同结果。百分比容差 100% 覆盖所有真实一字板。
 
@@ -1630,7 +1643,7 @@ IEEE754 双精度浮点中，0.1、0.005、0.195 等十进制数是无限循环�
 | 回测涨停买入拦截 | `limit.is_price_at_limit_up(ind, i, buy_price)` | `src/rules/limit.py` |
 | 回测跌停卖出拦截 | `limit.is_price_at_limit_down()` | `src/rules/limit.py` |
 | 回测一字板封死日检测 | `limit.compute_limit_status()` | `src/rules/limit.py` |
-| 实盘一字板不卖 | `src/trading/engine.py` 内联实现 | `src/trading/engine.py` |
+| 实盘一字板不卖 | `src/live/engine.py` 内联实现 | `src/live/engine.py` |
 | 策略自身识别涨停日 | `_is_limit_up()`（百分比比较） | 策略文件内部局部实现 |
 ---
 
@@ -1704,7 +1717,7 @@ IEEE754 双精度浮点中，0.1、0.005、0.195 等十进制数是无限循环�
 
 | Profile 标签 | 调用方 | threshold | 含义 |
 |-------------|--------|-----------|------|
-| `spot` | `src.trading.scheduler` 盘中轮询拉 `ak.stock_zh_a_spot_em()` | 100 | 实时行情 push2 接口，每轮拉一次，反爬中等 |
+| `spot` | `src.live.scheduler` 盘中轮询拉 `ak.stock_zh_a_spot_em()` | 100 | 实时行情 push2 接口，每轮拉一次，反爬中等 |
 | `hist` | `src.data.updater._update_single_stock_daily` | 50 | 日线行情（push2his.eastmoney.com 反爬严） |
 | `fund` | `src.data.updater._update_single_stock_fund_flow` | 500 | 资金流接口重，一个代理撑久点好 |
 
@@ -1735,7 +1748,7 @@ finally:
 
 ## GUI 自动化铁律
 
-`src/trading/gui_automation.py` 通达信 GUI 自动化层经多轮重构，以下是踩过的坑和必须遵守的规则。**修改 GUI 自动化相关代码前必须读完本节**。
+`src/live/gui_automation.py` 通达信 GUI 自动化层经多轮重构，以下是踩过的坑和必须遵守的规则。**修改 GUI 自动化相关代码前必须读完本节**。
 
 ### 1. pyautogui click 后鼠标必然遮挡（高频坑）
 

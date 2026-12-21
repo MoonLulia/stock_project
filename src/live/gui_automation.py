@@ -22,7 +22,7 @@ from src.utils.paths import (
     ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, SCREENSHOT_DIR
 )
 from src.utils.storage import read_csv_safe
-from src.indicators.indicator_pipeline import build_realtime_indicator_df
+from src.indicators.indicator_pipeline import build_live_indicator_df
 from src.data.loader import load_stock_spot_snapshot
 from src.data.internal_contracts import TRADE_LOG_SCHEMA
 from src.utils.code_normalize import coerce_code
@@ -744,7 +744,7 @@ class TradeAction:
 
                 # 控制是否添加当日数据
                 # 读取对应的股票数据csv文件
-                stock_data = build_realtime_indicator_df(stock_code, spot_df)
+                stock_data = build_live_indicator_df(stock_code, spot_df)
                 # 当数据加载失败时直接跳过
                 if stock_data is None:
                     continue

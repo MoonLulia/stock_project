@@ -101,7 +101,7 @@ def get_trade_log_today():
         return []
 
 # ---------- Dash 应用工厂 ----------
-def create_trade_app():
+def create_live_app():
     app = dash.Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
     app.title = "股票交易监控系统"
 
@@ -300,9 +300,9 @@ def create_trade_app():
 
     return app
 
-def run_trade_dashboard(port=5000):
+def run_live_dashboard(port=5000):
     import logging
     log = logging.getLogger('werkzeug')
     log.setLevel(logging.ERROR)
-    app = create_trade_app()
+    app = create_live_app()
     app.run(host='0.0.0.0', port=port, debug=False, threaded=True)

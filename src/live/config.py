@@ -23,7 +23,7 @@ class StockOverride:
             accounts=['信达证券账户A', '信达证券账户B'],
             buy_ratio='1/1',
         )
-        → 000636 只让可利融义/慌境检测，命中后绕过策略模拟盘配置、强制走信达实盘账户、全仓买入
+        → 000636 只让可利融义/慌境检测，命中后绕过策略的模拟账户配置、强制走信达真实账户、全仓买入
     """
 
     stock_code: str
@@ -33,9 +33,9 @@ class StockOverride:
 
 
 @dataclass
-class TradingConfig:
+class LiveConfig:
     """
-    实盘交易配置 — 在入口脚本 stock_trade.py 中实例化。
+    实盘交易配置 — 在入口脚本 stock_live.py 中实例化。
 
     enabled_strategies:
         []                → 不启用任何全局策略（全局选股阶段跳过）
@@ -60,4 +60,4 @@ class TradingConfig:
         return [ov.stock_code for ov in self.stock_overrides]
 
 
-__all__ = ["StockOverride", "TradingConfig"]
+__all__ = ["StockOverride", "LiveConfig"]
