@@ -350,8 +350,33 @@ class TradeAction:
                     except Exception:
                         pass
 
-            # 三段全部成功 → 账户切换完成
-            break
+            # 三段全部成功 → 等交易主界面重建完成（pywinauto 窗口对象重新 connect）
+            first_fail = None
+            confirm_ok = False
+            while True:
+                try:
+                    self._activate_trade_window()
+                    confirm_ok = True
+                    break
+                except Exception as e:
+                    if first_fail is None:
+                        first_fail = time.time()
+                    elapsed = time.time() - first_fail
+                    if elapsed > 30:
+                        logger.warning(f"等待交易主界面重建超时({elapsed:.1f}s),重启通达信重走流程...")
+                        first_fail = None
+                        confirm_ok = False
+                        self.start_trade_app()
+                        need_restart = True
+                        break
+                    else:
+                        logger.warning(f"等待交易主界面重建中... ({elapsed:.1f}s)")
+                    time.sleep(1)
+
+            if confirm_ok:
+                break
+            if need_restart:
+                continue
 
 
     # ── 动作层 ── 下单操作，依赖上面所有层，被编排层依赖
