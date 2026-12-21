@@ -315,6 +315,12 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 | `market_data/runtime/` | 实盘运行时 CSV（账户/持仓/交易日志/选股） | **绝对不要删**——这些是 position_manager/engine 自己写的实盘状态，不是从 akshare 拉的，删了没有任何接口能恢复 |
 | `output/` | 日志 + 回测 Excel 报告 | 日志可从运行时重查，回测报告可重新跑回测生成 |
 
+### 本地敏感文件（**不进 git、勿删**）
+
+| 文件 | 位置 | 内容 | 说明 |
+|------|------|------|------|
+| `account_mapping.json` | 项目根目录 | 账户抽象标识 → 真实截图文件名/显示名 的映射 | 已在 `.gitignore`（与 `.env`/`cookie.txt` 同防护体系）；删了会导致 GUI 自动化无法定位账户截图，`select_account_action` 静默跳过账户选择 |
+
 ### Parquet 目录命名规则（强制）
 
 `market_data/raw/` 下每个业务数据对应一个 Parquet 目录，命名规则：
@@ -604,6 +610,7 @@ akshare 接口返回的代码列（`stock_zh_a_spot_em`、`stock_board_industry_
 - 4 个 CSV 的列定义为 `dict` 常量（单一真相源，同时承担完整性校验 + dtype 约束 + 写入顺序）：`ACCOUNT_SCHEMA`、`POSITION_SCHEMA`、`TRADE_LOG_SCHEMA`、`CHOSEN_STOCK_SCHEMA`
 - **所有向这 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加 `assert set(df.columns) == set(对应_SCHEMA)`** — position_manager.py 10 处 + engine.py 1 处，共 11 处已强制。改写入列时只需改 internal_contracts.py 里对应 dict 的 key（`set()` 取的是 dict 的 key）
 - 列名用中文是因为 runtime CSV 同时给**人手动查看/修正**，跟通达信导出风格一致。如果将来想统一英文，只改 internal_contracts.py dict 的 key + position_manager/engine 里引用常量替换硬编码即可，影响范围清晰可控
+- **账户类型列必须用抽象标识**——`ACCOUNT_SCHEMA`/`POSITION_SCHEMA`/`TRADE_LOG_SCHEMA` 的「账户类型」字段，以及 runtime CSV 实际数据，只能填 `信达证券账户A`/`信达证券账户B`/`南京证券账户A`/`模拟炒股账户A` 四个抽象标识，禁止写真实姓名缩写或券商全名。真实截图文件名/显示名只存在于本地 `account_mapping.json`；若 CSV 里残留旧缩写，position_manager/engine 的账户匹配会失败（详见「账户名脱敏」章节）
 
 ### 🔴 loader.py 统一契约（强制）
 
@@ -1696,6 +1703,20 @@ IEEE754 双精度浮点中，0.1、0.005、0.195 等十进制数是无限循环�
 | `PASSWORD` | 青果控制台 | 代理 API 密码 |
 
 **日志打印敏感信息时必须用 `mask_secret`**（`src/utils/secrets.py`）——默认保留前 2 后 2 位，其余替换为 `*`。比如 `mask_secret("abcdefgh12345678")` → `"ab78"`（`keep_start=2, keep_end=2`，共 12 个 `*`）。**禁止直接打印完整 key**（`.env` 已在 `.gitignore` 里，但日志文件 `output/*.log` 是会留存的）。
+
+### 账户名脱敏（精准 B 方案）
+
+**核心原则**：真实姓名缩写、券商全名、资金规模等敏感信息**只存在于本地敏感文件、绝不进 git**。代码、runtime CSV、日志全链路只用抽象账户标识。
+
+**抽象账户标识（全项目唯一合法值）**：`信达证券账户A`、`信达证券账户B`、`南京证券账户A`、`模拟炒股账户A`。以下位置必须统一用这四个抽象标识，禁止写真实姓名缩写或券商全名：
+- 策略白名单 `allowed_accounts`、`StockOverride.accounts` 示例
+- engine.py 手续费门槛映射的 key
+- position_manager.py 各层 guard 的账户匹配
+- runtime CSV 的「账户类型」列、交易日志文本
+
+**加载模块**：`src/utils/account_mapping.py`，复用 `secrets.py` 的延迟加载单例范式。`load_mapping()` 缓存整表；`get_account_screenshot(account_key)` / `get_account_display_name(account_key)` 查表返回真实值。本地 `account_mapping.json` 缺失时静默降级返回 None（不抛错），保证新 clone 者无本地映射也能启动。
+
+**唯一消费点**：`src/live/gui_automation.py` 的 `select_account_action()` 用 `get_account_screenshot(account_type)` 查真实截图文件名；映射缺失时打 warning 并跳过账户选择。真实显示名仅用于向用户展示，不参与任何业务逻辑判定。
 
 ### 代理服务商特性
 
