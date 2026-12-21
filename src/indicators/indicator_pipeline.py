@@ -1,7 +1,7 @@
 """指标组装流水线：按场景把行情/缓存 → 带指标 DataFrame。
 
 三条组装链，全对称：
-  build_realtime_indicator_df    → 实盘消费：纯 history → 追今日 → 算精简 → 补元信息
+  build_live_indicator_df    → 实盘消费：纯 history → 追今日 → 算精简 → 补元信息
   build_precompute_indicator_df  → 离线预计算：纯 history → 算全量（供 indicator_precompute 落盘）
   build_backtest_indicator_df    → 回测消费：读预计算缓存 → 补元信息
 """
@@ -15,12 +15,12 @@ import pandas as pd
 # ---------- 本地模块 ----------
 from src.data.loader import load_stock_history, load_indicator_cache
 from src.data.tools import merge_fund_flow, append_today_row, attach_name_value
-from .indicator_compute import compute_indicators_realtime, compute_indicators_backtest
+from .indicator_compute import compute_indicators_live, compute_indicators_backtest
 
 logger = logging.getLogger(__name__)
 
 
-def build_realtime_indicator_df(stock_code: str,
+def build_live_indicator_df(stock_code: str,
                                 spot_df=None,
                                 fund_rank_df=None) -> pd.DataFrame | None:
     """
@@ -33,7 +33,7 @@ def build_realtime_indicator_df(stock_code: str,
         return None
     raw_df = merge_fund_flow(raw_df, stock_code)
     raw_df = append_today_row(raw_df, stock_code, spot_df, fund_rank_df)
-    df = compute_indicators_realtime(raw_df, stock_code=stock_code)
+    df = compute_indicators_live(raw_df, stock_code=stock_code)
     df = attach_name_value(df, stock_code, spot_df)
     return df
 

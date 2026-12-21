@@ -466,7 +466,7 @@ def compute_backtest_indicators(df, prefix=''):
     return _compute_indicator_set(df, prefix, FULL_INDICATORS)
 
 
-def compute_realtime_indicators(df, prefix=''):
+def compute_live_indicators(df, prefix=''):
     return _compute_indicator_set(df, prefix, ESSENTIAL_INDICATORS)
 
 
@@ -537,7 +537,7 @@ def add_backtest_weekly_indicators_to_daily(daily_df, prefix='weekly_'):
     return _merge_weekly_to_daily(working_copy, weekly, prefix)
 
 
-def add_realtime_weekly_ma5_to_daily(daily_df, prefix='weekly_'):
+def add_live_weekly_ma5_to_daily(daily_df, prefix='weekly_'):
     working_copy, weekly = _prepare_weekly_frame(daily_df)
     weekly_close = weekly['close_price']
     weekly[f'{prefix}ma5'] = weekly_close.rolling(window=5, min_periods=5).mean().round(2)

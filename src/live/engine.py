@@ -20,7 +20,7 @@ from src.utils.paths import (
 from src.utils.storage import atomic_write_csv, read_csv_safe
 from src.data.internal_contracts import CHOSEN_STOCK_SCHEMA, POSITION_SCHEMA
 from src.utils.code_normalize import coerce_code
-from src.indicators.indicator_pipeline import build_realtime_indicator_df
+from src.indicators.indicator_pipeline import build_live_indicator_df
 from src.strategies import get_strategy_class
 from src.rules.limit import (
     is_at_limit_up, is_at_limit_down, get_limit_pct_by_code,
@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 
 # ------------------------------------------------------------------------------
 # 【Dash 监控共享变量】Dash 线程只读，choose_stock_action 写，detected_lock 原子保护
-#   （必须留在 engine.py：trade_dashboard.py 是 `from src.trading.engine import detected_stocks`）
+#   （必须留在 engine.py：live_dashboard.py 是 `from src.live.engine import detected_stocks`）
 # ------------------------------------------------------------------------------
 current_status = "程序尚未开始执行"
 detected_stocks: List[list] = []          # 本轮完整命中行 list；检测中途不清空，Dash 无空窗期
@@ -332,7 +332,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
             extra_strategies = [s for s in ov.strategies if s not in global_set]
             if not extra_strategies:
                 continue
-            stock_data = build_realtime_indicator_df(code, spot_df, fund_rank_df)
+            stock_data = build_live_indicator_df(code, spot_df, fund_rank_df)
             if stock_data is None or len(stock_data) == 0:
                 logger.warning(f"📥 override 增量检测：{code} 行情数据构建失败，跳过")
                 continue
@@ -443,7 +443,7 @@ def buy_stock_action(spot_df, fund_rank_df=None, stock_overrides=None):
         strategy_name = row.策略名称
 
         # 基于下单时刻的最新行情 重算指标（铁律①：OBV 全量重算）
-        stock_data = build_realtime_indicator_df(stock_code, spot_df, fund_rank_df)
+        stock_data = build_live_indicator_df(stock_code, spot_df, fund_rank_df)
         if stock_data is None:
             data_fail_count += 1
             logger.warning(
@@ -619,7 +619,7 @@ def sell_stock_action(spot_df, fund_rank_df=None):
         if today_sell_status == 1:
             continue
 
-        stock_data = build_realtime_indicator_df(stock_code, spot_df, fund_rank_df)
+        stock_data = build_live_indicator_df(stock_code, spot_df, fund_rank_df)
         if stock_data is None:
             continue
 

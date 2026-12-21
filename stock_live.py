@@ -10,8 +10,8 @@ import pandas as pd
 # ---------- 本地模块 ----------
 from src.utils.logger import setup_logger, TRADE_LOG_FILE
 from src.proxy.http_patch import install_patch
-from src.trading.scheduler import run
-from src.trading.config import StockOverride, TradingConfig
+from src.live.scheduler import run
+from src.live.config import StockOverride, LiveConfig
 
 
 # ---------- 第一时间初始化日志系统 ----------
@@ -25,8 +25,8 @@ logger = logging.getLogger(__name__)
 
 # ==================== Dashboard 回调函数（入口侧实现，避免反向依赖）=====
 def _start_dashboard():
-    from src.dashboard.trade_dashboard import run_trade_dashboard
-    dash_thread = threading.Thread(target=run_trade_dashboard, daemon=True)
+    from src.dashboard.live_dashboard import run_live_dashboard
+    dash_thread = threading.Thread(target=run_live_dashboard, daemon=True)
     dash_thread.start()
     logger.info("📊 Dashboard 已启动，访问 http://127.0.0.1:5000")
 
@@ -44,7 +44,7 @@ if __name__ == '__main__':
     pd.set_option('expand_frame_repr', False)
 
     # ==================== 统一配置 ====================
-    config = TradingConfig(
+    config = LiveConfig(
         enabled_strategies=[
             # "换斗移星（华锦版）",
             "法拉利法",
