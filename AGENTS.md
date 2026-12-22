@@ -57,6 +57,12 @@
 - **完成判定**：只有这 4 步全部走完，才能给用户汇报。**没 commit = 没完成**
 - **历史教训（已发生 2026-12-08）**：AI 改完 engine.py 后没 commit 就汇报"修复完成了"，用户直接反问"AGENTS.md 没说要自己提交吗？"——commit 红线原来写在第 87 行，与触发条件隔了 40 多节，AI 读完触发条件后注意力被后续规则分流，执行 Edit 时忘记了 commit 红线。**本次改位置就是为了让 commit 规则在触发条件下方第一眼可见**
 
+### 🔴 push 红线（远程发布，AI 禁止擅自执行）
+
+- **触发条件**：仅当用户明确说「push」/「推送」时才执行 `git push`。用户没发话，AI 一律不得 push。
+- **为什么比 commit 严格**：commit 是本地存档、可逆（`reset`/`amend`/重写历史零成本零痕迹）；push 是向**公开** GitHub 仓库发布、几乎不可逆（GitHub 会保留被 force push 覆盖的旧 commit，可能已被第三方 fork/clone/抓取）。所以 commit 可自动（在可逆区），push 必须人确认（在不可逆区）。
+- **push 前强制过「push 前检查清单」**（见「Git 动作链硬事实 → push 前检查清单」），确认无敏感内容被追踪后才执行。
+
 **事前预判前置条件：先完整 Read AGENTS.md 全文（从头到尾）。** 这是硬触发链——没完整读完 AGENTS.md，连事前预判都不允许做。
 
 1. **🔴 元认知自检：我有没有在给自己开豁免权？**——先问自己四个问题：① 我现在觉得"这次情况特殊"吗？② 我有没有在跳过某条规则并且心里想"这次例外"？③ 我有没有在做 AGENTS.md 相关工作并且觉得"这是规则优化，所以不用遵守规则"？④ 我最近刚写了/改了某条规则吗？此刻的操作有没有违反那条刚写的规则？规则制定者身份不豁免——规则写完的那一刻就开始约束任何人，包括写它的你。**如果任何一个答案是"有"，立刻停下来**。不管你在做什么，你的身份永远是被 AGENTS.md 约束的 AI，没有例外场景
@@ -445,6 +451,21 @@ AGENTS.md 记录的内容范围：硬编码数值（如 proxy threshold、熔断
 - `chore: 忽略 assets/（含敏感账户截图）`
 
 **commit 后必须验证**：`git --no-pager log -1 --oneline`——有新 hash 就是成功。这是保险步骤，和编码无关。
+
+**push 前检查清单（隐私闸门，push 前强制逐项过）**：
+
+远程仓库是公开的，push = 对外发布。执行 `git push` 前必须确认以下敏感内容**均未被 git 追踪**：
+
+| 敏感内容 | 验证 |
+|---|---|
+| `.env`（代理凭证） | `git ls-files` 无 `.env` |
+| `cookie.txt` | `git ls-files` 无 `cookie` |
+| `account_mapping.json`（账户脱敏映射表） | `git ls-files` 无 `account_mapping.json`（`account_mapping.py` 代码可追踪） |
+| `assets/`（含敏感账户截图） | `git ls-files assets/` 为空 |
+| `market_data/runtime/*.csv`（实盘资金/持仓/流水） | `git ls-files` 无 runtime 下 csv |
+| `output/`（日志 + 回测报告，含真实盈亏） | `git ls-files` 无 `output/` |
+
+快速总检一条命令：`git ls-files | Select-String -Pattern "\.env$|cookie|account_mapping\.json|^assets/|market_data/runtime|^output/"` → **应为空**。有命中 = 有敏感内容被追踪，先修 `.gitignore` + `git rm --cached` 再谈 push。
 
 ### 🔴 文件/目录存在性验证铁律
 
@@ -1717,6 +1738,17 @@ IEEE754 双精度浮点中，0.1、0.005、0.195 等十进制数是无限循环�
 **加载模块**：`src/utils/account_mapping.py`，复用 `secrets.py` 的延迟加载单例范式。`load_mapping()` 缓存整表；`get_account_screenshot(account_key)` / `get_account_display_name(account_key)` 查表返回真实值。本地 `account_mapping.json` 缺失时静默降级返回 None（不抛错），保证新 clone 者无本地映射也能启动。
 
 **唯一消费点**：`src/live/gui_automation.py` 的 `select_account_action()` 用 `get_account_screenshot(account_type)` 查真实截图文件名；映射缺失时打 warning 并跳过账户选择。真实显示名仅用于向用户展示，不参与任何业务逻辑判定。
+
+### 历史敏感内容清除（git filter-repo）
+
+**核心原则**：敏感信息不能只删当前工作区——**已 commit 进历史的也必须彻底清除**，否则别人翻历史 commit 仍能看到。删当前 + 留历史 = 没脱敏。
+
+**流程**（本仓库 2026-12-21 已执行过一次，全部 commit 重写、HEAD 变 `c5c02a1`）：
+1. `pip install git-filter-repo`，写 `replacements.txt`（逐行 `旧敏感字符串==>新抽象字符串`，**所有变体都要列**，含带空格变体如「南京证券 XCM」，漏一个就清不干净）
+2. `git filter-repo --replace-text replacements.txt --force` 重写全部 commit
+3. 验证：`git log --all -S "<旧缩写>"` 为空；`git rev-list --all --objects` 无残留路径
+4. `git remote add origin <url>`（filter-repo 会清空 remote）→ `git push --force-with-lease` 覆盖远程
+5. 重写后旧 commit hash 全变；本地旧备份（bundle 等）也必须删，否则旧敏感历史会从备份复活
 
 ### 代理服务商特性
 
