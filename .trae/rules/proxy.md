@@ -12,17 +12,17 @@ globs: "src/proxy/**/*.py, src/utils/secrets.py, src/utils/account_mapping.py"
 
 ## 🔴 敏感信息管理
 
-代理 API 凭证从 `.env` 文件加载（`src/utils/secrets.py`，`load_dotenv` + `load_secrets()` 全局单例）。**必填项缺失会立即抛 RuntimeError 并告诉你要填什么**，防止启动后才出问题。
+代理 API 凭证从 `proxy_config.toml` 文件加载（`src/utils/secrets.py`，`tomllib` 直接读取 + `load_secrets()` 全局单例）。**必填项缺失会立即抛 RuntimeError 并告诉你要填什么**，防止启动后才出问题。
 
-当前 `.env` 必填变量（未来扩展时同步更新此表）：
+当前 `proxy_config.toml` 必填项（未来扩展时同步更新此表）：
 
-| 变量名 | 来源 | 用途 |
+| 配置项 | 来源 | 用途 |
 |--------|------|------|
-| `PROXY_API_URL` | 青果控制台 | 代理 API 端点 |
-| `AUTHKEY` | 青果控制台 | 代理 API authKey |
-| `PASSWORD` | 青果控制台 | 代理 API 密码 |
+| `proxy_api_url` | 青果控制台 | 代理 API 端点 |
+| `authKey` | 青果控制台 | 代理 API authKey |
+| `password` | 青果控制台 | 代理 API 密码 |
 
-**日志打印敏感信息时必须用 `mask_secret`**（`src/utils/secrets.py`）——默认保留前 2 后 2 位，其余替换为 `*`。**禁止直接打印完整 key**（`.env` 已在 `.gitignore` 里，但日志文件 `output/*.log` 是会留存的）。
+**日志打印敏感信息时必须用 `mask_secret`**（`src/utils/secrets.py`）——默认保留前 2 后 2 位，其余替换为 `*`。**禁止直接打印完整 key**（`proxy_config.toml` 已在 `.gitignore` 里，但日志文件 `output/*.log` 是会留存的）。
 
 ## 🔴 账户名脱敏
 
