@@ -13,7 +13,7 @@
 | [trading-rules.md](.trae/rules/trading-rules.md) | `src/rules/**`、`src/live/engine.py`、`src/backtest/{worker,position}.py` | 费率共享模块、涨跌停识别、0.5% 容差、epsilon 防浮点抖动、一字板不卖、自动止盈 |
 | [strategy.md](.trae/rules/strategy.md) | `src/strategies/**`、`src/core/*` | BaseStrategy 类结构、CLIENT_RULES 模板、买卖信号接口、回测 vs 实盘分离、数据流 |
 | [engine.md](.trae/rules/engine.md) | `src/backtest/**`、`src/live/**`、`stock_backtest.py`、`stock_live.py` | 回测/实盘引擎工作流、买入 guard 链、多进程验证方法论 |
-| [proxy.md](.trae/rules/proxy.md) | `src/proxy/**`、`src/utils/{secrets,account_mapping}.py` | 代理池、敏感信息脱敏、账户名抽象、三把锁、profile 阈值 |
+| [proxy.md](.trae/rules/proxy.md) | `src/proxy/**`、`src/utils/{proxy_config,account_mapping}.py` | 代理池、敏感信息脱敏、账户名抽象、三把锁、profile 阈值 |
 | [gui-automation.md](.trae/rules/gui-automation.md) | `src/live/gui_automation.py` | 通达信 GUI 自动化踩坑铁律 |
 
 ## 技能（`.trae/skills/`，流程类，按场景触发）
@@ -37,7 +37,7 @@
 | `src/rules/` | 跨引擎共享规则：费率 `fees.py`、涨跌停 `limit.py` |
 | `src/data/` | 数据层：fetcher / updater / loader / tools、akshare 契约 schema |
 | `src/proxy/` | 代理池、http_patch、akshare 并发补丁 |
-| `src/utils/` | 路径 `paths.py`、存储 `storage.py`、代码规范 `code_normalize.py`、密钥 `secrets.py`、账户映射 `account_mapping.py` |
+| `src/utils/` | 路径 `paths.py`、存储 `storage.py`、代码规范 `code_normalize.py`、代理配置 `proxy_config.py`、账户映射 `account_mapping.py` |
 | `market_data/` | 本地数据缓存（**不要删**，回测/实盘都依赖） |
 | `stock_indicators/` | 预计算指标 Parquet 缓存（收盘后全量重算写入） |
 
