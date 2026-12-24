@@ -24,8 +24,4 @@ curl_cffi
 
 numba
 
-python-dotenv
-
 pyarrow
-
-

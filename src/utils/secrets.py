@@ -1,45 +1,53 @@
 """密钥与敏感信息管理。"""
 
 # ---------- 标准库 ----------
-import os
+import tomllib
 from dataclasses import dataclass
 from typing import Optional
-
-# ---------- 第三方库 ----------
-from dotenv import load_dotenv
 
 # ---------- 本地模块 ----------
 from src.utils.paths import PROJECT_ROOT
 
-# -------- 加载 .env 文件 --------
-_ENV_FILE = PROJECT_ROOT / ".env"
+# -------- 代理配置文件 --------
+_CONFIG_FILE = PROJECT_ROOT / "proxy_config.toml"
 
-# 加载 .env（如果文件不存在会静默跳过，但我们后面会校验必填项）
-load_dotenv(_ENV_FILE, override=False)
+# 配置缓存（延迟加载：首次访问才读文件，避免 import 时依赖本地文件）
+_config_cache: Optional[dict] = None
 
-def _get(name: str, default: Optional[str] = None, required: bool = False) -> str:
+
+def _load_config() -> dict:
+    """加载本地代理配置文件，文件不存在时静默返回空字典（不抛错）。"""
+    global _config_cache
+    if _config_cache is None:
+        _config_cache = {}
+        if _CONFIG_FILE.exists():
+            with open(_CONFIG_FILE, "rb") as f:
+                _config_cache = tomllib.load(f)
+    return _config_cache
+
+
+def _get(key: str, required: bool = False) -> str:
     """
-    安全读取环境变量
+    安全读取配置项
 
     Args:
-        name: 环境变量名
-        default: 默认值（required=True 时无效）
+        key: 配置项名
         required: 是否必填，缺失时抛出异常
 
     Returns:
-        环境变量值（字符串）
+        配置值（字符串）
     """
-    value = os.getenv(name, default)
-    if required and (value is None or value.strip() == ""):
+    value = _load_config().get(key, "")
+    if required and (not value or str(value).strip() == ""):
         raise RuntimeError(
             f"\n{'=' * 60}\n"
-            f"❌ 缺少必填配置: {name}\n"
-            f"   请在项目根目录的 .env 文件中添加:\n"
-            f"   {name}=你的实际值\n"
-            f"   文件路径: {_ENV_FILE}\n"
+            f"❌ 缺少必填配置: {key}\n"
+            f"   请在项目根目录的 proxy_config.toml 文件中添加:\n"
+            f'   {key} = "你的实际值"\n'
+            f"   文件路径: {_CONFIG_FILE}\n"
             f"{'=' * 60}"
         )
-    return value or ""
+    return str(value)
 
 def mask_secret(value: str, keep_start: int = 2, keep_end: int = 2) -> str:
     """
@@ -85,9 +93,9 @@ def load_secrets() -> Secrets:
     任何必填项缺失都会立即抛错，防止启动后才出问题。
     """
     proxy = ProxySecrets(
-        proxy_api_url=_get("PROXY_API_URL", required=True),
-        authKey=_get("AUTHKEY", required=True),
-        password=_get("PASSWORD", required=True),
+        proxy_api_url=_get("proxy_api_url", required=True),
+        authKey=_get("authKey", required=True),
+        password=_get("password", required=True),
     )
     return Secrets(proxy=proxy)
 
