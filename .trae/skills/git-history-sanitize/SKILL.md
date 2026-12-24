@@ -11,7 +11,7 @@ description: 从 git 历史中彻底清除敏感信息（账户名缩写、券�
 
 （本仓库 2026-12-21 已执行过一次，全部 commit 重写、HEAD 变 `c5c02a1`）
 
-1. `pip install git-filter-repo`，写 `replacements.txt`（逐行 `旧敏感字符串==>新抽象字符串`，**所有变体都要列**，含带空格变体如「南京证券 XCM」，漏一个就清不干净）
+1. `pip install git-filter-repo`，写 `replacements.txt`（逐行 `旧敏感字符串==>新抽象字符串`，**所有变体都要列**，含带空格变体如「某券商 某姓名」，漏一个就清不干净）
 2. `git filter-repo --replace-text replacements.txt --force` 重写全部 commit
 3. 验证：`git log --all -S "<旧缩写>"` 为空；`git rev-list --all --objects` 无残留路径
 4. `git remote add origin <url>`（filter-repo 会清空 remote）→ `git push --force-with-lease` 覆盖远程
