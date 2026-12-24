@@ -46,7 +46,6 @@
 | 文件 | 内容 |
 |------|------|
 | `.env` | 代理 API 凭证（`PROXY_API_URL` / `AUTHKEY` / `PASSWORD`） |
-| `cookie`（及类似） | 网站登录凭证 |
 | `account_mapping.json` | 抽象账户标识 → 真实姓名缩写/券商截图文件名 |
 | `assets/` | 通达信 GUI 模板截图（含账号名） |
 | `market_data/runtime` 下 csv | 交易日志、持仓、资金流水 |
