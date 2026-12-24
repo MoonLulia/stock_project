@@ -11,7 +11,7 @@ from typing import Optional, Dict, Tuple, List
 import requests as std_requests
 
 # ---------- 本地模块 ----------
-from src.utils.secrets import secrets
+from src.utils.proxy_config import load_proxy_config
 from src.rules.trading_calendar import is_trading_time
 
 logger = logging.getLogger(__name__)
@@ -90,9 +90,10 @@ class ProxyManager:
 
     def __init__(self):
         # 1. 配置
-        self.proxy_api_url = secrets.proxy.proxy_api_url
-        self.authKey = secrets.proxy.authKey
-        self.password = secrets.proxy.password
+        config = load_proxy_config()
+        self.proxy_api_url = config.proxy_api_url
+        self.authKey = config.authKey
+        self.password = config.password
 
         # 2. 槽位 + 槽位锁
         self.current_slot: Optional[_ProxySlot] = None

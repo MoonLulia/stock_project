@@ -1,7 +1,7 @@
 ---
 description: 代理系统（proxy_pool/http_patch/akshare_concurrent）、敏感信息管理、账户名脱敏、三把锁、profile 阈值
 alwaysApply: false
-globs: "src/proxy/**/*.py, src/utils/secrets.py, src/utils/account_mapping.py"
+globs: "src/proxy/**/*.py, src/utils/proxy_config.py, src/utils/account_mapping.py"
 ---
 
 # 代理系统规范
@@ -12,7 +12,7 @@ globs: "src/proxy/**/*.py, src/utils/secrets.py, src/utils/account_mapping.py"
 
 ## 🔴 敏感信息管理
 
-代理 API 凭证从 `proxy_config.toml` 文件加载（`src/utils/secrets.py`，`tomllib` 直接读取 + `load_secrets()` 全局单例）。**必填项缺失会立即抛 RuntimeError 并告诉你要填什么**，防止启动后才出问题。
+代理 API 凭证从 `proxy_config.toml` 文件加载（`src/utils/proxy_config.py`，`tomllib` 直接读取 + `load_proxy_config()`）。**必填项缺失会立即抛 RuntimeError 并告诉你要填什么**，防止启动后才出问题。
 
 当前 `proxy_config.toml` 必填项（未来扩展时同步更新此表）：
 
@@ -22,7 +22,7 @@ globs: "src/proxy/**/*.py, src/utils/secrets.py, src/utils/account_mapping.py"
 | `authKey` | 青果控制台 | 代理 API authKey |
 | `password` | 青果控制台 | 代理 API 密码 |
 
-**日志打印敏感信息时必须用 `mask_secret`**（`src/utils/secrets.py`）——默认保留前 2 后 2 位，其余替换为 `*`。**禁止直接打印完整 key**（`proxy_config.toml` 已在 `.gitignore` 里，但日志文件 `output/*.log` 是会留存的）。
+**禁止在日志打印完整代理凭证**（`proxy_config.toml` 已在 `.gitignore` 里，但日志文件 `output/*.log` 是会留存的）。
 
 ## 🔴 账户名脱敏
 
@@ -34,7 +34,7 @@ globs: "src/proxy/**/*.py, src/utils/secrets.py, src/utils/account_mapping.py"
 - position_manager.py 各层 guard 的账户匹配
 - runtime CSV 的「账户类型」列、交易日志文本
 
-**加载模块**：`src/utils/account_mapping.py`，复用 `secrets.py` 的延迟加载单例范式。`load_mapping()` 缓存整表；`get_account_screenshot(account_key)` / `get_account_display_name(account_key)` 查表返回真实值。本地 `account_mapping.toml` 缺失时静默降级返回 None（不抛错），保证新 clone 者无本地映射也能启动。
+**加载模块**：`src/utils/account_mapping.py`。`load_mapping()` 首次调用才读文件并缓存整表；`get_account_screenshot(account_key)` / `get_account_display_name(account_key)` 查表返回真实值。本地 `account_mapping.toml` 缺失时静默降级返回 None（不抛错），保证新 clone 者无本地映射也能启动。
 
 **唯一消费点**：`src/live/gui_automation.py` 的 `select_account_action()` 用 `get_account_screenshot(account_type)` 查真实截图文件名；映射缺失时打 warning 并跳过账户选择。真实显示名仅用于向用户展示，不参与任何业务逻辑判定。
 
