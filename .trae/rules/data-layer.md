@@ -106,9 +106,18 @@ fetcher 返回 df（akshare 原始 dtype）
 
 `market_data/raw/` 下目录名反映业务语义，**不直接镜像上游依赖名**（akshare API 名不稳定，磁盘目录是稳定资产）。API → 业务目录映射隔离在 `fetcher.py` 层。
 
-映射（API 名 → 业务目录名）：`stock_zh_a_hist_em`→`stock_daily_hist`；`stock_fund_flow_individual_hist_em`→`stock_fund_flow`；`stock_cyq_em`→`stock_cyq`；`fund_etf_hist_em`→`etf_daily_hist`；`fund_lof_hist_em`→`lof_daily_hist`；`index_zh_daily_em`→`index_daily`。
+映射（API 名 → 业务目录名 → fetcher 函数）：
 
-要点：目录名小写 + 下划线，不带后缀；常量定义在 `paths.py`（如 `STOCK_DAILY_DIR`），目录名与常量值严格一致；上游改名时搜索范围仅限 fetcher.py 和本规则映射表。
+| akshare 接口函数 | 业务目录名 | fetcher.py 函数 |
+|---|---|---|
+| `ak.stock_zh_a_hist_em()` | `stock_daily_hist` | `fetch_daily_hist()` |
+| `ak.stock_fund_flow_individual_hist_em()` | `stock_fund_flow` | `fetch_fund_flow()` |
+| `ak.stock_cyq_em()` | `stock_cyq` | `fetch_stock_cyq()` |
+| `ak.fund_etf_hist_em()` | `etf_daily_hist` | `fetch_etf_hist()` |
+| `ak.fund_lof_hist_em()` | `lof_daily_hist` | `fetch_lof_hist()` |
+| `ak.index_zh_daily_em()` | `index_daily` | `fetch_index_daily()` |
+
+要点：目录名小写 + 下划线，不带后缀；常量定义在 `paths.py`（如 `STOCK_DAILY_DIR`、`STOCK_FUND_FLOW_DIR`），目录名与常量值严格一致；上游改名时搜索范围仅限 fetcher.py 和本规则映射表。
 
 ## 📚 Parquet 元数据命名规则（强制）
 
@@ -152,7 +161,16 @@ fetcher 返回 df（akshare 原始 dtype）
 
 ### 元数据快照（Parquet，每类一个，活跃使用）
 
-`stock_meta/` 下：`stock_spot.parquet`（盘中每轮）、`board_industry_cons.parquet`/`board_industry_names.parquet`（手动/盘后）、`hot_rank.parquet`、`etf_spot.parquet`、`lof_spot.parquet`、`fund_flow_rank.parquet`（限流最严）、`index_stock_info.parquet`。
+| 文件 | 写入方函数 | 触发方式 | 内容 |
+|------|-----------|---------|------|
+| `stock_spot.parquet` | `updater.update_stock_spot()` | ✅ 盘中每轮（scheduler 调） | 全市场 A 股实时行情快照（22 列） |
+| `board_industry_cons.parquet` | `updater.update_board_industry_cons()` | ✅ 手动/盘后 | 行业板块成分股 DWD 层（4 列映射表） |
+| `board_industry_names.parquet` | 同 ↑ | ✅ 手动/盘后 | 行业板块名称列表（13 列上游原样） |
+| `hot_rank.parquet` | `updater.update_hot_rank()` | ✅ 手动/盘后 | 人气榜前 100 名（6 列） |
+| `etf_spot.parquet` | `updater.update_etf_spot()` | ✅ 手动/盘后 | ETF 实时行情（37 列，限流较严） |
+| `lof_spot.parquet` | `updater.update_lof_spot()` | ✅ 手动/盘后 | LOF 实时行情（14 列） |
+| `fund_flow_rank.parquet` | `updater.update_fund_flow_rank()` | ⚠️ 手动/盘后（限流最严） | 个股资金流排名（14 列） |
+| `index_stock_info.parquet` | `updater.update_index_stock_info()` | ✅ 手动/盘后 | 指数列表（3 列，相对静态） |
 
 > 所有 `market_data/` 落盘逻辑全部归 `updater.py`；scheduler 只调 `updater.update_stock_spot()` 拿 df，不直接写 Parquet。ETF/LOF/资金流/指数不在盘中自动刷新。
 
