@@ -108,7 +108,7 @@ alwaysApply: true
 
 **commit message 规范（Conventional Commits）**：`<type>(<scope>): <中文简述>`。type 固定用：feat / fix / refactor / docs / chore / perf / test（禁止自造 `cleanup:` 等）。scope 可选，标注影响模块。commit 后 `git --no-pager log -1 --oneline` 验证。
 
-**push 前检查清单**（公开仓库，逐项过）：`git ls-files` 确认无 `.env` / `cookie` / `account_mapping.json` / `assets/` / `market_data/runtime` 下 csv / `output/`。快速总检：`git ls-files | Select-String -Pattern "\.env$|cookie|account_mapping\.json|^assets/|market_data/runtime|^output/"` 应为空。有命中先修 `.gitignore` + `git rm --cached`。
+**push 前检查清单**（公开仓库，逐项过）：`git ls-files` 确认无 `.env` / `cookie` / `account_mapping.toml` / `assets/` / `market_data/runtime` 下 csv / `output/`。快速总检：`git ls-files | Select-String -Pattern "\.env$|cookie|account_mapping\.toml|^assets/|market_data/runtime|^output/"` 应为空。有命中先修 `.gitignore` + `git rm --cached`。
 
 ## 文件/目录存在性验证铁律
 
