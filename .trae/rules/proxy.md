@@ -34,7 +34,7 @@ globs: "src/proxy/**/*.py, src/utils/secrets.py, src/utils/account_mapping.py"
 - position_manager.py 各层 guard 的账户匹配
 - runtime CSV 的「账户类型」列、交易日志文本
 
-**加载模块**：`src/utils/account_mapping.py`，复用 `secrets.py` 的延迟加载单例范式。`load_mapping()` 缓存整表；`get_account_screenshot(account_key)` / `get_account_display_name(account_key)` 查表返回真实值。本地 `account_mapping.json` 缺失时静默降级返回 None（不抛错），保证新 clone 者无本地映射也能启动。
+**加载模块**：`src/utils/account_mapping.py`，复用 `secrets.py` 的延迟加载单例范式。`load_mapping()` 缓存整表；`get_account_screenshot(account_key)` / `get_account_display_name(account_key)` 查表返回真实值。本地 `account_mapping.toml` 缺失时静默降级返回 None（不抛错），保证新 clone 者无本地映射也能启动。
 
 **唯一消费点**：`src/live/gui_automation.py` 的 `select_account_action()` 用 `get_account_screenshot(account_type)` 查真实截图文件名；映射缺失时打 warning 并跳过账户选择。真实显示名仅用于向用户展示，不参与任何业务逻辑判定。
 

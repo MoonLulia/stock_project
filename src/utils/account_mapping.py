@@ -1,19 +1,19 @@
 """本地账户映射表：桥接代码中的抽象账户标识与本地真实资源（截图文件名、显示名）。
 
-映射表文件 account_mapping.json 仅存在于本地、不提交 git（见 .gitignore），
+映射表文件 account_mapping.toml 仅存在于本地、不提交 git（见 .gitignore），
 与 .env 同属敏感信息防护体系。代码中只保留「南京证券账户A」这类
 抽象标识，真实券商名 + 姓名缩写（账户截图文件名）只存在于本地映射表。
 """
 
 # ---------- 标准库 ----------
-import json
+import tomllib
 from typing import Optional
 
 # ---------- 本地模块 ----------
 from src.utils.paths import PROJECT_ROOT
 
 # 映射表文件路径（本地敏感文件，不进 git）
-_MAPPING_FILE = PROJECT_ROOT / "account_mapping.json"
+_MAPPING_FILE = PROJECT_ROOT / "account_mapping.toml"
 
 # 全局单例缓存（延迟加载：首次访问才读文件，避免 import 时依赖本地文件）
 _mapping_cache: Optional[dict] = None
@@ -25,8 +25,8 @@ def load_mapping() -> dict:
     if _mapping_cache is None:
         _mapping_cache = {}
         if _MAPPING_FILE.exists():
-            with open(_MAPPING_FILE, "r", encoding="utf-8") as f:
-                _mapping_cache = json.load(f)
+            with open(_MAPPING_FILE, "rb") as f:
+                _mapping_cache = tomllib.load(f)
     return _mapping_cache
 
 

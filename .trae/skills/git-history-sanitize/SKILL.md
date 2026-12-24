@@ -35,4 +35,4 @@ description: 从 git 历史中彻底清除敏感信息（账户名缩写、券�
 
 ## 与 push 前检查清单的关系
 
-执行本技能前，先确认本次清除目标与 `redlines.md` 的「push 前检查清单」一致：`.env` / `cookie` / `account_mapping.json` / `assets/` / `market_data/runtime` 下 csv / `output/`。快速总检：`git ls-files | Select-String -Pattern "\.env$|cookie|account_mapping\.json|^assets/|market_data/runtime|^output/"` 应为空。
+执行本技能前，先确认本次清除目标与 `redlines.md` 的「push 前检查清单」一致：`.env` / `cookie` / `account_mapping.toml` / `assets/` / `market_data/runtime` 下 csv / `output/`。快速总检：`git ls-files | Select-String -Pattern "\.env$|cookie|account_mapping\.toml|^assets/|market_data/runtime|^output/"` 应为空。
