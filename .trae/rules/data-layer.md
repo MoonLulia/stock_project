@@ -80,6 +80,8 @@ proxy profile / 重试策略 ≠ 契约，调用方无需感知 profile。
 
 **绝不做**：远程拉取；落盘写文件；业务推算（merge 资金流/补今日行归 pipeline/tools.py）；中间层反复 `pd.to_datetime`/`strftime`；try/except 后静默返回 None。
 
+**为什么中间层不能做 dtype 归一化**：之前 `tools.append_today_row` 有 4 次日期格式转换（`datetime.now().strftime` → `pd.to_datetime(df['date'].iloc[-1]) >= pd.to_datetime(today_str)` → `pd.Timestamp(today_str)` 塞新行 → concat 完再整列 `pd.to_datetime`）。根因是不确定 `df['date']` 是 str 还是 Timestamp，每一步都防御性转换；但 Parquet 读出来本就是 `datetime64[ms]`，loader 已归一化，中间层防御全是冗余。正确做法：dtype 不确定的问题在 loader 边界层解决一次，下游全程放心用；未来某个 updater 把 date 写成 object dtype 时，loader 那行 `pd.to_datetime` 也能兜住，下游零感知。
+
 输出契约：`date`=`datetime64[ns]` 升序无 NaT；`stock_code`=`str` 6 位；OHLCV 等数值 float64/int64。
 
 ## 🔴 updater.py 统一契约
@@ -89,6 +91,16 @@ proxy profile / 重试策略 ≠ 契约，调用方无需感知 profile。
 **只做四件事**：① 调 fetcher（不直接调 akshare）；② 列名对齐（转英文后存或保持中文让 loader 转）；③ Dtype 落盘规范（日期存 `datetime64[ms]`、代码存 `str`，不存 object dtype 日期字符串）；④ 缓存过期/增量策略。
 
 **绝不做**：直接 `import akshare`；业务推算（算指标/merge 资金流）；`pd.to_datetime` 又 `strftime` 回去；异常静默吞掉。
+
+**读写闭环契约**（fetcher → updater → Parquet → loader → pipeline → 策略，全链路 dtype 不退化）：
+
+```
+fetcher 返回 df（akshare 原始 dtype）
+  → updater 用 atomic_write_parquet 落盘
+    → Parquet 原生 datetime64[ms] 日期 / str 代码
+      → loader 读入 + pd.to_datetime（边界层归一化，兜底）
+        → 下游全程 Timestamp，不再转换
+```
 
 ## 📚 Parquet 目录命名规则（强制）
 
@@ -174,6 +186,15 @@ proxy profile / 重试策略 ≠ 契约，调用方无需感知 profile。
 ## 日线智能分流机制
 
 除权日 == 今天（东方财富 datacenter-web `RPT_SHAREBONUS_DET` 识别）或本地无 parquet（新股）→ 全量重拉；否则 → 增量（读本地最后日期，只拉 `last_date+1~today`，`concat + drop_duplicates(keep='last')`）。正常盘后 ~99.7% 走增量。
+
+## 📚 关键事实速查
+
+| 问题 | 答案 |
+|------|------|
+| 有多少只股票？ | `market_data/raw/stock_daily_hist/` 下的 parquet 文件数（与 `STOCK_SPOT_PARQUET` 行数一致） |
+| `src.data.updater` 从哪拿股票列表？ | `read_parquet_safe(STOCK_SPOT_PARQUET)` → `market_data/raw/stock_meta/stock_spot.parquet` |
+| 代理池实际并行量？ | **单槽位设计（`ProxyManager` 始终只维护一个 `current_slot`），失效后异步 fetch 新槽位替换** |
+| 盘后总请求量？ | 日线（动态分流：今日除权股 0~20 只全量 + 新股 + 其余 ~5900 只增量）+ 资金流（每只股票 1 次）+ 1 次 datacenter-web API 除权识别 |
 
 ## 数据源
 
