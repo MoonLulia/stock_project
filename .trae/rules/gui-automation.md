@@ -81,10 +81,10 @@ connect hexin.exe → set_focus + maximize（确保主窗口在最前可见）
 2. **剪贴板读回前必须先 `pyperclip.copy("")` 清空**，否则读到上次残留（例如发微信截图时的旧文本）。
 3. **数据自洽校验**：可用金额 + 股票市值 == 总资产，可用来判断读回是否完整、正确。
 
-## 9. 验证码/风控弹窗（读文本覆盖不了，只能感知 + 人工/OCR）
+## 9. 验证码/风控弹窗（读文本覆盖不了，需感知 + 有视觉的 AI 识别）
 
 通达信/同花顺风控会弹**图片型验证码窗口**，弹窗一出现主窗口进入 `disabled` 状态，`type_keys` 直接抛 `ElementNotEnabled`——这是连续多轮读回时崩溃的元凶。
 
 - **为什么读不到**：窗口树枚举（`xiadan.exe`、`hexin.exe` 都翻过）找不到任何标题/文本带"验证码"的窗口；验证码内容渲染在自绘控件或内嵌 Chrome（`Chrome_RenderWidgetHostHWND`）里，不走控件文本。
 - **怎么检测**：主窗口 `is_enabled()==False`，或检测到新的顶层 Dialog 窗口出现。
-- **怎么处理**：只能走两条路——截图发微信人工看（已有 `send_stock_screenshots` 链路），或装 OCR（RapidOCR/PaddleOCR 纯 pip）自动识别。**环境当前没有 OCR 库**。
+- **怎么处理**：识别验证码必须走"有视觉的 AI"，**不要截图发微信人工**（反馈链路断、盘中异步不可靠）。首选**本地 OCR（RapidOCR，onnxruntime 纯 pip）**——离线、免费、账户截图不出本机；验证码太花 OCR 扛不住时，再上云端多模态（OpenAI 兼容接口，如 Gemini / GPT-4o / GLM-4V）。**不用 DashScope**——`requirements.txt` 里的 `dashscope` 依赖已弃用（代码零使用）。**环境当前没有 OCR 库**，识别能力待接入。
