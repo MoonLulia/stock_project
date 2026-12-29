@@ -87,4 +87,4 @@ connect hexin.exe → set_focus + maximize（确保主窗口在最前可见）
 
 - **为什么读不到**：窗口树枚举（`xiadan.exe`、`hexin.exe` 都翻过）找不到任何标题/文本带"验证码"的窗口；验证码内容渲染在自绘控件或内嵌 Chrome（`Chrome_RenderWidgetHostHWND`）里，不走控件文本。
 - **怎么检测**：主窗口 `is_enabled()==False`，或检测到新的顶层 Dialog 窗口出现。
-- **怎么处理**：识别验证码必须走"有视觉的 AI"，**不要截图发微信人工**（反馈链路断、盘中异步不可靠）。首选**本地 OCR（RapidOCR，onnxruntime 纯 pip）**——离线、免费、账户截图不出本机；验证码太花 OCR 扛不住时，再上云端多模态（OpenAI 兼容接口，如 Gemini / GPT-4o / GLM-4V）。**不用 DashScope**——`requirements.txt` 里的 `dashscope` 依赖已弃用（代码零使用）。**环境当前没有 OCR 库**，识别能力待接入。
+- **怎么处理**：识别验证码必须走"有视觉的 AI"，**不要截图发微信人工**（反馈链路断、盘中异步不可靠）。首选**本地 OCR（RapidOCR，onnxruntime 纯 pip）**——离线、免费、账户截图不出本机；验证码太花 OCR 扛不住时，再上云端多模态（OpenAI 兼容接口，如 Gemini / GPT-4o / GLM-4V）。**不用 DashScope**——`dashscope` 依赖已从 `requirements.txt` 移除（历史遗留，代码零使用）。**环境当前没有 OCR 库**，识别能力待接入。

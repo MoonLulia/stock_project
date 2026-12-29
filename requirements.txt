@@ -18,8 +18,6 @@ dash
 
 dash_bootstrap_components
 
-dashscope
-
 curl_cffi
 
 numba
