@@ -2,15 +2,9 @@ akshare
 
 PyAutoGUI
 
-opencv-python
+opencv-python  # pyautogui locateOnScreen(confidence=...) 的必需后端，勿删
 
 pywinauto
-
-Ta-Lib
-
-baostock
-
-matplotlib
 
 plotly
 
