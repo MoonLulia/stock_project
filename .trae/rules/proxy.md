@@ -1,7 +1,7 @@
 ---
-description: 代理系统（proxy_pool/http_patch/akshare_concurrent）、敏感信息管理、账户名脱敏、三把锁、profile 阈值
+description: 代理系统（proxy_pool/http_patch/akshare_concurrent）、代理凭证管理、三把锁、profile 阈值
 alwaysApply: false
-globs: "src/proxy/**/*.py, src/utils/proxy_config.py, src/utils/account_mapping.py"
+globs: "src/proxy/**/*.py, src/utils/proxy_config.py"
 ---
 
 # 代理系统规范
@@ -10,7 +10,7 @@ globs: "src/proxy/**/*.py, src/utils/proxy_config.py, src/utils/account_mapping.
 
 **代理特性**：国内-短效代理，**按量提取、按 IP 数量计费**——1 万个 IP ￥30（0.003 元/IP），每个 IP 存活周期 1-5 分钟（API 返回 `deadline` 字段转为 `expire_at` 时间戳）。提取即消耗 1 个 IP 配额。核心效率指标是 **每个 IP 能完成多少个成功请求**。
 
-## 🔴 敏感信息管理
+## 🔴 代理凭证管理
 
 代理 API 凭证从 `proxy_config.toml` 文件加载（`src/utils/proxy_config.py`，`tomllib` 直接读取 + `load_proxy_config()`）。**必填项缺失会立即抛 RuntimeError 并告诉你要填什么**，防止启动后才出问题。
 
@@ -23,22 +23,6 @@ globs: "src/proxy/**/*.py, src/utils/proxy_config.py, src/utils/account_mapping.
 | `password` | 青果控制台 | 代理 API 密码 |
 
 **禁止在日志打印完整代理凭证**（`proxy_config.toml` 已在 `.gitignore` 里，但日志文件 `output/*.log` 是会留存的）。
-
-## 🔴 账户名脱敏
-
-**核心原则**：真实姓名缩写、券商全名、资金规模等敏感信息**只存在于本地敏感文件、绝不进 git**。代码、runtime CSV、日志全链路只用抽象账户标识。
-
-**抽象账户标识（全项目唯一合法值）**：`信达证券账户A`、`信达证券账户B`、`南京证券账户A`、`模拟炒股账户A`。以下位置必须统一用这四个抽象标识，禁止写真实姓名缩写或券商全名：
-- 策略白名单 `allowed_accounts`、`StockOverride.accounts` 示例
-- engine.py 手续费门槛映射的 key
-- position_manager.py 各层 guard 的账户匹配
-- runtime CSV 的「账户类型」列、交易日志文本
-
-**加载模块**：`src/utils/account_mapping.py`，唯一数据源是本地 `account_mapping.toml`（原 `account_core_data.csv` 已废弃，账号/密码已合并进 toml）。`load_mapping()` 首次调用才读文件并缓存整表；`get_account_screenshot(account_key)` / `get_account_display_name(account_key)` 查表返回真实值；`get_account_match_targets(account_key)` 返回 `(资金账户尾号4位, 证券公司名)`（读 toml 的 fund_account_number/broker，**绝不读取交易密码**），供测试验证登录后账号是否选对；`get_account_password(account_key)` 读 toml 的 trade_password 字段返回密码字符串——调用方仅在内存中用于填入登录框，**绝不打日志、不写文件、不落盘、不参与任何展示**。`account_mapping.toml` 缺失时静默降级返回 None（不抛错），保证新 clone 者无本地映射也能启动。
-
-**消费点**：`src/live/gui_automation.py` 的 `select_account_action()` 用 `get_account_screenshot(account_type)` 取专属截图模板匹配选账户（专属截图天然无歧义，绝不静默错选同券商账户，见 gui-automation 规则）；`_fill_login_password()` 用 `get_account_password(account_type)` 取交易密码——但**仅在密码框为空时兜底填入**（xiadan 对真实账户也会记住并自动填密码，先检测非空则跳过，绝不重填）。密码缺失时打 warning 并跳过（交后续超时重启兜底），不会填错东西。真实显示名仅用于向用户展示，不参与业务逻辑判定。`account_mapping.toml` 含真实资金账户/券商/交易密码，是高敏感文件，已在 `.gitignore` + push 前检查清单双重防护，绝不进 git。
-
-> 历史敏感内容清除（git filter-repo）见技能 `git-history-sanitize`。
 
 ## 代理服务商特性
 

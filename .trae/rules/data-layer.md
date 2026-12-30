@@ -70,7 +70,7 @@ proxy profile / 重试策略 ≠ 契约，调用方无需感知 profile。
 
 - 4 个 CSV 列定义为 dict 常量（单一真相源）：`ACCOUNT_SCHEMA`/`POSITION_SCHEMA`/`TRADE_LOG_SCHEMA`/`CHOSEN_STOCK_SCHEMA`。
 - 所有向这 4 个 CSV 写 `atomic_write_csv(df, PATH)` 的位置，紧前面必须加 `assert set(df.columns) == set(对应_SCHEMA)`（position_manager.py 10 处 + engine.py 1 处已强制）。
-- 账户类型列必须用抽象标识（`信达证券账户A`/`信达证券账户B`/`南京证券账户A`/`模拟炒股账户A`），禁止真实姓名缩写/券商全名（详见 proxy 规则的「账户名脱敏」）。
+- 账户类型列必须用抽象标识（`信达证券账户A`/`信达证券账户B`/`南京证券账户A`/`模拟炒股账户A`），禁止真实姓名缩写/券商全名（详见 account-mapping 规则）。
 
 ## 🔴 loader.py 统一契约
 
