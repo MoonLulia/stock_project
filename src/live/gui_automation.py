@@ -1,4 +1,4 @@
-"""实盘执行器：GUI 自动化 + 券商接口对接（通达信 pyautogui/pywinauto）。"""
+"""实盘执行器：GUI 自动化 + 券商接口对接（同花顺交易端 pyautogui/pywinauto）。"""
 
 # ---------- 标准库 ----------
 import re
@@ -296,7 +296,7 @@ class TradeAction:
         return True, False
 
 
-    # ── 基础设施层 ── 启动/重启通达信，被导航层和动作层依赖
+    # ── 基础设施层 ── 启动/重启交易主界面窗口，被导航层和动作层依赖
 
     def _is_xiadan_running(self):
         """检测 xiadan.exe 进程是否存在（通过 tasklist）"""
@@ -325,7 +325,7 @@ class TradeAction:
 
     def _is_trade_window_fullscreen(self):
         """窗口矩形是否占满屏幕（宽高均 ≥ 屏幕 90%）。
-        用 rect 比对而非 is_maximized()：通达信自绘窗口的 maximize 状态可能不准确，
+        用 rect 比对而非 is_maximized()：交易主界面窗口为自绘窗口，maximize 状态可能不准确，
         rect 是最直接的事实。任务栏占去部分高度，故阈值取 0.9 而非 1.0。"""
         try:
             left, top, right, bottom = win32gui.GetWindowRect(self.trade_window.handle)
@@ -336,7 +336,7 @@ class TradeAction:
 
     def _maximize_and_verify(self):
         """最大化交易窗口并验证确实全屏，未达标则重试一次。
-        背景：通达信为自绘窗口，maximize 消息可能被静默吞掉而窗口仍是还原态——
+        背景：交易主界面窗口为自绘窗口，maximize 消息可能被静默吞掉而窗口仍是还原态——
         此时 trade_window_ready_icon 仍可见（路径①会误判就绪），但固定坐标的
         截图/点击会错位。验证失败只打日志不阻断：大部分 locateOnScreen 操作对
         非全屏鲁棒，阻断反而可能让本可成功的交易失败；真正依赖全屏坐标的
@@ -355,7 +355,7 @@ class TradeAction:
 
     def _kill_xiadan(self):
         """直接 taskkill 杀掉 xiadan.exe，确保进程完全消失才返回。
-        用 taskkill 而非托盘退出：托盘图标经常在通达信不在前台时找不到。
+        用 taskkill 而非托盘退出：托盘图标经常在交易主界面窗口不在前台时找不到。
         数据安全由「同花顺主程序间接启动交易端」保证，xiadan 只承载交易界面。"""
         subprocess.run(['taskkill', '/F', '/IM', 'xiadan.exe'], capture_output=True)
 
@@ -363,13 +363,13 @@ class TradeAction:
         start = time.time()
         while time.time() - start < 20:
             if not self._is_xiadan_running():
-                logger.info(f"通达信进程已退出,耗时 {time.time() - start:.1f}s")
+                logger.info(f"交易主界面窗口进程已退出,耗时 {time.time() - start:.1f}s")
                 return
             time.sleep(1)
-        logger.warning("等待通达信进程退出超时，继续尝试启动")
+        logger.warning("等待交易主界面窗口进程退出超时，继续尝试启动")
 
     def start_trade_app(self):
-        """启动通达信并确保进入主交易界面。
+        """启动交易主界面窗口并确保进入主交易界面。
 
         三层逻辑，从轻到重（触发场景互斥，按顺序尝试，命中即返回）：
         ①【最轻·99%常态】就绪图标已在屏幕 → 窗口已可见，激活即返回，不碰进程
@@ -389,7 +389,7 @@ class TradeAction:
                     if pg.locateOnScreen(
                         str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8
                     ):
-                        logger.info("通达信主界面已就绪，激活窗口")
+                        logger.info("交易主界面窗口已就绪，激活窗口")
                         try:
                             self._activate_trade_window()
                         except Exception:
@@ -411,7 +411,7 @@ class TradeAction:
                         if pg.locateOnScreen(
                             str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8
                         ):
-                            logger.info("激活后通达信主界面就绪")
+                            logger.info("激活后交易主界面窗口就绪")
                             return
                     except pg.ImageNotFoundException:
                         pass
@@ -443,7 +443,7 @@ class TradeAction:
                 except Exception as e:
                     logger.warning(f"连接同花顺主程序失败（可能尚未启动）: {e}")
 
-                # 等同花顺主程序加载出 order_button（交易按钮）
+                # 等同花顺主程序加载出 order_button（委托按钮）
                 start = time.time()
                 order_btn = None
                 while time.time() - start < 30:
@@ -459,11 +459,11 @@ class TradeAction:
                     raise RuntimeError("等待同花顺主程序登录超时，order_button.png 未出现")
                 logger.info(f"同花顺主程序登录成功，耗时 {time.time() - start:.1f}s")
 
-                # 点击「交易」按钮 → 直接进入交易界面
+                # 点击「委托」按钮 → 直接进入交易界面
                 pg.click(order_btn)
-                # 鼠标移开交易按钮，避免交易界面加载期间被挡
+                # 鼠标移开委托按钮，避免交易界面加载期间被挡
                 pg.moveTo(order_btn.left - 30, order_btn.top + order_btn.height // 2)
-                logger.info("已点击交易按钮，等待交易界面加载...")
+                logger.info("已点击委托按钮，等待交易界面加载...")
 
                 # 等交易界面的 trade_window_ready_icon.png 出现
                 start = time.time()
@@ -473,7 +473,7 @@ class TradeAction:
                         if pg.locateOnScreen(
                             str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8
                         ):
-                            logger.info(f"通达信交易界面就绪，耗时 {time.time() - start:.1f}s")
+                            logger.info(f"交易主界面窗口就绪，耗时 {time.time() - start:.1f}s")
                             # 激活新窗口到全屏最前
                             try:
                                 self._activate_trade_window()
@@ -485,7 +485,7 @@ class TradeAction:
                 raise RuntimeError("等待交易界面加载超时")
 
             except Exception as e:
-                logger.warning(f"启动通达信失败，杀掉重来... ({type(e).__name__}: {e})")
+                logger.warning(f"启动交易主界面窗口失败，杀掉重来... ({type(e).__name__}: {e})")
                 self._kill_xiadan()
 
 
@@ -726,7 +726,7 @@ class TradeAction:
         return False
 
     def select_account_action(self, account_type):
-        """切换股票账户（start_trade_app 已保证通达信在主界面）
+        """切换股票账户（start_trade_app 已保证交易主界面窗口在主界面）
 
         四段流程：
         第一段：主界面 → 点 login_account.png 进入登录界面
@@ -738,7 +738,7 @@ class TradeAction:
         超时重启策略：任何一步等 30s 还找不到图片
         → start_trade_app 重启（杀干净 + 拉全新实例 + 等自动登录完成）
         → 重走大循环。
-        第三段是二级菜单（列表可能意外关了），只需重开列表，不重启通达信。
+        第三段是二级菜单（列表可能意外关了），只需重开列表，不重启交易主界面窗口。
         """
 
         # 入口校验：非法 account_type（拼写错 / 漏配 / 大小写不符）立刻拦下，
@@ -765,7 +765,7 @@ class TradeAction:
                         first_fail = time.time()
                     elapsed = time.time() - first_fail
                     if elapsed > 30:
-                        logger.warning(f"等待登录按钮超时({elapsed:.1f}s),重启通达信...")
+                        logger.warning(f"等待登录按钮超时({elapsed:.1f}s),重启交易主界面窗口...")
                         first_fail = None
                         self.start_trade_app()
                     else:
@@ -786,7 +786,7 @@ class TradeAction:
                         first_fail = time.time()
                     elapsed = time.time() - first_fail
                     if elapsed > 30:
-                        logger.warning(f"等待账户下拉按钮超时({elapsed:.1f}s),重启通达信重走流程...")
+                        logger.warning(f"等待账户下拉按钮超时({elapsed:.1f}s),重启交易主界面窗口重走流程...")
                         self.start_trade_app()
                         need_restart = True
                         break
@@ -801,7 +801,7 @@ class TradeAction:
             # 但前提是 confidence 必须设得足够高。实测信达A/B两张截图 NCC 相似度 0.92，
             # 阈值若 ≤0.92，信达B的模板会同时命中上方的信达A那行，locateCenterOnScreen
             # 返回第一个(上方)=信达A → 静默错选账户。故固定 0.95：正确匹配≈0.98(抖动后仍>0.95)，
-            # 误匹配相邻行≈0.92(<0.95 被过滤)。二级菜单意外关了就重开列表，不重启通达信。
+            # 误匹配相邻行≈0.92(<0.95 被过滤)。二级菜单意外关了就重开列表，不重启交易主界面窗口。
             while True:
                 try:
                     time.sleep(1)
@@ -868,7 +868,7 @@ class TradeAction:
                         first_fail = time.time()
                     elapsed = time.time() - first_fail
                     if elapsed > 30:
-                        logger.warning(f"等待交易主界面就绪超时({elapsed:.1f}s),重启通达信重走流程...")
+                        logger.warning(f"等待交易主界面就绪超时({elapsed:.1f}s),重启交易主界面窗口重走流程...")
                         first_fail = None
                         confirm_ok = False
                         self.start_trade_app()
@@ -892,18 +892,18 @@ class TradeAction:
         """执行买入操作
 
         【两种下单方式（代码都保留，未来切换方便）】
-        - use_ratio_button=True（默认）：点击通达信 UI 的仓位比例按钮（1/1、1/2 等）
-            由通达信根据**下单那一刻的实时价格和可用资金**自行计算可买数量。
+        - use_ratio_button=True（默认）：点击交易主界面窗口 UI 的仓位比例按钮（1/1、1/2 等）
+            由交易主界面窗口根据**下单那一刻的实时价格和可用资金**自行计算可买数量。
             这是更安全的默认方式：因为从程序获取行情tick到实际点下单有时间差，
             期间价格可能变动，程序按历史价格算好的 buy_quantity 可能因资金不足
-            被拒单，而通达信UI比例按钮会实时重算可买数量，确保能顺利成交。
+            被拒单，而交易主界面窗口 UI 比例按钮会实时重算可买数量，确保能顺利成交。
         - use_ratio_button=False：直接输入具体买入数量 Edit3
             适合严格控制买入股数的回测或人工复核场景。
-        价格无需手动设置：通达信输入股票代码后 Edit2 会自动刷新为当前实时价。
+        价格无需手动设置：交易主界面窗口输入股票代码后 Edit2 会自动刷新为当前实时价。
         """
         while True:
             try:
-                # 连点 3 次主窗口：pywinauto click_input 对通达信自绘控件偶发不生效，
+                # 连点 3 次主窗口：pywinauto click_input 对交易主界面窗口自绘控件偶发不生效，
                 # 连点是冗余保底，确保窗口真正获得输入焦点（后面 F1 才会切到买入页）
                 self.app["网上股票交易系统5.0"].click_input()
                 self.app["网上股票交易系统5.0"].click_input()
@@ -932,7 +932,7 @@ class TradeAction:
                 self.app["网上股票交易系统5.0"]["Edit"].click_input()
                 self.app["网上股票交易系统5.0"].type_keys(stock_code)
 
-                # 等通达信拉行情、把 Edit2 价格框刷新成实时价。
+                # 等交易主界面窗口拉行情、把 Edit2 价格框刷新成实时价。
                 # Edit2 是自绘控件，pywinauto window_text() 读不到，无法验证"刷新好了"，
                 # 只能等足时间——提前点比例按钮会因价格未刷新导致可买数量算错/为 0
                 time.sleep(5)
@@ -951,14 +951,14 @@ class TradeAction:
                     # 输入新数量（int → str，pywinauto type_keys 要求字符串）
                     self.app["网上股票交易系统5.0"].type_keys(str(buy_quantity))
 
-                time.sleep(1)  # 等通达信按实时价+可用资金算出可买数量并填入 Edit3
+                time.sleep(1)  # 等交易主界面窗口按实时价+可用资金算出可买数量并填入 Edit3
 
                 self.app["网上股票交易系统5.0"]["买入"].click_input()
                 self.app["网上股票交易系统5.0"]["买入"].click_input()
                 self.app["网上股票交易系统5.0"]["买入"].click_input()
                 break  # 下单全流程无异常 → 成功，跳出循环
             except Exception as e:
-                logger.warning(f"买入下单pywinauto控件操作异常,重启通达信重走流程... ({type(e).__name__}: {e})")
+                logger.warning(f"买入下单pywinauto控件操作异常,重启交易主界面窗口重走流程... ({type(e).__name__}: {e})")
                 self.start_trade_app()
                 self.select_account_action(account_type)
 
@@ -966,18 +966,18 @@ class TradeAction:
         """执行卖出操作
 
         【两种下单方式（代码都保留，未来切换方便）】
-        - use_ratio_button=True（默认）：点击通达信 UI 的仓位比例按钮（1/1、1/2 等）
-            由通达信按自身实际持仓计算卖出数量。在封闭系统下这是更安全的默认，
-            因为程序不校验本地记录和通达信实际持仓是否一致。全仓卖出时，能
+        - use_ratio_button=True（默认）：点击交易主界面窗口 UI 的仓位比例按钮（1/1、1/2 等）
+            由交易主界面窗口按自身实际持仓计算卖出数量。在封闭系统下这是更安全的默认，
+            因为程序不校验本地记录和交易主界面窗口实际持仓是否一致。全仓卖出时，能
             保证股票账户端实际不留尾巴（含碎股），不会出现「程序以为卖光了
-            但通达信端还残留」的危险情况。
+            但交易主界面窗口端还残留」的危险情况。
         - use_ratio_button=False：直接输入具体卖出数量 Edit3
             适合严格已知准确持仓数量、或需要精确控制卖出股数的场景。
-        价格无需手动设置：通达信输入股票代码后 Edit2 会自动刷新为当前实时价。
+        价格无需手动设置：交易主界面窗口输入股票代码后 Edit2 会自动刷新为当前实时价。
         """
         while True:
             try:
-                # 连点 3 次主窗口：pywinauto click_input 对通达信自绘控件偶发不生效，
+                # 连点 3 次主窗口：pywinauto click_input 对交易主界面窗口自绘控件偶发不生效，
                 # 连点是冗余保底，确保窗口真正获得输入焦点（后面 F2 才会切到卖出页）
                 self.app["网上股票交易系统5.0"].click_input()
                 self.app["网上股票交易系统5.0"].click_input()
@@ -1006,7 +1006,7 @@ class TradeAction:
                 self.app["网上股票交易系统5.0"]["Edit"].click_input()
                 self.app["网上股票交易系统5.0"].type_keys(stock_code)
 
-                # 等通达信拉行情、把 Edit2 价格框刷新成实时价。
+                # 等交易主界面窗口拉行情、把 Edit2 价格框刷新成实时价。
                 # Edit2 是自绘控件，pywinauto window_text() 读不到，无法验证"刷新好了"，
                 # 只能等足时间——提前点比例按钮会因价格未刷新导致可卖数量算错/为 0
                 time.sleep(5)
@@ -1025,19 +1025,19 @@ class TradeAction:
                     # 输入新数量（int → str，pywinauto type_keys 要求字符串）
                     self.app["网上股票交易系统5.0"].type_keys(str(sell_quantity))
 
-                time.sleep(1)  # 等通达信按实际持仓算出可卖数量并填入 Edit3
+                time.sleep(1)  # 等交易主界面窗口按实际持仓算出可卖数量并填入 Edit3
 
                 self.app["网上股票交易系统5.0"]["卖出"].click_input()
                 self.app["网上股票交易系统5.0"]["卖出"].click_input()
                 self.app["网上股票交易系统5.0"]["卖出"].click_input()
                 break  # 下单全流程无异常 → 成功，跳出循环
             except Exception as e:
-                logger.warning(f"卖出下单pywinauto控件操作异常,重启通达信重走流程... ({type(e).__name__}: {e})")
+                logger.warning(f"卖出下单pywinauto控件操作异常,重启交易主界面窗口重走流程... ({type(e).__name__}: {e})")
                 self.start_trade_app()
                 self.select_account_action(account_type)
 
 
-    # ── 真实数据读回层 ── 从通达信读真实资金/持仓/成交，替代模拟记账 ──
+    # ── 真实数据读回层 ── 从交易主界面窗口读真实资金/持仓/成交，替代模拟记账 ──
 
     def _dismiss_non_captcha_popups(self):
         """关掉屏幕上所有非验证码的 #32770 弹窗（功能提示/广告/限制提示），避免叠在网格前挡住点击。
@@ -1143,7 +1143,7 @@ class TradeAction:
     def _read_grid_clipboard(self, focus_key=None, click_button=None):
         """剪贴板读数据网格：触发复制 → 若弹验证码则解题 → 立刻读剪贴板。
 
-        关键机制（踩坑确认）：通达信的复制是「延迟执行」的——按 Ctrl+C 时 App 先弹
+        关键机制（踩坑确认）：交易主界面窗口的复制是「延迟执行」的——按 Ctrl+C 时 App 先弹
         验证码拦截（剪贴板为空），解完验证码点确定后 App 才把数据真正写进剪贴板。
         所以解完验证码后**直接读剪贴板**，禁止再清空/重新 Ctrl+C（否则触发新验证码死循环）。
         复制前必须先关掉非验证码弹窗并让焦点命中网格，否则剪贴板空、连验证码都不触发。
@@ -1363,7 +1363,7 @@ class TradeAction:
 
         region 用固定屏幕坐标，**依赖交易窗口全屏且屏幕分辨率不变**——这也是
         _activate_trade_window 必须验证全屏的原因：窗口非全屏时坐标会错位截到空白。
-        换机器 / 改分辨率 / 改通达信字体大小时，下面注释掉的「字体大小（小）」region 需重新校准。
+        换机器 / 改分辨率 / 改交易主界面窗口字体大小时，下面注释掉的「字体大小（小）」region 需重新校准。
         """
         time.sleep(1)  # 等窗口稳定
         self.app["网上股票交易系统5.0"].click_input()
@@ -1388,7 +1388,7 @@ class TradeAction:
             return
 
         # 截图区域 (x, y, width, height)：全屏下资金股票页的网格范围。
-        # 「字体大小（小）」是旧配置（通达信字体调小时用），当前启用「大」。
+        # 「字体大小（小）」是旧配置（交易主界面窗口字体调小时用），当前启用「大」。
         # # 字体大小（小）
         # screenshot = pg.screenshot(region=(300, 40, 1850, 1000))
         # 字体大小（大）
@@ -1415,7 +1415,7 @@ class TradeAction:
             return
 
         # 截图区域 (x, y, width, height)：全屏下当日成交页的网格范围。
-        # 「字体大小（小）」是旧配置（通达信字体调小时用），当前启用「大」。
+        # 「字体大小（小）」是旧配置（交易主界面窗口字体调小时用），当前启用「大」。
         # # 字体大小（小）
         # screenshot = pg.screenshot(region=(300, 40, 850, 1000))
         # 字体大小（大）

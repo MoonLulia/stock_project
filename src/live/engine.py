@@ -57,7 +57,7 @@ last_detected_count = 0                   # 上一轮命中总数（监控增量
 # --- 多进程调参 ---
 BIND_TASK_MULTIPLIER = 40             # 每进程 bind 阶段生成的任务数（排序等分不均时可调大）
 PROC_POOL_HARD_CAP = 28                # 进程池硬上限（spawn 下每进程 ~100-200MB）
-CPU_RESERVE_CORES = 4                  # 留给 OS / Dash / 通达信 UI 的核数
+CPU_RESERVE_CORES = 4                  # 留给 OS / Dash / 交易主界面窗口 UI 的核数
 CHUNKSIZE_FACTOR = 4                   # chunksize = 股票数 / (进程数 × 此值)
 CHUNKSIZE_MAX = 100                    # 单次 pool.map 任务上限
 # ==============================================================================
@@ -132,7 +132,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
         # 32 核机器默认 31 个 → 单池本身安全（今日实盘已跑通 1 小时无崩）
         # 真正的崩溃点是【engine 常驻池 31 + precompute 临时池 31 = 62 叠加】，已在
         # scheduler.py 收盘回调前 destroy_resident_pool() 解决，此处可大胆拉满。
-        # 留 CPU_RESERVE_CORES 核给 OS/Dash 前端响应 + pywinauto 通达信 UI 操作，避免 UI 卡顿点失败。
+        # 留 CPU_RESERVE_CORES 核给 OS/Dash 前端响应 + pywinauto 交易主界面窗口 UI 操作，避免 UI 卡顿点失败。
         processes = max(1, min(cpu_count - CPU_RESERVE_CORES, PROC_POOL_HARD_CAP))
 
     from multiprocessing import get_context
@@ -409,7 +409,7 @@ def choose_stock_action(spot_df, fund_rank_df=None,
 # ==============================================================================
 # 流程：读选股CSV → 逐支重算指标（基于下单时刻最新行情）
 #       → 二次策略确认（detect_signal + should_buy）
-#       → 涨跌停精筛 → 执行买入（通达信UI + 持仓CSV原子更新 + 交易日志）
+#       → 涨跌停精筛 → 执行买入（交易主界面窗口UI + 持仓CSV原子更新 + 交易日志）
 # ==============================================================================
 def buy_stock_action(spot_df, fund_rank_df=None, stock_overrides=None):
     """【买入执行】读取选股结果 → 逐支复核 → 满足条件则执行买入。
