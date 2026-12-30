@@ -113,7 +113,12 @@ def execute_buy(
             f"买入价格:{buy_price}\n买入数量:{buy_quantity}\n"
         )
 
-        trade_action.place_buy_order(stock_code, account_type, buy_ratio, buy_quantity)
+        if not trade_action.place_buy_order(stock_code, account_type, buy_ratio, buy_quantity):
+            logger.error(
+                f"下单未执行（账户选择失败），跳过记账：[{stock_code} {stock_name}] "
+                f"策略[{strategy_name}] 账户[{account_type}]"
+            )
+            continue
 
         buy_date = datetime.now().strftime('%Y-%m-%d')
         buy_time = datetime.now().strftime('%H:%M:%S')
@@ -202,7 +207,11 @@ def execute_sell(
         f"卖出价格:{sell_price}\n卖出数量:{sell_quantity}\n"
     )
 
-    trade_action.place_sell_order(stock_code, account_type, sell_ratio, sell_quantity)
+    if not trade_action.place_sell_order(stock_code, account_type, sell_ratio, sell_quantity):
+        logger.error(
+            f"卖出下单未执行（账户选择失败），跳过记账：[{stock_code} {stock_name}] 账户[{account_type}]"
+        )
+        return
 
     sell_date = datetime.now().strftime('%Y-%m-%d')
     sell_time = datetime.now().strftime('%H:%M:%S')
@@ -288,7 +297,11 @@ def add_position(
     )
 
     buy_ratio = "1/1"
-    trade_action.place_buy_order(stock_code, account_type, buy_ratio, add_position_quantity)
+    if not trade_action.place_buy_order(stock_code, account_type, buy_ratio, add_position_quantity):
+        logger.error(
+            f"加仓下单未执行（账户选择失败），跳过记账：[{stock_code} {stock_name}] 账户[{account_type}]"
+        )
+        return
 
     add_position_date = datetime.now().strftime('%Y-%m-%d')
     add_position_time = datetime.now().strftime('%H:%M:%S')

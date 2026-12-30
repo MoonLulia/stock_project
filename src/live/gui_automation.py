@@ -25,7 +25,7 @@ from src.utils.paths import (
     ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, SCREENSHOT_DIR
 )
 from src.utils.storage import read_csv_safe
-from src.utils.account_mapping import get_account_screenshot, get_account_password
+from src.utils.account_mapping import get_account_screenshot, get_account_password, get_valid_account_keys
 from src.indicators.indicator_pipeline import build_live_indicator_df
 from src.data.loader import load_stock_spot_snapshot
 from src.data.internal_contracts import TRADE_LOG_SCHEMA
@@ -732,6 +732,15 @@ class TradeAction:
         第三段是二级菜单（列表可能意外关了），只需重开列表，不重启通达信。
         """
 
+        # 入口校验：非法 account_type（拼写错 / 漏配 / 大小写不符）立刻拦下，
+        # 绝不让它走到第三段"截图缺失还静默继续"——那会在当前已登录的错误账户下单。
+        if account_type not in get_valid_account_keys():
+            logger.error(
+                f"非法账户标识 [{account_type}]，合法值: {get_valid_account_keys()}，"
+                f"放弃选账户，避免静默错账户下单"
+            )
+            return False
+
         # ── 大循环：任何一步超时重启后，回这里重走完整三段流程 ──
         while True:
             # ── 第一段：主界面 → 登录界面 ──
@@ -789,7 +798,10 @@ class TradeAction:
                     time.sleep(1)
                     screenshot_name = get_account_screenshot(account_type)
                     if screenshot_name is None:
-                        logger.warning(f"本地映射表缺少账户 {account_type} 的截图配置，跳过账户选择")
+                        # 截图缺失 = 映射表漏配该账户，绝不能假装选成功继续下单
+                        # （否则会在当前已登录的错误账户交易）。直接阻断，让编排层放弃这笔单。
+                        logger.error(f"本地映射表缺少账户 {account_type} 的截图配置，放弃选账户")
+                        return False
                     else:
                         pt = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / screenshot_name), confidence=0.95)
                         pg.click(pt)
@@ -817,7 +829,7 @@ class TradeAction:
                     if self._is_sms_captcha_visible(login_hwnd):
                         logger.warning("⚠️ 登录触发短信验证码，按安全边界立即停手，恢复模拟账户")
                         self.start_trade_app()
-                        return
+                        return False
                     # 填入交易密码：仅当密码框为空时兜底填（xiadan 已自动填则跳过重填，见 _fill_login_password）
                     self._fill_login_password(login_hwnd, account_type)
                     if self._is_login_captcha_visible(login_hwnd):
@@ -861,6 +873,8 @@ class TradeAction:
                 break
             if need_restart:
                 continue
+
+        return True
 
 
     # ── 动作层 ── 下单操作，依赖上面所有层，被编排层依赖
@@ -1220,17 +1234,23 @@ class TradeAction:
     # ── 编排层 ── 最顶层入口，组合上面所有层，外部策略代码直接调用
 
     def place_buy_order(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
-        """买入流程编排：启动 → 选账户 → 下单（每步内部都有自己的异常兜底）"""
+        """买入流程编排：启动 → 选账户 → 下单。返回 True 仅表示流程跑通，不代表成交。"""
         self.start_trade_app()
-        self.select_account_action(account_type)
+        if not self.select_account_action(account_type):
+            logger.error(f"账户选择失败，放弃买入 {stock_code} {account_type}")
+            return False
         self._do_buy_order(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
+        return True
 
 
     def place_sell_order(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
-        """卖出流程编排：启动 → 选账户 → 下单（每步内部都有自己的异常兜底）"""
+        """卖出流程编排：启动 → 选账户 → 下单。返回 True 仅表示流程跑通，不代表成交。"""
         self.start_trade_app()
-        self.select_account_action(account_type)
+        if not self.select_account_action(account_type):
+            logger.error(f"账户选择失败，放弃卖出 {stock_code} {account_type}")
+            return False
         self._do_sell_order(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
+        return True
 
 
     # ==================== 微信消息模块 ====================

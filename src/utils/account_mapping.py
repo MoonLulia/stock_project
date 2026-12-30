@@ -30,6 +30,20 @@ def load_mapping() -> dict:
     return _mapping_cache
 
 
+_FALLBACK_ACCOUNT_KEYS = ("信达证券账户A", "信达证券账户B", "南京证券账户A", "模拟炒股账户A")
+
+
+def get_valid_account_keys() -> tuple:
+    """合法账户标识集合：优先取 toml 实际配置的 key，toml 缺失/为空时回退硬编码兜底。
+
+    用于入口校验：非法 account_type（拼写错、漏配、大小写不符）在最早阶段被拦下，
+    避免静默在错误账户下单。toml 缺失时全部拒绝（没映射表本就不该交易），
+    兜底常量保证本函数在任何情况下都返回非空集合，校验不会失效。
+    """
+    keys = tuple(load_mapping().keys())
+    return keys if keys else _FALLBACK_ACCOUNT_KEYS
+
+
 def get_account_screenshot(account_key: str) -> Optional[str]:
     """返回账户对应的本地截图文件名（真实本地命名），未配置时返回 None。"""
     entry = load_mapping().get(account_key)
@@ -74,6 +88,6 @@ def get_account_password(account_key: str) -> Optional[str]:
 
 
 __all__ = [
-    "load_mapping", "get_account_screenshot", "get_account_display_name",
-    "get_account_match_targets", "get_account_password",
+    "load_mapping", "get_valid_account_keys", "get_account_screenshot",
+    "get_account_display_name", "get_account_match_targets", "get_account_password",
 ]
