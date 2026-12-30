@@ -25,7 +25,7 @@ from src.utils.paths import (
     ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, SCREENSHOT_DIR
 )
 from src.utils.storage import read_csv_safe
-from src.utils.account_mapping import get_account_match_targets, get_account_password
+from src.utils.account_mapping import get_account_screenshot, get_account_password
 from src.indicators.indicator_pipeline import build_live_indicator_df
 from src.data.loader import load_stock_spot_snapshot
 from src.data.internal_contracts import TRADE_LOG_SCHEMA
@@ -521,63 +521,6 @@ class TradeAction:
             pass
         return found[0] if found else None
 
-    def _find_account_menu_window(self):
-        """定位点 select_account 后弹出的账户菜单：顶层 #32770、标题 'Menu'、宽 100~600 高 50~500。
-        返回 (hwnd, rect) 或 None。菜单是独立顶层窗口，必须枚举所有顶层窗口而非登录弹窗子控件。"""
-        found = []
-
-        def _cb(hwnd, _):
-            try:
-                if not win32gui.IsWindowVisible(hwnd):
-                    return
-                if win32gui.GetClassName(hwnd) != "#32770":
-                    return
-                if win32gui.GetWindowText(hwnd) != "Menu":
-                    return
-                rect = win32gui.GetWindowRect(hwnd)
-            except Exception:
-                return
-            w, h = rect[2] - rect[0], rect[3] - rect[1]
-            if 100 <= w <= 600 and 50 <= h <= 500:
-                found.append((hwnd, rect))
-
-        try:
-            win32gui.EnumWindows(_cb, None)
-        except Exception:
-            pass
-        return found[0] if found else None
-
-    def _ocr_match_account_in_menu(self, menu_rect, tail4, broker):
-        """裁剪账户菜单区域 OCR，匹配目标账户，返回点击屏幕坐标 (x, y) 或 None。
-        匹配优先级：文本(去*去空格)含账号尾号4位 → 命中；否则含证券公司名 → 命中。
-        模拟账户菜单不显示完整账号，靠券商名命中；同券商多账户时尾号优先避免歧义。"""
-        ocr = self._get_ocr_engine()
-        crop = pg.screenshot().crop(menu_rect)
-        try:
-            result, _ = ocr(np.array(crop))
-        except Exception as e:
-            logger.warning(f"账户菜单 OCR 异常: {e}")
-            return None
-        if not result:
-            logger.warning("账户菜单 OCR 无结果")
-            return None
-        items = []
-        for box, text, _score in result:
-            ys = [p[1] for p in box]
-            xs = [p[0] for p in box]
-            items.append((int(min(ys)), int(min(xs)), str(text).replace("*", "").replace(" ", "")))
-        items.sort()
-        for y, x, t in items:
-            if tail4 and tail4 in t:
-                logger.info(f"账户菜单命中(尾号{tail4}): {t!r}")
-                return menu_rect[0] + x + 100, menu_rect[1] + y + 18
-        for y, x, t in items:
-            if broker and broker in t:
-                logger.info(f"账户菜单命中(券商{broker}): {t!r}")
-                return menu_rect[0] + x + 100, menu_rect[1] + y + 18
-        logger.warning(f"账户菜单未匹配到目标(tail4={tail4!r} broker={broker!r})")
-        return None
-
     def _is_main_window_ready(self):
         """主界面就绪检测：trade_window_ready_icon.png 出现。失败安全返回 False。"""
         try:
@@ -825,25 +768,20 @@ class TradeAction:
             if need_restart:
                 continue
 
-            # ── 第三段：账户列表 → OCR 匹配目标账户并点击 ──
-            # 账户菜单是独立顶层窗口（#32770 title='Menu'），文本是自绘 CPanel，
-            # win32 读不到文字，必须裁图 OCR 匹配。二级菜单意外关了就重开，不重启通达信。
-            tail4, broker = get_account_match_targets(account_type)
-            if tail4 is None and broker is None:
-                logger.warning(f"本地映射表/账户数据缺少账户 {account_type} 的匹配线索，跳过账户选择")
+            # ── 第三段：账户列表 → 截图模板匹配选目标账户 ──
+            # 每个账户一张专属截图（account_xxx.png），模板匹配天然无歧义——绝不会错选同券商其他账户。
+            # confidence=0.9 抗分辨率/渲染抖动；截图专属，放宽阈值也不会误匹配到别的账户。
+            # 二级菜单意外关了就重开列表，不重启通达信。
             while True:
                 try:
                     time.sleep(1)
-                    if tail4 is None and broker is None:
-                        break
-                    menu = self._find_account_menu_window()
-                    if not menu:
-                        raise RuntimeError("账户菜单窗口未出现")
-                    _, menu_rect = menu
-                    click_pt = self._ocr_match_account_in_menu(menu_rect, tail4, broker)
-                    if click_pt is None:
-                        raise RuntimeError("OCR 未匹配到目标账户")
-                    pg.click(click_pt[0], click_pt[1])
+                    screenshot_name = get_account_screenshot(account_type)
+                    if screenshot_name is None:
+                        logger.warning(f"本地映射表缺少账户 {account_type} 的截图配置，跳过账户选择")
+                    else:
+                        pt = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / screenshot_name), confidence=0.9)
+                        pg.click(pt)
+                        logger.info(f"账户选择命中截图: {screenshot_name}")
                     break
                 except Exception as e:
                     logger.warning(f"选择股票账户失败,重试中... ({type(e).__name__}: {e})")

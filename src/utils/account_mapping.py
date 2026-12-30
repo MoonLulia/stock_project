@@ -48,10 +48,8 @@ def get_account_display_name(account_key: str) -> Optional[str]:
 
 
 def get_account_match_targets(account_key: str):
-    """返回账户在登录菜单 OCR 匹配所需的线索：(资金账户尾号4位, 证券公司名)。
+    """返回账户的 (资金账户尾号4位, 证券公司名)，供测试验证读取账号用。
 
-    登录菜单文本格式如「信达证券-8300****1638」：优先用账号尾号精确命中，
-    尾号无法命中（如模拟账户菜单不显示完整账号）时回退到券商名匹配。
     只读「资金账户」「证券公司」两列，绝不读取交易密码。
     account_key 缺失 / 映射表无 display_name / CSV 无对应行 → 返回 (None, None)。
     """
