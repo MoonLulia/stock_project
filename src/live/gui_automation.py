@@ -712,7 +712,7 @@ class TradeAction:
         四段流程：
         第一段：主界面 → 点 login_account.png 进入登录界面
         第二段：登录界面 → 点 select_account.png 打开账户下拉列表
-        第三段：账户列表 → 裁图 OCR 匹配目标账户（账号尾号优先 / 券商名回退）并点击
+        第三段：账户列表 → 专属截图模板匹配选目标账户（confidence=0.95，见下方说明）并点击
         第四段：选完账户 → 若触发登录验证码则自动解题；无验证码则点「登录」提交
                 （模拟账户白名单会自动登录，本段可能直接跳过）
 
@@ -769,9 +769,11 @@ class TradeAction:
                 continue
 
             # ── 第三段：账户列表 → 截图模板匹配选目标账户 ──
-            # 每个账户一张专属截图（account_xxx.png），模板匹配天然无歧义——绝不会错选同券商其他账户。
-            # confidence=0.9 抗分辨率/渲染抖动；截图专属，放宽阈值也不会误匹配到别的账户。
-            # 二级菜单意外关了就重开列表，不重启通达信。
+            # 每个账户一张专属截图（account_xxx.png），模板匹配不会错选同券商其他账户——
+            # 但前提是 confidence 必须设得足够高。实测信达A/B两张截图 NCC 相似度 0.92，
+            # 阈值若 ≤0.92，信达B的模板会同时命中上方的信达A那行，locateCenterOnScreen
+            # 返回第一个(上方)=信达A → 静默错选账户。故固定 0.95：正确匹配≈0.98(抖动后仍>0.95)，
+            # 误匹配相邻行≈0.92(<0.95 被过滤)。二级菜单意外关了就重开列表，不重启通达信。
             while True:
                 try:
                     time.sleep(1)
@@ -779,7 +781,7 @@ class TradeAction:
                     if screenshot_name is None:
                         logger.warning(f"本地映射表缺少账户 {account_type} 的截图配置，跳过账户选择")
                     else:
-                        pt = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / screenshot_name), confidence=0.9)
+                        pt = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / screenshot_name), confidence=0.95)
                         pg.click(pt)
                         logger.info(f"账户选择命中截图: {screenshot_name}")
                     break
