@@ -34,22 +34,6 @@ from src.utils.code_normalize import coerce_code
 logger = logging.getLogger(__name__)
 
 
-def _send_wechat_msg():
-    """发送微信消息（替代 pg.hotkey('alt', 's') 的手动按键序列）
-
-    pyautogui.hotkey('alt', 's') 在 Windows + Electron 微信上偶尔会出现
-    alt 提前释放、单独的 's' 键被注入到输入框的问题。
-    这里手动控制按下/释放顺序，确保组合键原子执行。
-    """
-    pg.keyDown('alt')
-    time.sleep(0.05)
-    pg.keyDown('s')
-    time.sleep(0.05)
-    pg.keyUp('s')
-    time.sleep(0.05)
-    pg.keyUp('alt')
-
-
 # ==================== 交易执行器类 ====================
 class TradeAction:
     """交易软件自动化操作类"""
@@ -1255,6 +1239,22 @@ class TradeAction:
 
     # ==================== 微信消息模块 ====================
 
+    @staticmethod
+    def _send_wechat_msg():
+        """发送微信消息（替代 pg.hotkey('alt', 's') 的手动按键序列）
+
+        pyautogui.hotkey('alt', 's') 在 Windows + Electron 微信上偶尔会出现
+        alt 提前释放、单独的 's' 键被注入到输入框的问题。
+        这里手动控制按下/释放顺序，确保组合键原子执行。
+        """
+        pg.keyDown('alt')
+        time.sleep(0.05)
+        pg.keyDown('s')
+        time.sleep(0.05)
+        pg.keyUp('s')
+        time.sleep(0.05)
+        pg.keyUp('alt')
+
     def start_message_app(self):
         while True:
             try:
@@ -1328,7 +1328,7 @@ class TradeAction:
         pg.hotkey('ctrl', 'v')
 
         # 发送消息
-        _send_wechat_msg()
+        self._send_wechat_msg()
 
 
     def take_stock_screenshots(self):
@@ -1402,14 +1402,14 @@ class TradeAction:
         time.sleep(1)
         pg.hotkey('ctrl', 'v')
         # 发送消息
-        _send_wechat_msg()
+        self._send_wechat_msg()
 
         # 复制图片到剪贴板
         self.copy_image_to_clipboard(SCREENSHOT_DIR / "today_trade_log.png")
         time.sleep(1)
         pg.hotkey('ctrl', 'v')
         # 发送消息
-        _send_wechat_msg()
+        self._send_wechat_msg()
 
 
     def send_trade_log(self):
@@ -1492,7 +1492,7 @@ class TradeAction:
                 pg.hotkey('ctrl', 'v')
 
         # 发送消息
-        _send_wechat_msg()
+        self._send_wechat_msg()
 
 
     def send_current_trade_message(self, stock_code, stock_name, account_type, strategy_name, trade_type, trade_reason, trade_price, trade_quantity, trade_time):
@@ -1512,7 +1512,7 @@ class TradeAction:
         pg.hotkey('ctrl', 'v')
 
         # 发送消息
-        _send_wechat_msg()
+        self._send_wechat_msg()
 
 
     def copy_image_to_clipboard(self, image_path):
