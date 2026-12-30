@@ -27,14 +27,11 @@ def get_account_cards():
     cards = []
     for row in df.itertuples(index=False):
         acc = row.账户类型
-        total = row.总资产
-        color = "success" if total > 100000 else "primary"
         cards.append(
             dbc.Col(
                 dbc.Card(
                     dbc.CardBody([
                         html.H5(acc, className="card-title"),
-                        html.H6(f"总资产: ¥{total:,.2f}", className=f"text-{color}"),
                         html.P(f"可用余额: ¥{row.可用余额:,.2f}", className="card-text text-muted"),
                     ]),
                     className="shadow-sm h-100 border-left border-4 border-primary",

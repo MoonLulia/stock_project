@@ -35,7 +35,6 @@
 ACCOUNT_SCHEMA = {
     '账户类型': str,
     '可用余额': float,
-    '总资产': float,
 }
 
 # position_data.csv — 当前持仓明细

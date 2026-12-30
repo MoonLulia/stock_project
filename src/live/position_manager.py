@@ -15,8 +15,6 @@ from src.rules.fees import (
     calc_max_buy_units,
     calc_buy_total_cost,
     calc_sell_proceeds_and_profit,
-    calc_buy_fees,
-    calc_sell_fees,
 )
 from src.utils.storage import atomic_write_csv, read_csv_safe
 from src.strategies import get_strategy_class
@@ -55,16 +53,13 @@ def execute_buy(
 
         account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_SCHEMA)
         account_row = account_df[account_df['账户类型'] == account_type].iloc[0]
-        total_assets, available_funds = account_row['总资产'], account_row['可用余额']
+        available_funds = account_row['可用余额']
 
         position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
         filtered_df = position_df[position_df['账户类型'] == account_type]
 
         buy_available_funds = available_funds * ratio
         buy_quantity, actual_cost = calc_max_buy_units(buy_available_funds, buy_price, position_ratio=1.0)
-
-        trade_amount, _ = calc_buy_total_cost(buy_price, buy_quantity)
-        commission, transfer_fee, total_buy_fee = calc_buy_fees(trade_amount)
 
         if buy_quantity <= 0:
             logger.warning(
@@ -149,7 +144,6 @@ def execute_buy(
         atomic_write_csv(updated_positions, RUNTIME_POSITION_DATA_CSV)
 
         account_df.loc[account_df['账户类型'] == account_type, '可用余额'] = round(available_funds - actual_cost, 2)
-        account_df.loc[account_df['账户类型'] == account_type, '总资产'] = round(total_assets - total_buy_fee, 2)
         assert set(account_df.columns) == set(ACCOUNT_SCHEMA), f"RUNTIME_ACCOUNT_DATA_CSV 列不匹配: 缺少 {set(ACCOUNT_SCHEMA) - set(account_df.columns)}, 多余 {set(account_df.columns) - set(ACCOUNT_SCHEMA)}"
         atomic_write_csv(account_df, RUNTIME_ACCOUNT_DATA_CSV)
 
@@ -191,11 +185,9 @@ def execute_sell(
     else:
         sell_quantity = buy_quantity
 
-    trade_amount, actual_proceeds, sell_part_cost, actual_profit = calc_sell_proceeds_and_profit(
+    _, actual_proceeds, _, _ = calc_sell_proceeds_and_profit(
         sell_price, sell_quantity, buy_total_cost_all, buy_quantity
     )
-
-    commission, transfer_fee, stamp_tax, total_sell_fee = calc_sell_fees(trade_amount)
 
     if (sell_quantity <= 0):
         return
@@ -242,7 +234,6 @@ def execute_sell(
         position_df.loc[stock_code_mask, '买入数量'] = remaining_quantity
         position_df.loc[stock_code_mask, '今日卖出状态'] = 1
 
-    account_df.loc[account_mask, '总资产'] = round(account_df.loc[account_mask, '总资产'] + actual_profit, 2)
     account_df.loc[account_mask, '可用余额'] = round(account_df.loc[account_mask, '可用余额'] + actual_proceeds, 2)
 
     assert set(position_df.columns) == set(POSITION_SCHEMA), f"RUNTIME_POSITION_DATA_CSV 列不匹配: 缺少 {set(POSITION_SCHEMA) - set(position_df.columns)}, 多余 {set(position_df.columns) - set(POSITION_SCHEMA)}"
@@ -274,7 +265,7 @@ def add_position(
 
     account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_SCHEMA)
     account_row = account_df[account_df['账户类型'] == account_type].iloc[0]
-    total_assets, available_funds = account_row['总资产'], account_row['可用余额']
+    available_funds = account_row['可用余额']
     if available_funds < 1000:
         return
 
@@ -284,8 +275,7 @@ def add_position(
         return
 
     buy_price = new_buy_price
-    trade_amount, total_cost = calc_buy_total_cost(buy_price, add_position_quantity)
-    commission, transfer_fee, total_buy_fee = calc_buy_fees(trade_amount)
+    _, total_cost = calc_buy_total_cost(buy_price, add_position_quantity)
     if total_cost > available_funds:
         return
 
@@ -315,7 +305,6 @@ def add_position(
     atomic_write_csv(position_df, RUNTIME_POSITION_DATA_CSV)
 
     account_df.loc[account_df['账户类型'] == account_type, '可用余额'] = round(available_funds - total_cost, 2)
-    account_df.loc[account_df['账户类型'] == account_type, '总资产'] = round(total_assets - total_buy_fee, 2)
     assert set(account_df.columns) == set(ACCOUNT_SCHEMA), f"RUNTIME_ACCOUNT_DATA_CSV 列不匹配: 缺少 {set(ACCOUNT_SCHEMA) - set(account_df.columns)}, 多余 {set(account_df.columns) - set(ACCOUNT_SCHEMA)}"
     atomic_write_csv(account_df, RUNTIME_ACCOUNT_DATA_CSV)
 

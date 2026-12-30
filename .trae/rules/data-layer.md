@@ -182,7 +182,7 @@ fetcher 返回 df（akshare 原始 dtype）
 
 | 路径 | 内容 | 写入方 |
 |------|------|--------|
-| `market_data/runtime/account_data.csv` | 账户资金/总资产 | `src/live/position_manager.py` |
+| `market_data/runtime/account_data.csv` | 账户资金/可用余额 | `src/live/position_manager.py` |
 | `market_data/runtime/position_data.csv` | 当前持仓明细 | ↑ |
 | `market_data/runtime/trade_log.csv` | 买卖交易记录 | ↑ |
 | `market_data/runtime/chosen_stock.csv` | 选股结果 | `src/live/engine.py` |
