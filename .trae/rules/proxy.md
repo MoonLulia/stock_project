@@ -34,9 +34,9 @@ globs: "src/proxy/**/*.py, src/utils/proxy_config.py, src/utils/account_mapping.
 - position_manager.py 各层 guard 的账户匹配
 - runtime CSV 的「账户类型」列、交易日志文本
 
-**加载模块**：`src/utils/account_mapping.py`。`load_mapping()` 首次调用才读文件并缓存整表；`get_account_screenshot(account_key)` / `get_account_display_name(account_key)` 查表返回真实值。本地 `account_mapping.toml` 缺失时静默降级返回 None（不抛错），保证新 clone 者无本地映射也能启动。
+**加载模块**：`src/utils/account_mapping.py`。`load_mapping()` 首次调用才读文件并缓存整表；`get_account_screenshot(account_key)` / `get_account_display_name(account_key)` 查表返回真实值；`get_account_match_targets(account_key)` 查 `account_core_data.csv` 返回 `(资金账户尾号4位, 证券公司名)` 用于登录菜单 OCR 匹配，**只读「资金账户」「证券公司」两列，绝不读取交易密码**。本地 `account_mapping.toml` / `account_core_data.csv` 缺失时静默降级返回 None（不抛错），保证新 clone 者无本地映射也能启动。
 
-**唯一消费点**：`src/live/gui_automation.py` 的 `select_account_action()` 用 `get_account_screenshot(account_type)` 查真实截图文件名；映射缺失时打 warning 并跳过账户选择。真实显示名仅用于向用户展示，不参与任何业务逻辑判定。
+**唯一消费点**：`src/live/gui_automation.py` 的 `select_account_action()` 用 `get_account_match_targets(account_type)` 取账号尾号 + 券商名，裁账户菜单 OCR 匹配目标账户；线索缺失时打 warning 并跳过账户选择（交后续超时重启兜底）。真实显示名仅用于向用户展示，不参与任何业务逻辑判定。`account_core_data.csv` 含真实资金账户/券商，是敏感文件，已在 `.gitignore` + push 前检查清单双重防护，绝不进 git。
 
 > 历史敏感内容清除（git filter-repo）见技能 `git-history-sanitize`。
 

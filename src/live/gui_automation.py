@@ -25,7 +25,7 @@ from src.utils.paths import (
     ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, SCREENSHOT_DIR
 )
 from src.utils.storage import read_csv_safe
-from src.utils.account_mapping import get_account_screenshot
+from src.utils.account_mapping import get_account_match_targets
 from src.indicators.indicator_pipeline import build_live_indicator_df
 from src.data.loader import load_stock_spot_snapshot
 from src.data.internal_contracts import TRADE_LOG_SCHEMA
@@ -476,13 +476,218 @@ class TradeAction:
 
     # ── 导航层 ── 账户切换，依赖基础设施层，被动作层和编排层依赖
 
+    # -------- 登录弹窗 / 账户菜单定位辅助 --------
+
+    def _find_login_dialog(self):
+        """定位登录弹窗：顶层 #32770 空标题、宽 800~1000 高 500~650，且子控件含可见 Button「登录」。
+        返回 (hwnd, rect) 或 None。靠「含可见登录按钮」与复制验证码弹窗（只含确定/取消）区分。"""
+        found = []
+
+        def _cb(hwnd, _):
+            try:
+                if not win32gui.IsWindowVisible(hwnd):
+                    return
+                if win32gui.GetClassName(hwnd) != "#32770":
+                    return
+                if win32gui.GetWindowText(hwnd):
+                    return
+                rect = win32gui.GetWindowRect(hwnd)
+            except Exception:
+                return
+            w, h = rect[2] - rect[0], rect[3] - rect[1]
+            if not (800 <= w <= 1000 and 500 <= h <= 650):
+                return
+            kids = []
+            try:
+                win32gui.EnumChildWindows(hwnd, lambda c, _: kids.append(c), None)
+            except Exception:
+                return
+            for c in kids:
+                try:
+                    if win32gui.GetClassName(c) == "Button" and win32gui.IsWindowVisible(c) \
+                            and (win32gui.GetWindowText(c) or "") == "登录":
+                        found.append((hwnd, rect))
+                        return
+                except Exception:
+                    pass
+
+        try:
+            win32gui.EnumWindows(_cb, None)
+        except Exception:
+            pass
+        return found[0] if found else None
+
+    def _find_account_menu_window(self):
+        """定位点 select_account 后弹出的账户菜单：顶层 #32770、标题 'Menu'、宽 100~600 高 50~500。
+        返回 (hwnd, rect) 或 None。菜单是独立顶层窗口，必须枚举所有顶层窗口而非登录弹窗子控件。"""
+        found = []
+
+        def _cb(hwnd, _):
+            try:
+                if not win32gui.IsWindowVisible(hwnd):
+                    return
+                if win32gui.GetClassName(hwnd) != "#32770":
+                    return
+                if win32gui.GetWindowText(hwnd) != "Menu":
+                    return
+                rect = win32gui.GetWindowRect(hwnd)
+            except Exception:
+                return
+            w, h = rect[2] - rect[0], rect[3] - rect[1]
+            if 100 <= w <= 600 and 50 <= h <= 500:
+                found.append((hwnd, rect))
+
+        try:
+            win32gui.EnumWindows(_cb, None)
+        except Exception:
+            pass
+        return found[0] if found else None
+
+    def _ocr_match_account_in_menu(self, menu_rect, tail4, broker):
+        """裁剪账户菜单区域 OCR，匹配目标账户，返回点击屏幕坐标 (x, y) 或 None。
+        匹配优先级：文本(去*去空格)含账号尾号4位 → 命中；否则含证券公司名 → 命中。
+        模拟账户菜单不显示完整账号，靠券商名命中；同券商多账户时尾号优先避免歧义。"""
+        ocr = self._get_ocr_engine()
+        crop = pg.screenshot().crop(menu_rect)
+        try:
+            result, _ = ocr(np.array(crop))
+        except Exception as e:
+            logger.warning(f"账户菜单 OCR 异常: {e}")
+            return None
+        if not result:
+            logger.warning("账户菜单 OCR 无结果")
+            return None
+        items = []
+        for box, text, _score in result:
+            ys = [p[1] for p in box]
+            xs = [p[0] for p in box]
+            items.append((int(min(ys)), int(min(xs)), str(text).replace("*", "").replace(" ", "")))
+        items.sort()
+        for y, x, t in items:
+            if tail4 and tail4 in t:
+                logger.info(f"账户菜单命中(尾号{tail4}): {t!r}")
+                return menu_rect[0] + x + 100, menu_rect[1] + y + 18
+        for y, x, t in items:
+            if broker and broker in t:
+                logger.info(f"账户菜单命中(券商{broker}): {t!r}")
+                return menu_rect[0] + x + 100, menu_rect[1] + y + 18
+        logger.warning(f"账户菜单未匹配到目标(tail4={tail4!r} broker={broker!r})")
+        return None
+
+    def _is_main_window_ready(self):
+        """主界面就绪检测：trade_window_ready_icon.png 出现。失败安全返回 False。"""
+        try:
+            return bool(pg.locateOnScreen(
+                str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8))
+        except Exception:
+            return False
+
+    def _is_login_captcha_visible(self, login_hwnd):
+        """检测登录弹窗内登录验证码是否已触发：可见 Static/ComboBox 文本含「验证码」。
+        登录弹窗默认含两个隐藏的「验证码」控件（top>800），必须判 is_visible 过滤。"""
+        vis = []
+
+        def _cb(hwnd, _):
+            try:
+                if not win32gui.IsWindowVisible(hwnd):
+                    return
+                cls = win32gui.GetClassName(hwnd)
+                if cls not in ("Static", "ComboBox"):
+                    return
+                t = (win32gui.GetWindowText(hwnd) or "").replace(" ", "")
+                if "验证码" in t:
+                    vis.append(t)
+            except Exception:
+                pass
+
+        try:
+            win32gui.EnumChildWindows(login_hwnd, _cb, None)
+        except Exception:
+            pass
+        return bool(vis)
+
+    def _find_login_captcha_edit(self, login_hwnd):
+        """定位登录验证码输入框：登录弹窗内 top 最大的可见 Edit（账号/密码框在其上方）。"""
+        try:
+            dlg = Application(backend="win32").connect(handle=login_hwnd).window(handle=login_hwnd)
+        except Exception:
+            return None
+        candidates = []
+        for ctrl in dlg.descendants():
+            try:
+                if ctrl.class_name() == "Edit" and ctrl.is_visible():
+                    candidates.append((ctrl.rectangle().top, ctrl))
+            except Exception:
+                pass
+        if not candidates:
+            return None
+        candidates.sort(key=lambda x: x[0])
+        return candidates[-1][1]
+
+    def _solve_login_captcha(self, login_hwnd, max_retries=3):
+        """登录验证码解题：定位图片 → OCR 多变体 → 填入 → 点登录 → 校验主界面，最多 max_retries 次。
+        每次未成功主动点图刷新换码，避免同图反复 OCR 死循环。返回 True=主界面就绪。"""
+        try:
+            dlg = Application(backend="win32").connect(handle=login_hwnd).window(handle=login_hwnd)
+        except Exception as e:
+            logger.warning(f"连接登录弹窗失败: {e}")
+            return False
+        for attempt in range(1, max_retries + 1):
+            img_rect = self._find_captcha_image_rect(login_hwnd)
+            if not img_rect:
+                logger.info(f"登录验证码第{attempt}次：未定位到图片，等1s")
+                time.sleep(1)
+                continue
+            code = self._ocr_captcha_code(img_rect)
+            if not code or len(code) < 3:
+                logger.info(f"登录验证码第{attempt}次：OCR 无有效码({code!r})，刷新换码")
+                try:
+                    pg.click((img_rect[0] + img_rect[2]) // 2, (img_rect[1] + img_rect[3]) // 2)
+                except Exception:
+                    pass
+                time.sleep(1.5)
+                continue
+            edit = self._find_login_captcha_edit(login_hwnd)
+            if edit is None:
+                logger.warning(f"登录验证码第{attempt}次：未定位到输入框")
+                time.sleep(1)
+                continue
+            try:
+                edit.set_edit_text("")
+                time.sleep(0.15)
+                edit.type_keys(code, with_spaces=False)
+            except Exception as e:
+                logger.warning(f"登录验证码输入失败: {e}")
+                time.sleep(1)
+                continue
+            time.sleep(0.4)
+            try:
+                dlg.child_window(title="登录", class_name="Button").click_input()
+            except Exception as e:
+                logger.warning(f"点登录按钮失败: {e}")
+                continue
+            time.sleep(3)
+            if self._is_main_window_ready():
+                logger.info(f"✅ 登录验证码第{attempt}次解题成功 code={code!r}")
+                return True
+            logger.info(f"登录验证码第{attempt}次 code={code!r} 未成功，刷新换码重试")
+            try:
+                pg.click((img_rect[0] + img_rect[2]) // 2, (img_rect[1] + img_rect[3]) // 2)
+            except Exception:
+                pass
+            time.sleep(1.5)
+        logger.warning(f"登录验证码达到最大重试 {max_retries} 次，停止")
+        return False
+
     def select_account_action(self, account_type):
         """切换股票账户（start_trade_app 已保证通达信在主界面）
 
-        三段流程：
+        四段流程：
         第一段：主界面 → 点 login_account.png 进入登录界面
         第二段：登录界面 → 点 select_account.png 打开账户下拉列表
-        第三段：账户列表 → 点 account_xxx.png 登录目标账户
+        第三段：账户列表 → 裁图 OCR 匹配目标账户（账号尾号优先 / 券商名回退）并点击
+        第四段：选完账户 → 若触发登录验证码则自动解题；无验证码则点「登录」提交
+                （模拟账户白名单会自动登录，本段可能直接跳过）
 
         超时重启策略：任何一步等 30s 还找不到图片
         → start_trade_app 重启（杀干净 + 拉全新实例 + 等自动登录完成）
@@ -536,28 +741,56 @@ class TradeAction:
             if need_restart:
                 continue
 
-            # ── 第三段：账户列表 → 选择目标账户 ──
-            # 二级菜单（列表可能意外关了），重开列表即可，不重启通达信
+            # ── 第三段：账户列表 → OCR 匹配目标账户并点击 ──
+            # 账户菜单是独立顶层窗口（#32770 title='Menu'），文本是自绘 CPanel，
+            # win32 读不到文字，必须裁图 OCR 匹配。二级菜单意外关了就重开，不重启通达信。
+            tail4, broker = get_account_match_targets(account_type)
+            if tail4 is None and broker is None:
+                logger.warning(f"本地映射表/账户数据缺少账户 {account_type} 的匹配线索，跳过账户选择")
             while True:
                 try:
                     time.sleep(1)
-                    screenshot_name = get_account_screenshot(account_type)
-                    if screenshot_name is None:
-                        logger.warning(f"本地映射表缺少账户 {account_type} 的截图配置，跳过账户选择")
-                    else:
-                        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / screenshot_name), confidence=0.95))
+                    if tail4 is None and broker is None:
+                        break
+                    menu = self._find_account_menu_window()
+                    if not menu:
+                        raise RuntimeError("账户菜单窗口未出现")
+                    _, menu_rect = menu
+                    click_pt = self._ocr_match_account_in_menu(menu_rect, tail4, broker)
+                    if click_pt is None:
+                        raise RuntimeError("OCR 未匹配到目标账户")
+                    pg.click(click_pt[0], click_pt[1])
                     break
                 except Exception as e:
-                    logger.warning(f"选择股票账户失败,重试中... ({type(e).__name__})")
+                    logger.warning(f"选择股票账户失败,重试中... ({type(e).__name__}: {e})")
                     time.sleep(1)
                     try:
                         box = pg.locateOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8)
                         pg.click(box)
                         pg.moveTo(box.left - 50, box.top + box.height // 2)
+                        time.sleep(1)
                     except Exception:
                         pass
 
-            # 三段全部成功 → 等交易主界面完全渲染好再往下走
+            # ── 第四段：选完账户后处理登录（验证码解题 / 点登录）──
+            # 模拟账户白名单会自动登录进主界面；真实账户需点「登录」，风控触发时先解验证码。
+            time.sleep(2)
+            if not self._is_main_window_ready():
+                login = self._find_login_dialog()
+                if login:
+                    login_hwnd, _ = login
+                    if self._is_login_captcha_visible(login_hwnd):
+                        logger.info("登录触发验证码，自动解题")
+                        self._solve_login_captcha(login_hwnd)
+                    else:
+                        try:
+                            dlg = Application(backend="win32").connect(handle=login_hwnd).window(handle=login_hwnd)
+                            dlg.child_window(title="登录", class_name="Button").click_input()
+                            logger.info("已点击登录按钮")
+                        except Exception as e:
+                            logger.warning(f"点登录按钮失败: {e}")
+
+            # 四段全部成功 → 等交易主界面完全渲染好再往下走
             first_fail = None
             confirm_ok = False
             while True:

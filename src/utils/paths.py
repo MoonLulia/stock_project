@@ -41,6 +41,9 @@ ZZ500_PARQUET = INDEX_CONS_DIR / "zz500.parquet"
 ZZ1000_PARQUET = INDEX_CONS_DIR / "zz1000.parquet"
 ZZ2000_PARQUET = INDEX_CONS_DIR / "zz2000.parquet"
 
+# -------- 账户核心数据（CSV，含真实资金账户/券商，敏感，已在 .gitignore） --------
+ACCOUNT_CORE_DATA_CSV = PROJECT_ROOT / "account_core_data.csv"
+
 # -------- 运行时数据（CSV，保留人类可读性） --------
 RUNTIME_ACCOUNT_DATA_CSV = MARKET_DATA_RUNTIME_DIR / "account_data.csv"
 RUNTIME_POSITION_DATA_CSV = MARKET_DATA_RUNTIME_DIR / "position_data.csv"
