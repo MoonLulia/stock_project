@@ -65,7 +65,6 @@ class TradeAction:
             # 找不到或出错就认为没出现Begin failed!窗口，返回False
             return False
 
-
     def exit_ipo_subscription_window(self):
         """关闭意外跳出的一键打新窗口"""
 
@@ -933,7 +932,6 @@ class TradeAction:
                 self.start_trade_app()
                 self.select_account_action(account_type)
 
-
     def _do_sell_order(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
         """执行卖出操作
 
@@ -1226,7 +1224,6 @@ class TradeAction:
         self._do_buy_order(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
         return True
 
-
     def place_sell_order(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
         """卖出流程编排：启动 → 选账户 → 下单。返回 True 仅表示流程跑通，不代表成交。"""
         self.start_trade_app()
@@ -1267,7 +1264,6 @@ class TradeAction:
             except Exception as e:
                 logger.warning(f"唤醒微信失败,重试中... ({type(e).__name__})")
 
-
     def find_message_target(self):
         while True:
             try:
@@ -1297,7 +1293,6 @@ class TradeAction:
                 # 启动微信页面
                 self.start_message_app()
 
-
     def select_text_bars(self):
         while True:
             try:
@@ -1311,7 +1306,6 @@ class TradeAction:
                 self.start_message_app()
                 # 找到目标对象
                 self.find_message_target()
-
 
     def send_current_date(self):
         # 启动微信页面
@@ -1329,7 +1323,6 @@ class TradeAction:
 
         # 发送消息
         self._send_wechat_msg()
-
 
     def take_stock_screenshots(self):
         # 股票截屏操作
@@ -1388,7 +1381,6 @@ class TradeAction:
         screenshot = pg.screenshot(region=(300, 40, 1130, 1000))
         screenshot.save(str(SCREENSHOT_DIR / "today_trade_log.png"))
 
-
     def send_stock_screenshots(self):
         # 启动微信页面
         self.start_message_app()
@@ -1411,11 +1403,9 @@ class TradeAction:
         # 发送消息
         self._send_wechat_msg()
 
-
     def send_trade_log(self):
         # 执行股票实时行情数据获取操作（本地读取）
         spot_df = load_stock_spot_snapshot().set_index('stock_code', drop=False)
-
 
         # 启动微信页面
         self.start_message_app()
@@ -1473,8 +1463,6 @@ class TradeAction:
                     float_profit_ratio_decimal = 0.0
                 float_profit_ratio_display = f"{float_profit_ratio_decimal * 100:.2f}%"
 
-
-
                 # 交易记录发送次数为1时，执行以下代码
                 trade_log_sent_times += 1
                 if trade_log_sent_times == 1:
@@ -1494,7 +1482,6 @@ class TradeAction:
         # 发送消息
         self._send_wechat_msg()
 
-
     def send_current_trade_message(self, stock_code, stock_name, account_type, strategy_name, trade_type, trade_reason, trade_price, trade_quantity, trade_time):
         # 启动微信页面
         self.start_message_app()
@@ -1513,7 +1500,6 @@ class TradeAction:
 
         # 发送消息
         self._send_wechat_msg()
-
 
     def copy_image_to_clipboard(self, image_path):
         """
