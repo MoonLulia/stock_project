@@ -35,7 +35,7 @@ def get_account_screenshot(account_key: str) -> Optional[str]:
     entry = load_mapping().get(account_key)
     if entry is None:
         return None
-    return entry.get("screenshot")
+    return entry.get("account_select_screenshot")
 
 
 def get_account_display_name(account_key: str) -> Optional[str]:
@@ -49,13 +49,13 @@ def get_account_display_name(account_key: str) -> Optional[str]:
 def get_account_match_targets(account_key: str):
     """返回账户的 (资金账户尾号4位, 证券公司名)，供测试验证读取账号用。
 
-    只读 account_no / broker 两字段，绝不读取交易密码。
+    只读 fund_account_no / broker 两字段，绝不读取交易密码。
     account_key 缺失 / 未配置 → 返回 (None, None)。
     """
     entry = load_mapping().get(account_key)
     if entry is None:
         return None, None
-    acct = (entry.get("account_no") or "").strip()
+    acct = (entry.get("fund_account_no") or "").strip()
     broker = (entry.get("broker") or "").strip()
     return (acct[-4:] if acct else None), (broker or None)
 
@@ -69,7 +69,7 @@ def get_account_password(account_key: str) -> Optional[str]:
     entry = load_mapping().get(account_key)
     if entry is None:
         return None
-    pwd = (entry.get("password") or "").strip()
+    pwd = (entry.get("trade_password") or "").strip()
     return pwd or None
 
 
