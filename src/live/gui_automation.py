@@ -611,15 +611,25 @@ class TradeAction:
         return candidates[1][1] if len(candidates) >= 2 else None
 
     def _fill_login_password(self, login_hwnd, account_type):
-        """填入交易密码到登录密码框。xiadan 不自动填真实账户密码，必须手动填。
-        密码仅在内存流转，绝不打日志/写文件/落盘。取不到密码或定位不到框则跳过（登录会失败，但不填错东西）。"""
-        password = get_account_password(account_type)
-        if not password:
-            logger.warning(f"未取到账户 {account_type} 的交易密码，跳过填密码（登录可能失败）")
-            return
+        """填入交易密码到登录密码框。仅当密码框为空时才填——xiadan 通常会记住并自动填入
+        交易密码（实测：常态选完账户即自动登录，第四段整段跳过），只有被验证码/风控卡住
+        且密码框为空时才需要我们兜底。若 xiadan 已填，绝不重填，避免用 CSV 里可能过期的
+        密码覆盖掉正确密码。密码仅在内存流转，绝不打日志/写文件/落盘。"""
         edit = self._find_login_password_edit(login_hwnd)
         if edit is None:
             logger.warning("未定位到登录密码输入框，跳过填密码")
+            return
+        # 先看密码框是否已有内容：xiadan 已自动填就跳过；读文本异常也保守跳过，不破坏已有内容
+        try:
+            existing = (win32gui.GetWindowText(edit.handle) or "").strip()
+        except Exception:
+            existing = ""
+        if existing:
+            logger.info(f"账户 {account_type} 密码框已有内容（xiadan 已填），跳过重填")
+            return
+        password = get_account_password(account_type)
+        if not password:
+            logger.warning(f"未取到账户 {account_type} 的交易密码，跳过填密码（登录可能失败）")
             return
         try:
             win32gui.ShowWindow(login_hwnd, win32con.SW_RESTORE)
@@ -808,7 +818,7 @@ class TradeAction:
                         logger.warning("⚠️ 登录触发短信验证码，按安全边界立即停手，恢复模拟账户")
                         self.start_trade_app()
                         return
-                    # 填入交易密码：xiadan 不自动填真实账户密码，必须手动填（模拟账户已自动登录进主界面，不会走到这）
+                    # 填入交易密码：仅当密码框为空时兜底填（xiadan 已自动填则跳过重填，见 _fill_login_password）
                     self._fill_login_password(login_hwnd, account_type)
                     if self._is_login_captcha_visible(login_hwnd):
                         logger.info("登录触发图形验证码，自动解题")
