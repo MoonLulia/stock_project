@@ -311,17 +311,24 @@ class TradeAction:
 
     def _activate_trade_window(self):
         """connect + set_focus + maximize + ShowWindow，确保交易窗口全屏置顶。
-        所有路径最终都会调这个，保证截图/点击坐标基于全屏。"""
-        self.app = Application(backend='win32').connect(path='xiadan.exe')
-        self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
-        self.trade_window.wait('exists', timeout=10)
-        try: self.trade_window.set_focus()
-        except Exception: pass
-        time.sleep(0.3)
-        self._maximize_and_verify()
-        try: win32gui.ShowWindow(self.trade_window.handle, win32con.SW_SHOW)
-        except Exception: pass
-        time.sleep(1)
+        所有路径最终都会调这个，保证截图/点击坐标基于全屏。
+        失败安全：connect/window/wait 抛异常时只打 warning 返回 False，不抛出——
+        外层调完都有就绪检测兜底，这里是加速而非唯一判据。返回 True 表示成功。"""
+        try:
+            self.app = Application(backend='win32').connect(path='xiadan.exe')
+            self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
+            self.trade_window.wait('exists', timeout=10)
+            try: self.trade_window.set_focus()
+            except Exception: pass
+            time.sleep(0.3)
+            self._maximize_and_verify()
+            try: win32gui.ShowWindow(self.trade_window.handle, win32con.SW_SHOW)
+            except Exception: pass
+            time.sleep(1)
+            return True
+        except Exception as e:
+            logger.warning(f"激活交易主界面窗口失败: {e}")
+            return False
 
     def _is_trade_window_fullscreen(self):
         """窗口矩形是否占满屏幕（宽高均 ≥ 屏幕 90%）。
@@ -387,19 +394,13 @@ class TradeAction:
                 # ── ①【最轻·99%常态】就绪图标已在屏幕 → 窗口已可见，激活即返回，不碰进程 ──
                 if self._is_main_window_ready():
                     logger.info("交易主界面窗口已就绪，激活窗口")
-                    try:
-                        self._activate_trade_window()
-                    except Exception:
-                        pass
+                    self._activate_trade_window()
                     return
 
                 # ── ②【中间·进程活着但窗口不可见】先激活 + 再测图标验证，救不活才杀进程 ──
                 if self._is_xiadan_running():
                     logger.info("xiadan 进程存在，尝试激活交易窗口到前台")
-                    try:
-                        self._activate_trade_window()
-                    except Exception as e:
-                        logger.warning(f"激活已有窗口失败: {e}")
+                    self._activate_trade_window()
 
                     # 拉到前台后再测 trade_window_ready_icon
                     if self._is_main_window_ready():
@@ -462,10 +463,7 @@ class TradeAction:
                     if self._is_main_window_ready():
                         logger.info(f"交易主界面窗口就绪，耗时 {time.time() - start:.1f}s")
                         # 激活新窗口到全屏最前
-                        try:
-                            self._activate_trade_window()
-                        except Exception:
-                            pass
+                        self._activate_trade_window()
                         return
                 raise RuntimeError("等待交易界面加载超时")
 
