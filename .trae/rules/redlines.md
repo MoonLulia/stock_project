@@ -118,6 +118,8 @@ alwaysApply: true
 
 临时验证脚本直接放项目根目录，命名 `test_xxx.py` / `experiment_xxx.py`（已被 `.gitignore` 的 `/test_*.py` 覆盖）。不放 `.tmp/` 子目录（会让路径拼接多一层）。commit 前 `git --no-pager status` 扫残留。
 
+临时脚本的**产物**（探索截图、调试文本、中间结果等用完即弃的文件）一律写 `scratch/`（`paths.py` 的 `SCRATCH_DIR`），禁止写 `output/`。原因：`output/` 是程序正式产物目录，只含 `logs/`、`reports/`、`screenshots/` 三个子目录，清理时严禁触碰；探索垃圾混进去会导致误删。`scratch/` 整个被 gitignore 忽略，探索完成后立即整目录清空，不残留。
+
 ## 使用原则（能不用 shell 就不用 shell）
 
 - 文件搜索/代码扫描优先用 Glob/Grep 工具；逻辑验证优先写根目录 `test_xxx.py` 临时脚本跑；只有单条 git/py_compile 这类才直接 RunCommand。

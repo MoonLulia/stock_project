@@ -53,6 +53,9 @@ LOG_DIR = OUTPUT_DIR / "logs"
 REPORT_DIR = OUTPUT_DIR / "reports"
 SCREENSHOT_DIR = OUTPUT_DIR / "screenshots"
 
+# -------- 草稿目录（探索/调试产物，用完即弃，整个 gitignore）--------
+SCRATCH_DIR = PROJECT_ROOT / "scratch"
+
 # -------- 资源目录（GUI 按钮模板） --------
 ASSETS_DIR = PROJECT_ROOT / "assets"
 ASSETS_BUTTON_PICTURE_DIR = ASSETS_DIR / "button_picture"
