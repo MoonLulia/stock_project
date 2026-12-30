@@ -45,11 +45,12 @@ def execute_buy(
 
         trade_type = "买入"
 
-        if '/' in buy_ratio:
-            numerator, denominator = map(int, buy_ratio.split('/'))
-            ratio = numerator / denominator
-        else:
-            ratio = 1.0
+        # buy_ratio 必须是分数字符串（如 "1/2"）：身兼两职——此处解析成比例算可用资金，
+        # 下方原样传给 _do_buy_order 当通达信 UI 仓位按钮名点击。非分数串无对应按钮，
+        # 静默兜底成全仓会导致误下单，故违反契约直接失败而非静默兜底。
+        assert '/' in buy_ratio, f"buy_ratio 必须是分数字符串（如 '1/2'），实际收到: {buy_ratio!r}"
+        numerator, denominator = map(int, buy_ratio.split('/'))
+        ratio = numerator / denominator
 
         account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_SCHEMA)
         account_row = account_df[account_df['账户类型'] == account_type].iloc[0]
@@ -168,14 +169,12 @@ def execute_sell(
 
     trade_type = "卖出"
 
-    if '/' in sell_ratio:
-        numerator, denominator = map(int, sell_ratio.split('/'))
-        ratio = numerator / denominator
-    else:
-        try:
-            ratio = float(sell_ratio)
-        except Exception:
-            ratio = 1.0
+    # sell_ratio 必须是分数字符串（如 "1/1"）：身兼两职——此处解析成比例算卖出数量，
+    # 下方原样传给 _do_sell_order 当通达信 UI 仓位按钮名点击。非分数串无对应按钮，
+    # 静默兜底成全仓会导致误下单，故违反契约直接失败而非静默兜底。
+    assert '/' in sell_ratio, f"sell_ratio 必须是分数字符串（如 '1/1'），实际收到: {sell_ratio!r}"
+    numerator, denominator = map(int, sell_ratio.split('/'))
+    ratio = numerator / denominator
 
     _, buy_total_cost_all = calc_buy_total_cost(buy_price, buy_quantity)
 
