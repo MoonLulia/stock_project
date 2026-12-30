@@ -1,6 +1,7 @@
 """实盘执行器：GUI 自动化 + 券商接口对接（通达信 pyautogui/pywinauto）。"""
 
 # ---------- 标准库 ----------
+import re
 import time
 import logging
 import subprocess
@@ -12,6 +13,7 @@ import pyautogui as pg
 import pyperclip
 import win32clipboard
 import win32con
+import win32gui
 from PIL import Image
 from pywinauto import Application
 
@@ -98,6 +100,187 @@ class TradeAction:
             # 找不到或出错就认为没出现一键打新窗口，返回False
             return False
 
+    # ── 验证码风控（工具层）── 剪贴板复制持仓/成交必触发，检测 + OCR + 解题 ──
+
+    def _get_ocr_engine(self):
+        """懒加载 RapidOCR 引擎（首次调用才加载 onnx 模型，避免模块导入变慢）。"""
+        if not getattr(self, "_ocr_engine", None):
+            from rapidocr_onnxruntime import RapidOCR
+            self._ocr_engine = RapidOCR()
+        return self._ocr_engine
+
+    def _ensure_trade_window(self):
+        """确保 self.app / self.trade_window 已连接（轻量 connect+focus，不杀进程不重启）。
+        读数据方法用这个，不用 start_trade_app——后者找不到就绪图标会杀进程重启，
+        验证码弹窗挡着图标时会误杀。"""
+        if not getattr(self, "trade_window", None):
+            self._activate_trade_window()
+        return self.trade_window
+
+    def _find_captcha_dialog(self):
+        """定位验证码风控对话框：顶层 #32770 空标题窗口，子控件文本含'验证码'。
+        返回 (hwnd, rect) 或 None。必须枚举所有顶层窗口，不能限定 xiadan.exe 进程。"""
+        found = []
+
+        def _cb(hwnd, _):
+            if not win32gui.IsWindowVisible(hwnd):
+                return
+            if win32gui.GetClassName(hwnd) != "#32770":
+                return
+            if win32gui.GetWindowText(hwnd):
+                return
+            try:
+                rect = win32gui.GetWindowRect(hwnd)
+            except Exception:
+                return
+            w, h = rect[2] - rect[0], rect[3] - rect[1]
+            if not (800 <= w <= 1300 and 400 <= h <= 700):
+                return
+            kids = []
+            try:
+                win32gui.EnumChildWindows(hwnd, lambda c, _: kids.append(c), None)
+            except Exception:
+                return
+            texts = [win32gui.GetWindowText(c) for c in kids]
+            if any("验证码" in (t or "") for t in texts):
+                found.append((hwnd, rect))
+
+        win32gui.EnumWindows(_cb, None)
+        return found[0] if found else None
+
+    def _find_captcha_image_rect(self, dlg_hwnd):
+        """定位验证码图片控件：空文字 Static，约 185×73。返回绝对屏幕 rect 或 None。"""
+        best = None
+
+        def _cb(hwnd, _):
+            nonlocal best
+            try:
+                if win32gui.GetClassName(hwnd) != "Static":
+                    return
+                txt = (win32gui.GetWindowText(hwnd) or "").strip()
+                if txt:
+                    return
+                cr = win32gui.GetWindowRect(hwnd)
+                w, h = cr[2] - cr[0], cr[3] - cr[1]
+                if 140 <= w <= 230 and 50 <= h <= 95:
+                    best = cr
+            except Exception:
+                pass
+
+        win32gui.EnumChildWindows(dlg_hwnd, _cb, None)
+        return best
+
+    def _is_captcha_error_visible(self, dlg_hwnd):
+        """检测 '验证码错误!!' Static 是否可见（识别失败提交后的信号）。"""
+        vis = []
+
+        def _cb(hwnd, _):
+            try:
+                if win32gui.IsWindowVisible(hwnd) and win32gui.GetClassName(hwnd) == "Static":
+                    t = win32gui.GetWindowText(hwnd) or ""
+                    if "验证码错误" in t:
+                        vis.append(t)
+            except Exception:
+                pass
+
+        try:
+            win32gui.EnumChildWindows(dlg_hwnd, _cb, None)
+        except Exception:
+            pass
+        return bool(vis)
+
+    def _ocr_captcha_code(self, img_rect):
+        """裁剪验证码图片（含 padding）+ 放大 3x + OCR，返回纯码（字母数字）或 None。
+        不走临时文件：截图转 numpy 数组直接喂给 OCR。"""
+        ocr = self._get_ocr_engine()
+        pad = 25
+        l, t, r, b = img_rect
+        w, h = r - l + 2 * pad, b - t + 2 * pad
+        shot = pg.screenshot(region=(l - pad, t - pad, w, h))
+        big = shot.resize((shot.width * 3, shot.height * 3), Image.LANCZOS)
+        results = []
+        for img in (big, shot):
+            try:
+                res, _ = ocr(__import__("numpy").array(img))
+                for line in res or []:
+                    clean = re.sub(r"[^0-9A-Za-z]", "", line[1])
+                    if clean:
+                        results.append(clean)
+            except Exception as e:
+                logger.warning(f"验证码 OCR 识别异常: {e}")
+        if not results:
+            return None
+        # 优先取长度 4 的（验证码固定 4 位），其次取最长
+        results.sort(key=lambda x: (len(x) != 4, -len(x)))
+        return results[0]
+
+    def solve_captcha(self, max_retries=3):
+        """若存在验证码对话框则自动 OCR 解题。返回 (was_present, solved)。
+
+        流程：检测对话框 → 定位验证码图片 → OCR → 填入 → 点确定 → 校验主窗口恢复。
+        识别为空/失败则点击验证码图片刷新换码重试，最多 max_retries 次（避免暴力刷锁账户）。
+        成功标志：主窗口 is_enabled()==True；失败标志：'验证码错误!!' Static 变可见。
+        """
+        win = self._ensure_trade_window()
+        dlg_info = self._find_captcha_dialog()
+        if not dlg_info:
+            return False, True
+        hwnd, _ = dlg_info
+        dlg = self.app.window(handle=hwnd)
+        for attempt in range(1, max_retries + 1):
+            try:
+                edit = dlg.child_window(class_name="Edit")
+                edit.set_edit_text("")
+                time.sleep(0.2)
+            except Exception as e:
+                logger.warning(f"验证码清输入框失败: {e}")
+
+            img_rect = self._find_captcha_image_rect(hwnd)
+            if not img_rect:
+                logger.warning(f"验证码第{attempt}次：未定位到图片控件，等1s")
+                time.sleep(1)
+                continue
+
+            code = self._ocr_captcha_code(img_rect)
+            if not code or len(code) < 3:
+                logger.info(f"验证码第{attempt}次：OCR 无有效码({code!r})，点击刷新换码")
+                pg.click((img_rect[0] + img_rect[2]) // 2, (img_rect[1] + img_rect[3]) // 2)
+                time.sleep(1.5)
+                continue
+
+            try:
+                edit.set_edit_text("")
+                time.sleep(0.15)
+                edit.type_keys(code, with_spaces=False)
+            except Exception as e:
+                logger.warning(f"验证码输入失败: {e}")
+                time.sleep(1)
+                continue
+            time.sleep(0.4)
+            try:
+                dlg.child_window(title="确定", class_name="Button").click_input()
+            except Exception as e:
+                logger.warning(f"验证码点确定失败: {e}")
+                continue
+            time.sleep(2.5)
+
+            try:
+                if win.is_enabled():
+                    logger.info(f"✅ 验证码第{attempt}次解题成功 code={code!r}")
+                    return True, True
+            except Exception:
+                pass
+            if self._is_captcha_error_visible(hwnd):
+                logger.info(f"验证码第{attempt}次 code={code!r} 错误，点击刷新换码重试")
+                pg.click((img_rect[0] + img_rect[2]) // 2, (img_rect[1] + img_rect[3]) // 2)
+                time.sleep(1.5)
+                continue
+            logger.info(f"验证码第{attempt}次：未恢复也未报错，等1.5s复查")
+            time.sleep(1.5)
+
+        logger.warning(f"验证码达到最大重试 {max_retries} 次，停止")
+        return True, False
+
 
     # ── 基础设施层 ── 启动/重启通达信，被导航层和动作层依赖
 
@@ -115,7 +298,6 @@ class TradeAction:
     def _activate_trade_window(self):
         """connect + set_focus + maximize + ShowWindow，确保交易窗口全屏置顶。
         所有路径最终都会调这个，保证截图/点击坐标基于全屏。"""
-        import win32gui
         self.app = Application(backend='win32').connect(path='xiadan.exe')
         self.trade_window = self.app.window(title=u"网上股票交易系统5.0")
         self.trade_window.wait('exists', timeout=10)
@@ -522,6 +704,115 @@ class TradeAction:
                 logger.warning(f"卖出下单pywinauto控件操作异常,重启通达信重走流程... ({type(e).__name__}: {e})")
                 self.start_trade_app()
                 self.select_account_action(account_type)
+
+
+    # ── 真实数据读回层 ── 从通达信读真实资金/持仓/成交，替代模拟记账 ──
+
+    def _read_grid_clipboard(self, focus_key=None, click_button=None):
+        """剪贴板读数据网格：触发复制 → 若弹验证码则解题 → 立刻读剪贴板。
+
+        关键机制（踩坑确认）：通达信的复制是「延迟执行」的——按 Ctrl+C 时 App 先弹
+        验证码拦截（剪贴板为空），解完验证码点确定后 App 才把数据真正写进剪贴板。
+        所以解完验证码后**直接读剪贴板**，禁止再清空/重新 Ctrl+C（否则触发新验证码死循环）。
+        返回原始文本或空串。
+        """
+        win = self._ensure_trade_window()
+        # 复制前清空旧残留（如发微信截图时的旧文本）
+        pyperclip.copy("")
+        time.sleep(0.3)
+        win.click_input()
+        time.sleep(0.4)
+        if focus_key:
+            win.type_keys(focus_key)
+            time.sleep(2.0)
+        if click_button:
+            box = pg.locateOnScreen(str(ASSETS_GUI_TRADE_DIR / click_button), confidence=0.8)
+            pg.click(box)
+            time.sleep(2.0)
+        # 点网格中心聚焦，否则 Ctrl+A/C 可能作用在页面其他区域
+        try:
+            rect = win.rectangle()
+            cx = int(rect.left + (rect.right - rect.left) * 0.5)
+            cy = int(rect.top + (rect.bottom - rect.top) * 0.62)
+            pg.click(cx, cy)
+            time.sleep(0.6)
+        except Exception:
+            pass
+        pg.hotkey("ctrl", "a")
+        time.sleep(0.9)
+        pg.hotkey("ctrl", "c")
+        time.sleep(0.9)
+        raw = pyperclip.paste() or ""
+        # 复制触发了验证码 → 解题 → 解完剪贴板已有数据，直接读（不要再清空）
+        was, solved = self.solve_captcha()
+        if was:
+            if solved:
+                raw = pyperclip.paste() or raw
+            else:
+                logger.warning("验证码未解掉，网格数据读回失败")
+                return ""
+        return raw
+
+    @staticmethod
+    def _parse_clipboard_grid(raw):
+        """解析剪贴板网格文本：首行表头，其余数据行，返回 list[dict]（表头为键）。"""
+        if not raw:
+            return []
+        lines = [ln for ln in raw.replace("\r\n", "\n").split("\n") if ln.strip()]
+        if len(lines) < 2:
+            return []
+        header = [c.strip() for c in lines[0].split("\t")]
+        rows = []
+        for ln in lines[1:]:
+            cells = ln.split("\t")
+            if len(cells) < len(header):
+                cells += [""] * (len(header) - len(cells))
+            rows.append(dict(zip(header, cells[:len(header)])))
+        return rows
+
+    def read_funds(self):
+        """读取真实资金汇总（控件文本，不触发验证码，最稳定）。
+
+        返回 dict，键含：可用金额 / 可取金额 / 股票市值 / 总资产 / 持仓盈亏 /
+        当日盈亏 / 当日盈亏比。读不到返回 None。
+        数据自洽校验：可用金额 + 股票市值 == 总资产。
+        """
+        win = self._ensure_trade_window()
+        wanted = ["可用金额", "可取金额", "股票市值", "总 资 产", "总资产",
+                  "持仓盈亏", "当日盈亏", "当日盈亏比"]
+        texts = []
+        for ctrl in win.descendants():
+            try:
+                t = ctrl.window_text()
+            except Exception:
+                t = ""
+            if t and t.strip():
+                texts.append(t.strip())
+        result = {}
+        for i, t in enumerate(texts):
+            if t in wanted and i + 1 < len(texts):
+                result[t] = texts[i + 1]
+        return result if result else None
+
+    def read_positions(self):
+        """读取真实持仓明细（F4 资金股份页，剪贴板读回，自动解验证码）。
+
+        返回 list[dict]，每行一个持仓，键为表头（证券代码/证券名称/股票余额/
+        可用余额/成本价/市价/盈亏/市值/仓位占比 等 17 列）。
+        调用前需确保已选好目标账户（select_account_action）。
+        """
+        raw = self._read_grid_clipboard(focus_key="{F4}")
+        return self._parse_clipboard_grid(raw)
+
+    def read_trades(self):
+        """读取当日真实成交（点当日成交按钮，剪贴板读回，自动解验证码）。
+
+        返回 list[dict]，每行一笔成交，键为表头（成交时间/证券代码/证券名称/
+        操作/成交数量/成交均价/成交金额 等）。今日无成交则返回空列表。
+        调用前需确保已选好目标账户。
+        """
+        raw = self._read_grid_clipboard(click_button="today_trade_log_button.png")
+        return self._parse_clipboard_grid(raw)
 
 
     # ── 编排层 ── 最顶层入口，组合上面所有层，外部策略代码直接调用

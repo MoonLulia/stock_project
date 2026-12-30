@@ -17,3 +17,5 @@ curl_cffi
 numba
 
 pyarrow
+
+rapidocr-onnxruntime  # 通达信风控验证码离线 OCR 识别（账户截图不出本机），真实数据读回的剪贴板复制必触发验证码
