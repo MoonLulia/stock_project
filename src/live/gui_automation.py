@@ -318,12 +318,40 @@ class TradeAction:
         try: self.trade_window.set_focus()
         except Exception: pass
         time.sleep(0.3)
-        try: self.trade_window.maximize()
-        except Exception: pass
-        time.sleep(0.3)
+        self._maximize_and_verify()
         try: win32gui.ShowWindow(self.trade_window.handle, win32con.SW_SHOW)
         except Exception: pass
         time.sleep(1)
+
+    def _is_trade_window_fullscreen(self):
+        """窗口矩形是否占满屏幕（宽高均 ≥ 屏幕 90%）。
+        用 rect 比对而非 is_maximized()：通达信自绘窗口的 maximize 状态可能不准确，
+        rect 是最直接的事实。任务栏占去部分高度，故阈值取 0.9 而非 1.0。"""
+        try:
+            left, top, right, bottom = win32gui.GetWindowRect(self.trade_window.handle)
+            screen_w, screen_h = pg.size()
+            return (right - left) >= screen_w * 0.9 and (bottom - top) >= screen_h * 0.9
+        except Exception:
+            return False
+
+    def _maximize_and_verify(self):
+        """最大化交易窗口并验证确实全屏，未达标则重试一次。
+        背景：通达信为自绘窗口，maximize 消息可能被静默吞掉而窗口仍是还原态——
+        此时 trade_window_ready_icon 仍可见（路径①会误判就绪），但固定坐标的
+        截图/点击会错位。验证失败只打日志不阻断：大部分 locateOnScreen 操作对
+        非全屏鲁棒，阻断反而可能让本可成功的交易失败；真正依赖全屏坐标的
+        take_stock_screenshots 会在日志里看到这条 error 提醒。"""
+        for attempt in range(2):
+            try:
+                self.trade_window.maximize()
+            except Exception:
+                pass
+            time.sleep(0.4)
+            if self._is_trade_window_fullscreen():
+                return True
+            logger.warning(f"交易窗口未全屏(第{attempt + 1}次)，重试 maximize")
+        logger.error("交易窗口 maximize 后仍未全屏，固定坐标操作可能错位")
+        return False
 
     def _kill_xiadan(self):
         """直接 taskkill 杀掉 xiadan.exe，确保进程完全消失才返回。

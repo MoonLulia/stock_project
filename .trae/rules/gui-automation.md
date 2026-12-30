@@ -38,7 +38,7 @@ globs: "src/live/gui_automation.py"
 等 order_button.png 出现（主程序登录完成，最多 30s）
 connect hexin.exe → set_focus + maximize（确保主窗口在最前可见）
 点 order_button.png → 进入交易界面
-等 login_account.png 出现（交易界面就绪，最多 30s）
+等 trade_window_ready_icon.png 出现（交易界面就绪，最多 30s）
 ```
 
 ## 4. 杀进程后必须等它真的退干净
@@ -55,8 +55,8 @@ connect hexin.exe → set_focus + maximize（确保主窗口在最前可见）
 
 | 路径 | 条件 | 动作 | 耗时 |
 |---|---|---|---|
-| ① | 屏幕上已能看到 `login_account.png`（交易界面已在最前） | 直接 return，啥都不动 | 2-3s |
-| ② | xiadan 进程在跑但主窗口被盖住/最小化 | connect + set_focus + maximize + ShowWindow(SW_SHOW) | 3-5s |
+| ① | 屏幕上已能看到 `trade_window_ready_icon.png`（交易界面就绪） | `_activate_trade_window`（maximize + 验证全屏）+ return | 2-3s |
+| ② | xiadan 进程在跑但主窗口被盖住/最小化 | `_activate_trade_window`：connect + set_focus + maximize + 验证全屏 + ShowWindow | 3-5s |
 | ③ | 以上都不行（进程没跑或窗口完全不可见） | `_kill_xiadan()` + 从同花顺主程序间接启动 | 15-25s |
 
 **99% 的场景走路径①秒返回**。只有在进程完全挂死或从未启动时才走到路径③。
