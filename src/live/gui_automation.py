@@ -903,19 +903,20 @@ class TradeAction:
         """
         while True:
             try:
-                # 买入股票操作
+                # 连点 3 次主窗口：pywinauto click_input 对通达信自绘控件偶发不生效，
+                # 连点是冗余保底，确保窗口真正获得输入焦点（后面 F1 才会切到买入页）
                 self.app["网上股票交易系统5.0"].click_input()
                 self.app["网上股票交易系统5.0"].click_input()
                 self.app["网上股票交易系统5.0"].click_input()
 
-                time.sleep(1)
+                time.sleep(1)  # 等窗口焦点稳定，否则 F1 可能落到上一个窗口
 
-                # 买入界面快捷切换
+                # 按 F1 ×3 切到买入页（冗余保底，自绘菜单偶发丢按键）
                 self.app["网上股票交易系统5.0"].type_keys('{F1}')
                 self.app["网上股票交易系统5.0"].type_keys('{F1}')
                 self.app["网上股票交易系统5.0"].type_keys('{F1}')
 
-                time.sleep(1)
+                time.sleep(1)  # 等买入页渲染完成（自绘页加载无信号可查，只能等足时间）
 
                 # 检查是否出现Begin failed!窗口
                 if self.exit_begin_failed_window():
@@ -925,12 +926,15 @@ class TradeAction:
                 if self.exit_ipo_subscription_window():
                     continue  # 弹窗已关，重走下单流程
 
-                # 输入目标操作股票代码
+                # 输入股票代码：连点 3 次 Edit 确保代码框获得焦点
                 self.app["网上股票交易系统5.0"]["Edit"].click_input()
                 self.app["网上股票交易系统5.0"]["Edit"].click_input()
                 self.app["网上股票交易系统5.0"]["Edit"].click_input()
                 self.app["网上股票交易系统5.0"].type_keys(stock_code)
 
+                # 等通达信拉行情、把 Edit2 价格框刷新成实时价。
+                # Edit2 是自绘控件，pywinauto window_text() 读不到，无法验证"刷新好了"，
+                # 只能等足时间——提前点比例按钮会因价格未刷新导致可买数量算错/为 0
                 time.sleep(5)
 
                 if use_ratio_button:
@@ -947,7 +951,7 @@ class TradeAction:
                     # 输入新数量（int → str，pywinauto type_keys 要求字符串）
                     self.app["网上股票交易系统5.0"].type_keys(str(buy_quantity))
 
-                time.sleep(1)
+                time.sleep(1)  # 等通达信按实时价+可用资金算出可买数量并填入 Edit3
 
                 self.app["网上股票交易系统5.0"]["买入"].click_input()
                 self.app["网上股票交易系统5.0"]["买入"].click_input()
@@ -973,19 +977,20 @@ class TradeAction:
         """
         while True:
             try:
-                # 卖出股票操作
+                # 连点 3 次主窗口：pywinauto click_input 对通达信自绘控件偶发不生效，
+                # 连点是冗余保底，确保窗口真正获得输入焦点（后面 F2 才会切到卖出页）
                 self.app["网上股票交易系统5.0"].click_input()
                 self.app["网上股票交易系统5.0"].click_input()
                 self.app["网上股票交易系统5.0"].click_input()
 
-                time.sleep(1)
+                time.sleep(1)  # 等窗口焦点稳定，否则 F2 可能落到上一个窗口
 
-                # 卖出界面快捷切换
+                # 按 F2 ×3 切到卖出页（冗余保底，自绘菜单偶发丢按键）
                 self.app["网上股票交易系统5.0"].type_keys('{F2}')
                 self.app["网上股票交易系统5.0"].type_keys('{F2}')
                 self.app["网上股票交易系统5.0"].type_keys('{F2}')
 
-                time.sleep(1)
+                time.sleep(1)  # 等卖出页渲染完成（自绘页加载无信号可查，只能等足时间）
 
                 # 检查是否出现Begin failed!窗口
                 if self.exit_begin_failed_window():
@@ -995,12 +1000,15 @@ class TradeAction:
                 if self.exit_ipo_subscription_window():
                     continue  # 弹窗已关，重走下单流程
 
-                # 输入目标操作股票代码
+                # 输入股票代码：连点 3 次 Edit 确保代码框获得焦点
                 self.app["网上股票交易系统5.0"]["Edit"].click_input()
                 self.app["网上股票交易系统5.0"]["Edit"].click_input()
                 self.app["网上股票交易系统5.0"]["Edit"].click_input()
                 self.app["网上股票交易系统5.0"].type_keys(stock_code)
 
+                # 等通达信拉行情、把 Edit2 价格框刷新成实时价。
+                # Edit2 是自绘控件，pywinauto window_text() 读不到，无法验证"刷新好了"，
+                # 只能等足时间——提前点比例按钮会因价格未刷新导致可卖数量算错/为 0
                 time.sleep(5)
 
                 if use_ratio_button:
@@ -1017,7 +1025,7 @@ class TradeAction:
                     # 输入新数量（int → str，pywinauto type_keys 要求字符串）
                     self.app["网上股票交易系统5.0"].type_keys(str(sell_quantity))
 
-                time.sleep(1)
+                time.sleep(1)  # 等通达信按实际持仓算出可卖数量并填入 Edit3
 
                 self.app["网上股票交易系统5.0"]["卖出"].click_input()
                 self.app["网上股票交易系统5.0"]["卖出"].click_input()
@@ -1126,7 +1134,7 @@ class TradeAction:
 
         for offset in (0, -40, 40, -80, 80):
             pg.click(cx, cy + offset)
-            time.sleep(0.6)
+            time.sleep(0.6)  # 等点击生效、焦点真正落到网格，再用 WindowFromPoint 校验命中
             if _hit(cx, cy + offset):
                 return True
         logger.warning(f"点击网格未命中 CVirtualGridCtrl（中心 {cx},{cy}）")
@@ -1145,16 +1153,16 @@ class TradeAction:
         self._dismiss_non_captcha_popups()
         # 复制前清空旧残留（如发微信截图时的旧文本）
         pyperclip.copy("")
-        time.sleep(0.3)
+        time.sleep(0.3)  # 等 pyperclip 清空写入剪贴板生效
         win.click_input()
-        time.sleep(0.4)
+        time.sleep(0.4)  # 等主窗口获得输入焦点
         if focus_key:
             win.type_keys(focus_key)
-            time.sleep(2.0)
+            time.sleep(2.0)  # 等切页（F4/F5 等）后网格渲染完成
         if click_button:
             box = pg.locateOnScreen(str(ASSETS_GUI_TRADE_DIR / click_button), confidence=0.8)
             pg.click(box)
-            time.sleep(2.0)
+            time.sleep(2.0)  # 等按钮跳转的页面渲染完成
         # 切页后可能弹功能限制提示（如"不支持历史委托查询"），再清一次
         self._dismiss_non_captcha_popups()
         # 聚焦网格：动态定位 + 命中校验，没命中就不复制（避免读空）
@@ -1162,9 +1170,9 @@ class TradeAction:
             logger.warning("网格焦点未命中，网格数据读回失败")
             return ""
         pg.hotkey("ctrl", "a")
-        time.sleep(0.9)
+        time.sleep(0.9)  # 等全选完成
         pg.hotkey("ctrl", "c")
-        time.sleep(0.9)
+        time.sleep(0.9)  # 等 App 处理复制：若触发验证码此时已弹窗，否则数据已进剪贴板
         raw = pyperclip.paste() or ""
         # 复制触发了验证码 → 解题 → 解完剪贴板已有数据，直接读（不要再清空）
         was, solved = self.solve_captcha()
@@ -1351,14 +1359,19 @@ class TradeAction:
         self._send_wechat_msg()
 
     def take_stock_screenshots(self):
-        # 股票截屏操作
-        time.sleep(1)
+        """截两张图存盘供发微信：资金股票页（today_position_data.png）+ 当日成交页（today_trade_log.png）。
+
+        region 用固定屏幕坐标，**依赖交易窗口全屏且屏幕分辨率不变**——这也是
+        _activate_trade_window 必须验证全屏的原因：窗口非全屏时坐标会错位截到空白。
+        换机器 / 改分辨率 / 改通达信字体大小时，下面注释掉的「字体大小（小）」region 需重新校准。
+        """
+        time.sleep(1)  # 等窗口稳定
         self.app["网上股票交易系统5.0"].click_input()
 
-        time.sleep(1)
+        time.sleep(1)  # 等主窗口获得输入焦点，否则 F4 可能落空
         # 切换到"资金股票"页面
         self.app["网上股票交易系统5.0"].type_keys('{F4}')
-        time.sleep(3)
+        time.sleep(3)  # 等资金股票页网格渲染完成（自绘页无加载信号，只能等足时间）
 
         # 检查是否出现Begin failed!窗口
         if self.exit_begin_failed_window():
@@ -1374,17 +1387,18 @@ class TradeAction:
             # 执行成功后直接返回，避免重复执行
             return
 
-        # 定义截图区域: (x, y, width, height)
+        # 截图区域 (x, y, width, height)：全屏下资金股票页的网格范围。
+        # 「字体大小（小）」是旧配置（通达信字体调小时用），当前启用「大」。
         # # 字体大小（小）
         # screenshot = pg.screenshot(region=(300, 40, 1850, 1000))
         # 字体大小（大）
         screenshot = pg.screenshot(region=(300, 40, 2190, 1000))
         screenshot.save(str(SCREENSHOT_DIR / "today_position_data.png"))
 
-        time.sleep(1)
+        time.sleep(1)  # 等上一张截图写入完成、页面切换稳定
         # 切换到"当日成交"页面
         pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "today_trade_log_button.png"), confidence=0.8))
-        time.sleep(3)
+        time.sleep(3)  # 等当日成交页渲染完成
 
         # 检查是否出现Begin failed!窗口
         if self.exit_begin_failed_window():
@@ -1400,7 +1414,8 @@ class TradeAction:
             # 执行成功后直接返回，避免重复执行
             return
 
-        # 定义截图区域: (x, y, width, height)
+        # 截图区域 (x, y, width, height)：全屏下当日成交页的网格范围。
+        # 「字体大小（小）」是旧配置（通达信字体调小时用），当前启用「大」。
         # # 字体大小（小）
         # screenshot = pg.screenshot(region=(300, 40, 850, 1000))
         # 字体大小（大）
