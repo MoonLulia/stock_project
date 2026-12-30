@@ -45,6 +45,7 @@ def execute_buy(
 
         trade_type = "买入"
 
+        # ===== 1. 解析仓位比例 / 读取账户持仓 =====
         # buy_ratio 必须是分数字符串（如 "1/2"）：身兼两职——此处解析成比例算可用资金，
         # 下方原样传给 _do_buy_order 当通达信 UI 仓位按钮名点击。非分数串无对应按钮，
         # 静默兜底成全仓会导致误下单，故违反契约直接失败而非静默兜底。
@@ -62,6 +63,7 @@ def execute_buy(
         buy_available_funds = available_funds * ratio
         buy_quantity, actual_cost = calc_max_buy_units(buy_available_funds, buy_price, position_ratio=1.0)
 
+        # ===== 2. 前置校验（任一不满足则跳过该账户，继续下一个）=====
         if buy_quantity <= 0:
             logger.warning(
                 f"跳过买入：[{stock_code} {stock_name}] 策略[{strategy_name}] 账户[{account_type}] "
@@ -102,6 +104,7 @@ def execute_buy(
             )
             continue
 
+        # ===== 3. 下单 =====
         logger.info(
             f"💵 买入提示:程序进行以下操作\n"
             f"股票代码:{stock_code}\n股票名称:{stock_name}\n账户类型:{account_type}\n"
@@ -116,6 +119,7 @@ def execute_buy(
             )
             continue
 
+        # ===== 4. 记交易日志 =====
         buy_date = datetime.now().strftime('%Y-%m-%d')
         buy_time = datetime.now().strftime('%H:%M:%S')
 
@@ -131,6 +135,7 @@ def execute_buy(
         assert set(updated_trade_log.columns) == set(TRADE_LOG_SCHEMA), f"RUNTIME_TRADE_LOG_CSV 列不匹配: 缺少 {set(TRADE_LOG_SCHEMA) - set(updated_trade_log.columns)}, 多余 {set(updated_trade_log.columns) - set(TRADE_LOG_SCHEMA)}"
         atomic_write_csv(updated_trade_log, RUNTIME_TRADE_LOG_CSV)
 
+        # ===== 5. 更新持仓 + 账户 =====
         new_position = pd.DataFrame([{
             '股票代码': stock_code, '股票名称': stock_name, '账户类型': account_type,
             '策略名称': strategy_name,
@@ -169,6 +174,7 @@ def execute_sell(
 
     trade_type = "卖出"
 
+    # ===== 1. 解析仓位比例 / 计算卖出数量与净收入 =====
     # sell_ratio 必须是分数字符串（如 "1/1"）：身兼两职——此处解析成比例算卖出数量，
     # 下方原样传给 _do_sell_order 当通达信 UI 仓位按钮名点击。非分数串无对应按钮，
     # 静默兜底成全仓会导致误下单，故违反契约直接失败而非静默兜底。
@@ -188,9 +194,11 @@ def execute_sell(
         sell_price, sell_quantity, buy_total_cost_all, buy_quantity
     )
 
+    # ===== 2. 前置校验 =====
     if (sell_quantity <= 0):
         return
 
+    # ===== 3. 下单 =====
     logger.info(
         f"💴 卖出提示:程序进行以下操作\n"
         f"股票代码:{stock_code}\n股票名称:{stock_name}\n账户类型:{account_type}\n"
@@ -204,6 +212,7 @@ def execute_sell(
         )
         return
 
+    # ===== 4. 记交易日志 =====
     sell_date = datetime.now().strftime('%Y-%m-%d')
     sell_time = datetime.now().strftime('%H:%M:%S')
 
@@ -219,6 +228,7 @@ def execute_sell(
     assert set(updated_trade_log.columns) == set(TRADE_LOG_SCHEMA), f"RUNTIME_TRADE_LOG_CSV 列不匹配: 缺少 {set(TRADE_LOG_SCHEMA) - set(updated_trade_log.columns)}, 多余 {set(updated_trade_log.columns) - set(TRADE_LOG_SCHEMA)}"
     atomic_write_csv(updated_trade_log, RUNTIME_TRADE_LOG_CSV)
 
+    # ===== 5. 更新持仓 + 账户 =====
     position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
     account_df = read_csv_safe(RUNTIME_ACCOUNT_DATA_CSV, dtype=ACCOUNT_SCHEMA)
     account_mask = (account_df['账户类型'] == account_type)
@@ -257,6 +267,7 @@ def add_position(
     trade_type = "加仓"
     add_position_reason = f"趋势向好，KDJ回钩+OBV拐点，亏损超过3%加仓"
 
+    # ===== 1. 读取持仓/账户 + 计算加仓数量 =====
     position_df = read_csv_safe(RUNTIME_POSITION_DATA_CSV, dtype=POSITION_SCHEMA)
     mask = (position_df['股票代码'] == stock_code) & (position_df['账户类型'] == account_type)
     if mask.sum() == 0:
@@ -278,6 +289,7 @@ def add_position(
     if total_cost > available_funds:
         return
 
+    # ===== 2. 下单 =====
     logger.info(
         f"📥 加仓提示:程序进行以下操作\n"
         f"股票代码:{stock_code}\n股票名称:{stock_name}\n账户类型:{account_type}\n"
@@ -295,6 +307,7 @@ def add_position(
     add_position_date = datetime.now().strftime('%Y-%m-%d')
     add_position_time = datetime.now().strftime('%H:%M:%S')
 
+    # ===== 3. 更新持仓 + 账户 =====
     new_total_quantity = orig_buy_quantity + add_position_quantity
     new_avg_price = (orig_buy_price * orig_buy_quantity + buy_price * add_position_quantity) / new_total_quantity
     position_df.loc[mask, '买入数量'] = new_total_quantity
@@ -307,6 +320,7 @@ def add_position(
     assert set(account_df.columns) == set(ACCOUNT_SCHEMA), f"RUNTIME_ACCOUNT_DATA_CSV 列不匹配: 缺少 {set(ACCOUNT_SCHEMA) - set(account_df.columns)}, 多余 {set(account_df.columns) - set(ACCOUNT_SCHEMA)}"
     atomic_write_csv(account_df, RUNTIME_ACCOUNT_DATA_CSV)
 
+    # ===== 4. 记交易日志 =====
     trade_log_df = read_csv_safe(RUNTIME_TRADE_LOG_CSV, dtype=TRADE_LOG_SCHEMA)
     new_log = pd.DataFrame([{
         '股票代码': stock_code, '股票名称': stock_name, '账户类型': account_type,
