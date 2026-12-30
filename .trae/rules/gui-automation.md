@@ -300,4 +300,4 @@ xiadan 主窗口的子控件中存在大量 `vis=0` 的预创建隐藏控件（M
 
 ### 探索脚本（零风险，只读/仅切页不下单）
 
-临时探索脚本放项目根目录（`test_*.py`，已被 `.gitignore` 忽略），用 `win32gui` 枚举，不碰资金。成果截图存 `output/explore_*.png`，控件树存 `output/explore_*.txt`（均未提交，仅供探索参考）。
+临时探索脚本放项目根目录（`test_*.py` / `experiment_*.py`，已被 `.gitignore` 忽略），用 `win32gui` 枚举，不碰资金。成果截图、控件树等探索产物一律写 `scratch/`（`paths.py` 的 `SCRATCH_DIR`），禁止写 `output/`——`output/` 是程序正式产物目录（只含 `logs/`、`reports/`、`screenshots/`），清理时严禁触碰，探索垃圾混进去会导致误删；`scratch/` 整目录可随时清空。
