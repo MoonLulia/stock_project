@@ -246,7 +246,7 @@ xiadan 主窗口的子控件中存在大量 `vis=0` 的预创建隐藏控件（M
 3. **第三段：截图模板匹配选账户**：每个账户一张专属截图（`account_xxx.png`，由本地映射表 `account_mapping.toml` 的 `screenshot` 字段指定），`pg.locateCenterOnScreen(confidence=0.95)` 命中后点击。**confidence 固定 0.95 不可降低**：信达A/B 两张截图 NCC 相似度 0.92，阈值若 ≤0.92 会误命中相邻行（详见下方「关键不变量」）；二级菜单意外关了就重开列表，不重启通达信。
 4. **第四段：填密码 / 登录提交 / 验证码解题**：选完账户等 2s 让 xiadan 自动填充。**实测：xiadan 对真实账户也会记住并自动填交易密码**，常态下选完账户即自动登录（<2s 主界面就绪，本段整段跳过）；只有被验证码/风控卡住、主界面 2s 内未就绪，才进入本段，由 `_find_login_dialog()` 定位登录弹窗（靠含可见 `Button '登录'` 与复制验证码弹窗区分），按以下优先级处理：
    - **短信验证码停手（最高优先级）**：`_is_sms_captcha_visible()` 检测到可见控件文本含「短信验证码」→ 强风控触发，需人工收短信，自动化无法处理，立即 `start_trade_app()` 恢复模拟账户并 `return`，**绝不尝试解题**。
-   - **填入交易密码（仅兜底）**：`_find_login_password_edit()` 取可见 Edit 按 top 升序第 2 个（`[0]`=账号框 top 最小、`[1]`=密码框、`[2]`=验证码框若可见，排序稳定不依赖验证码是否可见）→ **先用 `win32gui.GetWindowText(edit.handle)` 读密码框现有文本，非空说明 xiadan 已自动填好，直接跳过绝不重填**（避免用 CSV 里可能过期的密码覆盖正确密码；读文本异常也保守跳过）→ 仅当框为空时才 `get_account_password()` 从 CSV 读「交易密码」列（**仅内存流转，绝不打日志/写文件/落盘**）→ `SetForegroundWindow` 激活弹窗到前台 → `pg.click` 密码框获焦 → `Ctrl+A`/`Delete` 清空 → `pg.write` 键盘填入。取不到密码或定位不到框则打 warning 跳过（登录会失败，但不会填错东西）。模拟账户已自动登录进主界面，不会走到本步。
+   - **填入交易密码（仅兜底）**：`_find_login_password_edit()` 取可见 Edit 按 top 升序第 2 个（`[0]`=账号框 top 最小、`[1]`=密码框、`[2]`=验证码框若可见，排序稳定不依赖验证码是否可见）→ **先用 `win32gui.GetWindowText(edit.handle)` 读密码框现有文本，非空说明 xiadan 已自动填好，直接跳过绝不重填**（避免用映射表里可能过期的密码覆盖正确密码；读文本异常也保守跳过）→ 仅当框为空时才 `get_account_password()` 从本地映射表 account_mapping.toml 读 password 字段（**仅内存流转，绝不打日志/写文件/落盘**）→ `SetForegroundWindow` 激活弹窗到前台 → `pg.click` 密码框获焦 → `Ctrl+A`/`Delete` 清空 → `pg.write` 键盘填入。取不到密码或定位不到框则打 warning 跳过（登录会失败，但不会填错东西）。模拟账户已自动登录进主界面，不会走到本步。
    - **图形验证码解题**：`_is_login_captcha_visible()` 检测到图形验证码（可见 `Static`/`ComboBox` 文本去空格去冒号后**精确等于**「验证码」，默认隐藏的两个控件靠 `is_visible` 过滤；必须精确匹配不能用包含——否则「短信验证码」会被误判）→ `_solve_login_captcha()`：每次尝试开头先 `SetForegroundWindow` 把登录弹窗拉到前台（`pg.click` 不自动激活窗口，非前台时点击落不到输入框，填入必失败——这是填入失效的核心根因）→ 复用 `_find_captcha_image_rect()` + `_ocr_captcha_code()` 多变体 OCR → `_find_login_captcha_edit()` 取 top 最大的可见 `Edit`（账号/密码框在上方）→ `pg.click` 输入框获焦 → `Ctrl+A`/`Delete` 清空 → `pg.write` 键盘填入（pywinauto 的 `set_edit_text`/`type_keys` 对该自绘 Edit 无效，64 位 Python 调 32 位 xiadan）→ 点「登录」→ `_is_main_window_ready()` 校验；未成功主动点图刷新换码重试，最多 3 次。
    - **无验证码** → 直接点「登录」按钮提交。
    - 模拟账户走白名单自动登录，本段可能直接跳过。
@@ -254,7 +254,7 @@ xiadan 主窗口的子控件中存在大量 `vis=0` 的预创建隐藏控件（M
 **关键不变量**：
 - 账户选择坚持用 `account_xxx.png` 专属截图模板匹配（**confidence 固定 0.95，不可降低**）：每个账户一张专属图，靠高阈值区分同券商相邻行。实测信达A/B 两张截图 NCC 相似度 0.92，阈值若 ≤0.92，信达B模板会同时命中上方信达A那行 → `locateCenterOnScreen` 返回第一个（上方）= 信达A → **静默错选账户**；0.95 时正确匹配≈0.98（抖动后仍 >0.95）、误匹配≈0.92（被过滤）。曾尝试改 OCR 菜单匹配，但 xiadan 菜单显示格式不统一（有的显示姓名、有的显示账号），OCR 尾号命中失败后回退券商名同样会**静默错选同券商账户**——失败可恢复，错选不可接受，故坚持截图方案且阈值不可降。
 - 登录验证码解题复用复制场景的 OCR 能力，但图片定位 / 输入框定位 / 提交按钮均为登录场景专属逻辑，与 `solve_captcha`（复制场景）互不干扰。
-- 交易密码安全：xiadan 对真实账户也会记住并自动填交易密码，自动化**只在密码框为空时兜底填入**（先用 `GetWindowText` 检测非空则跳过，绝不重填 xiadan 已填的正确密码）；兜底时由 `get_account_password()` 从 CSV 读取后 `pg.write` 填入——**全程绝不打印、不写文件、不落盘密码内容**（日志只记「已填入/跳过填入账户 X」，不记密码值），密码仅在单次调用栈的内存中流转。
+- 交易密码安全：xiadan 对真实账户也会记住并自动填交易密码，自动化**只在密码框为空时兜底填入**（先用 `GetWindowText` 检测非空则跳过，绝不重填 xiadan 已填的正确密码）；兜底时由 `get_account_password()` 从本地映射表 account_mapping.toml 读取后 `pg.write` 填入——**全程绝不打印、不写文件、不落盘密码内容**（日志只记「已填入/跳过填入账户 X」，不记密码值），密码仅在单次调用栈的内存中流转。
 - 安全边界：短信验证码一旦触发立即停手恢复，自动化只处理图形验证码，不碰任何需人工介入的双因素认证。
 
 ### GUI 行为坑

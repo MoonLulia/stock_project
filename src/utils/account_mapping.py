@@ -1,17 +1,16 @@
-"""本地账户映射表：桥接代码中的抽象账户标识与本地真实资源（截图文件名、显示名）。
+"""本地账户映射表：桥接代码中的抽象账户标识与本地真实资源。
 
 映射表文件 account_mapping.toml 仅存在于本地、不提交 git（见 .gitignore），
 与 proxy_config.toml 同属敏感信息防护体系。代码中只保留「南京证券账户A」这类
-抽象标识，真实券商名 + 姓名缩写（账户截图文件名）只存在于本地映射表。
+抽象标识，真实券商名 / 姓名缩写（截图文件名）/ 资金账户 / 交易密码只存在于本地映射表。
 """
 
 # ---------- 标准库 ----------
-import csv
 import tomllib
 from typing import Optional
 
 # ---------- 本地模块 ----------
-from src.utils.paths import PROJECT_ROOT, ACCOUNT_CORE_DATA_CSV
+from src.utils.paths import PROJECT_ROOT
 
 # 映射表文件路径（本地敏感文件，不进 git）
 _MAPPING_FILE = PROJECT_ROOT / "account_mapping.toml"
@@ -50,40 +49,28 @@ def get_account_display_name(account_key: str) -> Optional[str]:
 def get_account_match_targets(account_key: str):
     """返回账户的 (资金账户尾号4位, 证券公司名)，供测试验证读取账号用。
 
-    只读「资金账户」「证券公司」两列，绝不读取交易密码。
-    account_key 缺失 / 映射表无 display_name / CSV 无对应行 → 返回 (None, None)。
+    只读 account_no / broker 两字段，绝不读取交易密码。
+    account_key 缺失 / 未配置 → 返回 (None, None)。
     """
-    display = get_account_display_name(account_key)
-    if not display:
+    entry = load_mapping().get(account_key)
+    if entry is None:
         return None, None
-    if not ACCOUNT_CORE_DATA_CSV.exists():
-        return None, None
-    with open(ACCOUNT_CORE_DATA_CSV, encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            if row.get("账户类型") == display:
-                acct = (row.get("资金账户") or "").strip()
-                broker = (row.get("证券公司") or "").strip()
-                return (acct[-4:] if acct else None), (broker or None)
-    return None, None
+    acct = (entry.get("account_no") or "").strip()
+    broker = (entry.get("broker") or "").strip()
+    return (acct[-4:] if acct else None), (broker or None)
 
 
 def get_account_password(account_key: str) -> Optional[str]:
     """返回账户的交易密码（敏感数据，仅在内存流转，调用方绝不打日志/写文件/落盘）。
 
     模拟账户 xiadan 会自动登录，不应走到这里；仅真实账户切换时调用。
-    映射表无 display_name / CSV 缺失 / 该账户无密码 → 返回 None（调用方跳过填密码）。
+    account_key 缺失 / 未配密码 → 返回 None（调用方跳过填密码）。
     """
-    display = get_account_display_name(account_key)
-    if not display:
+    entry = load_mapping().get(account_key)
+    if entry is None:
         return None
-    if not ACCOUNT_CORE_DATA_CSV.exists():
-        return None
-    with open(ACCOUNT_CORE_DATA_CSV, encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            if row.get("账户类型") == display:
-                pwd = (row.get("交易密码") or "").strip()
-                return pwd or None
-    return None
+    pwd = (entry.get("password") or "").strip()
+    return pwd or None
 
 
 __all__ = [
