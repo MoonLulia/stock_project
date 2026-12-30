@@ -15,7 +15,7 @@ globs: "src/live/gui_automation.py"
 **典型场景**：
 - 点 `select_account.png` → 下拉列表在按钮正下方 → 鼠标不移开，`locateOnScreen` 找 `account_xxx.png` 每次都失败
 - 点 `ths_icon.png` → 任务栏图标 → 鼠标不移开，重试时永远找不到自己刚点过的图标
-- 点 `order_btn.png` → 交易界面弹出 → 鼠标不移开，重试时可能挡住交易界面标志
+- 点 `order_button.png` → 交易界面弹出 → 鼠标不移开，重试时可能挡住交易界面标志
 
 ## 2. `locateCenterOnScreen` vs `locateOnScreen` 的选择
 
