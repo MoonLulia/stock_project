@@ -150,7 +150,9 @@ class TradeAction:
         return found[0] if found else None
 
     def _find_captcha_image_rect(self, dlg_hwnd):
-        """定位验证码图片控件：空文字 Static，约 185×73。返回绝对屏幕 rect 或 None。"""
+        """定位验证码图片控件：可见的空文字 Static。
+        复制场景约 185×73，登录场景约 129×39，故范围放宽到 100~230 × 30~95。
+        返回绝对屏幕 rect 或 None。"""
         best = None
 
         def _cb(hwnd, _):
@@ -158,12 +160,14 @@ class TradeAction:
             try:
                 if win32gui.GetClassName(hwnd) != "Static":
                     return
+                if not win32gui.IsWindowVisible(hwnd):
+                    return
                 txt = (win32gui.GetWindowText(hwnd) or "").strip()
                 if txt:
                     return
                 cr = win32gui.GetWindowRect(hwnd)
                 w, h = cr[2] - cr[0], cr[3] - cr[1]
-                if 140 <= w <= 230 and 50 <= h <= 95:
+                if 100 <= w <= 230 and 30 <= h <= 95:
                     best = cr
             except Exception:
                 pass
