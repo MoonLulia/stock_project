@@ -9,6 +9,7 @@ from io import BytesIO
 from datetime import datetime
 
 # ---------- 第三方库 ----------
+import numpy as np
 import pyautogui as pg
 import pyperclip
 import win32clipboard
@@ -190,29 +191,55 @@ class TradeAction:
         return bool(vis)
 
     def _ocr_captcha_code(self, img_rect):
-        """裁剪验证码图片（含 padding）+ 放大 3x + OCR，返回纯码（字母数字）或 None。
-        不走临时文件：截图转 numpy 数组直接喂给 OCR。"""
+        """裁剪验证码图片 + 多变体预处理分别 OCR，返回纯码（字母数字，大写）或 None。
+
+        预处理变体（实测反色二值化放大 3x 最稳）：原图、放大 3x、灰度、反色二值化放大 3x。
+        单靠原图/放大对带干扰线的验证码会完全识别不出或漏字符（背景非白像素占比约 67%）。
+        每个变体若检出多个文本框，按框左上角 x 排序后合并（验证码可能被切成多段，不能只取第一段）。
+        候选优先取长度恰为 4 的（验证码固定 4 位），其次取最长，同长取置信度高的。
+        """
         ocr = self._get_ocr_engine()
         pad = 25
         l, t, r, b = img_rect
         w, h = r - l + 2 * pad, b - t + 2 * pad
         shot = pg.screenshot(region=(l - pad, t - pad, w, h))
-        big = shot.resize((shot.width * 3, shot.height * 3), Image.LANCZOS)
-        results = []
-        for img in (big, shot):
+
+        gray = shot.convert("L")
+        threshold = int(np.array(gray).mean())
+        inv = gray.point(lambda x: 255 if x <= threshold else 0)
+        variants = [
+            shot,
+            shot.resize((shot.width * 3, shot.height * 3), Image.LANCZOS),
+            gray,
+            inv.resize((inv.width * 3, inv.height * 3), Image.LANCZOS),
+        ]
+
+        candidates = []  # (clean_text, avg_conf)
+        for img in variants:
             try:
-                res, _ = ocr(__import__("numpy").array(img))
-                for line in res or []:
-                    clean = re.sub(r"[^0-9A-Za-z]", "", line[1])
-                    if clean:
-                        results.append(clean)
+                res, _ = ocr(np.array(img))
             except Exception as e:
                 logger.warning(f"验证码 OCR 识别异常: {e}")
-        if not results:
+                continue
+            if not res:
+                continue
+            res_sorted = sorted(res, key=lambda item: item[0][0][0])
+            merged = "".join(item[1] for item in res_sorted)
+            confs = []
+            for item in res_sorted:
+                try:
+                    confs.append(float(item[2]))
+                except (TypeError, ValueError):
+                    pass
+            conf = sum(confs) / len(confs) if confs else 0.0
+            clean = re.sub(r"[^0-9A-Za-z]", "", merged).upper()
+            if clean:
+                candidates.append((clean, conf))
+
+        if not candidates:
             return None
-        # 优先取长度 4 的（验证码固定 4 位），其次取最长
-        results.sort(key=lambda x: (len(x) != 4, -len(x)))
-        return results[0]
+        candidates.sort(key=lambda x: (len(x[0]) != 4, -len(x[0]), -x[1]))
+        return candidates[0][0]
 
     def solve_captcha(self, max_retries=3):
         """若存在验证码对话框则自动 OCR 解题。返回 (was_present, solved)。
@@ -708,15 +735,118 @@ class TradeAction:
 
     # ── 真实数据读回层 ── 从通达信读真实资金/持仓/成交，替代模拟记账 ──
 
+    def _dismiss_non_captcha_popups(self):
+        """关掉屏幕上所有非验证码的 #32770 弹窗（功能提示/广告/限制提示），避免叠在网格前挡住点击。
+        验证码弹窗交给 solve_captcha 处理，这里不动（对验证码弹窗点确定会死循环报"验证码错误!!"）。
+        返回是否关了东西。"""
+        dismissed = False
+        for _ in range(5):
+            popups = []
+
+            def _cb(hwnd, _):
+                if not win32gui.IsWindowVisible(hwnd):
+                    return
+                if win32gui.GetClassName(hwnd) != "#32770":
+                    return
+                if win32gui.GetWindowText(hwnd):
+                    return
+                try:
+                    rect = win32gui.GetWindowRect(hwnd)
+                except Exception:
+                    return
+                w, h = rect[2] - rect[0], rect[3] - rect[1]
+                if not (200 < w < 1400 and 100 < h < 800):
+                    return
+                kids = []
+                try:
+                    win32gui.EnumChildWindows(hwnd, lambda c, _: kids.append(c), None)
+                except Exception:
+                    return
+                texts = [win32gui.GetWindowText(c) or "" for c in kids]
+                if not any("验证码" in t for t in texts):
+                    popups.append(hwnd)
+
+            win32gui.EnumWindows(_cb, None)
+            if not popups:
+                break
+            for hwnd in popups:
+                closed = False
+                try:
+                    dlg = Application(backend="win32").connect(handle=hwnd).window(handle=hwnd)
+                    for ctrl in dlg.descendants():
+                        try:
+                            if ctrl.class_name() == "Button" and ctrl.window_text() in ("确定", "关闭", "我知道了"):
+                                ctrl.click_input()
+                                closed = True
+                                dismissed = True
+                                break
+                        except Exception:
+                            continue
+                except Exception:
+                    pass
+                if not closed:
+                    try:
+                        win32gui.SetForegroundWindow(hwnd)
+                    except Exception:
+                        pass
+                    pg.press("esc")
+                    dismissed = True
+            time.sleep(1.0)
+        return dismissed
+
+    def _click_grid_focus(self, win):
+        """动态定位主窗口下可见的 CVirtualGridCtrl 并点击其中心，验证命中后返回 True。
+        固定窗口高度比例不可靠（历史页顶部有日期选择器，网格位置下移）。"""
+        best = None
+        best_area = 0
+        try:
+            for ctrl in win.descendants():
+                try:
+                    if ctrl.class_name() != "CVirtualGridCtrl":
+                        continue
+                    if not ctrl.is_visible():
+                        continue
+                    r = ctrl.rectangle()
+                    area = (r.right - r.left) * (r.bottom - r.top)
+                    if area > best_area:
+                        best_area = area
+                        best = r
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        if best is None:
+            logger.warning("未找到可见 CVirtualGridCtrl 网格")
+            return False
+        cx = (best.left + best.right) // 2
+        cy = (best.top + best.bottom) // 2
+
+        def _hit(px, py):
+            try:
+                hwnd_at = win32gui.WindowFromPoint((px, py))
+                return win32gui.GetClassName(hwnd_at) == "CVirtualGridCtrl" if hwnd_at else False
+            except Exception:
+                return False
+
+        for offset in (0, -40, 40, -80, 80):
+            pg.click(cx, cy + offset)
+            time.sleep(0.6)
+            if _hit(cx, cy + offset):
+                return True
+        logger.warning(f"点击网格未命中 CVirtualGridCtrl（中心 {cx},{cy}）")
+        return False
+
     def _read_grid_clipboard(self, focus_key=None, click_button=None):
         """剪贴板读数据网格：触发复制 → 若弹验证码则解题 → 立刻读剪贴板。
 
         关键机制（踩坑确认）：通达信的复制是「延迟执行」的——按 Ctrl+C 时 App 先弹
         验证码拦截（剪贴板为空），解完验证码点确定后 App 才把数据真正写进剪贴板。
         所以解完验证码后**直接读剪贴板**，禁止再清空/重新 Ctrl+C（否则触发新验证码死循环）。
+        复制前必须先关掉非验证码弹窗并让焦点命中网格，否则剪贴板空、连验证码都不触发。
         返回原始文本或空串。
         """
         win = self._ensure_trade_window()
+        self._dismiss_non_captcha_popups()
         # 复制前清空旧残留（如发微信截图时的旧文本）
         pyperclip.copy("")
         time.sleep(0.3)
@@ -729,15 +859,12 @@ class TradeAction:
             box = pg.locateOnScreen(str(ASSETS_GUI_TRADE_DIR / click_button), confidence=0.8)
             pg.click(box)
             time.sleep(2.0)
-        # 点网格中心聚焦，否则 Ctrl+A/C 可能作用在页面其他区域
-        try:
-            rect = win.rectangle()
-            cx = int(rect.left + (rect.right - rect.left) * 0.5)
-            cy = int(rect.top + (rect.bottom - rect.top) * 0.62)
-            pg.click(cx, cy)
-            time.sleep(0.6)
-        except Exception:
-            pass
+        # 切页后可能弹功能限制提示（如"不支持历史委托查询"），再清一次
+        self._dismiss_non_captcha_popups()
+        # 聚焦网格：动态定位 + 命中校验，没命中就不复制（避免读空）
+        if not self._click_grid_focus(win):
+            logger.warning("网格焦点未命中，网格数据读回失败")
+            return ""
         pg.hotkey("ctrl", "a")
         time.sleep(0.9)
         pg.hotkey("ctrl", "c")
@@ -797,8 +924,9 @@ class TradeAction:
     def read_positions(self):
         """读取真实持仓明细（F4 资金股份页，剪贴板读回，自动解验证码）。
 
-        返回 list[dict]，每行一个持仓，键为表头（证券代码/证券名称/股票余额/
-        可用余额/成本价/市价/盈亏/市值/仓位占比 等 17 列）。
+        返回 list[dict]，每行一个持仓，键为表头（操作/序号/证券代码/证券名称/股票余额/
+        可用余额/冻结数量/成本价/市价/盈亏/盈亏比例/当日盈亏/当日盈亏比/市值/仓位占比/
+        当日买入/当日卖出/交易市场 等 19 列）。已清仓股票仍保留行（余额 0、盈亏非零）。
         调用前需确保已选好目标账户（select_account_action）。
         """
         raw = self._read_grid_clipboard(focus_key="{F4}")
