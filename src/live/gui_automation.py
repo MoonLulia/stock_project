@@ -371,12 +371,12 @@ class TradeAction:
     def start_trade_app(self):
         """启动通达信并确保进入主交易界面。
 
-        三层逻辑，从轻到重：
-        ① trade_window_ready_icon.png 已在屏幕上 → _activate_trade_window() + return
-        ② xiadan 进程在跑 → _activate_trade_window() + 再测 trade_window_ready_icon.png
-           （处理交易界面被同花顺主程序盖住、被最小化等情况）
-        ③ 还是不行 → 点 ths_icon.png 启动同花顺 → 等 order_button.png →
-           点击进入交易界面 → _activate_trade_window()
+        三层逻辑，从轻到重（触发场景互斥，按顺序尝试，命中即返回）：
+        ①【最轻·99%常态】就绪图标已在屏幕 → 窗口已可见，激活即返回，不碰进程
+        ②【中间·进程活着但窗口不可见】进程在跑但图标不见了 → 先激活 + 再测图标验证，
+           救不活才杀进程（处理被最小化 / 被主程序盖住 / 句柄失效等情况）
+        ③【最重·进程挂了或没跑】杀 xiadan 重拉同花顺 → 点任务栏图标启动 →
+           等 order_button → 点进交易界面 → 等就绪图标
 
         用同花顺主程序间接打开交易端，避免直接启动 xiadan.exe 导致账号数据丢失。
         失败则杀掉 xiadan 重头再来，没有次数上限。
@@ -384,7 +384,7 @@ class TradeAction:
         """
         while True:
             try:
-                # ── ①：主界面已在屏幕上 ──
+                # ── ①【最轻·99%常态】就绪图标已在屏幕 → 窗口已可见，激活即返回，不碰进程 ──
                 try:
                     if pg.locateOnScreen(
                         str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8
@@ -398,7 +398,7 @@ class TradeAction:
                 except pg.ImageNotFoundException:
                     pass
 
-                # ── ②：xiadan 进程在跑，尝试把交易窗口拉到前台 ──
+                # ── ②【中间·进程活着但窗口不可见】先激活 + 再测图标验证，救不活才杀进程 ──
                 if self._is_xiadan_running():
                     logger.info("xiadan 进程存在，尝试激活交易窗口到前台")
                     try:
@@ -420,7 +420,7 @@ class TradeAction:
                     logger.warning("激活后主界面仍不可见，杀掉重来")
                     self._kill_xiadan()
 
-                # ── ③：点任务栏图标启动同花顺主程序 → 进入交易界面 ──
+                # ── ③【最重·进程挂了或没跑】杀进程重拉同花顺，从任务栏图标启动 → 等就绪图标 ──
                 ths_box = pg.locateOnScreen(
                     str(ASSETS_GUI_TRADE_DIR / "ths_icon.png"), confidence=0.8
                 )
