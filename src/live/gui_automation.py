@@ -583,8 +583,9 @@ class TradeAction:
             return False
 
     def _is_login_captcha_visible(self, login_hwnd):
-        """检测登录弹窗内登录验证码是否已触发：可见 Static/ComboBox 文本含「验证码」。
-        登录弹窗默认含两个隐藏的「验证码」控件（top>800），必须判 is_visible 过滤。"""
+        """检测登录弹窗内图形登录验证码是否已触发：可见控件文本（去空格去冒号）精确等于「验证码」。
+        必须精确匹配而非包含——「短信验证码」也含「验证码」三字，一旦误判会去解不存在的图形码。
+        登录弹窗默认含两个隐藏的图形验证码控件（top>800），必须判 is_visible 过滤。"""
         vis = []
 
         def _cb(hwnd, _):
@@ -594,8 +595,29 @@ class TradeAction:
                 cls = win32gui.GetClassName(hwnd)
                 if cls not in ("Static", "ComboBox"):
                     return
+                t = (win32gui.GetWindowText(hwnd) or "").replace(" ", "").rstrip(":：")
+                if t == "验证码":
+                    vis.append(t)
+            except Exception:
+                pass
+
+        try:
+            win32gui.EnumChildWindows(login_hwnd, _cb, None)
+        except Exception:
+            pass
+        return bool(vis)
+
+    def _is_sms_captcha_visible(self, login_hwnd):
+        """检测登录弹窗内短信验证码是否已触发：可见控件文本含「短信验证码」。
+        触发后必须人工收短信，自动化无法处理，按安全边界立即停手恢复，绝不尝试解题。"""
+        vis = []
+
+        def _cb(hwnd, _):
+            try:
+                if not win32gui.IsWindowVisible(hwnd):
+                    return
                 t = (win32gui.GetWindowText(hwnd) or "").replace(" ", "")
-                if "验证码" in t:
+                if "短信验证码" in t:
                     vis.append(t)
             except Exception:
                 pass
@@ -779,8 +801,13 @@ class TradeAction:
                 login = self._find_login_dialog()
                 if login:
                     login_hwnd, _ = login
+                    # 安全边界：短信验证码需人工收短信，自动化无法处理，立即停手恢复模拟账户
+                    if self._is_sms_captcha_visible(login_hwnd):
+                        logger.warning("⚠️ 登录触发短信验证码，按安全边界立即停手，恢复模拟账户")
+                        self.start_trade_app()
+                        return
                     if self._is_login_captcha_visible(login_hwnd):
-                        logger.info("登录触发验证码，自动解题")
+                        logger.info("登录触发图形验证码，自动解题")
                         self._solve_login_captcha(login_hwnd)
                     else:
                         try:

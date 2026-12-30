@@ -244,15 +244,17 @@ xiadan 主窗口的子控件中存在大量 `vis=0` 的预创建隐藏控件（M
 1. **第一段**：主界面 → 点 `login_account.png` 进入登录弹窗（不变）。
 2. **第二段**：点 `select_account.png` 打开账户下拉，鼠标移开避免遮挡（不变）。
 3. **第三段：OCR 菜单匹配**：账户菜单是独立顶层窗口（`#32770` title=`'Menu'`，内含自绘 `CPanel`，win32 读不到文字）。`_find_account_menu_window()` 定位菜单窗口 → `_ocr_match_account_in_menu()` 裁图 RapidOCR → 匹配优先级：账号尾号4位精确命中 > 证券公司名回退命中 → 返回点击坐标。线索来自 `get_account_match_targets()`（只读 CSV 资金账户/券商列，不读密码）。同券商多账户靠尾号区分，模拟账户菜单不显示完整账号靠券商名命中。
-4. **第四段：登录提交 / 验证码解题**：选完账户等 2s 让 xiadan 自动填充券商/站点/账号/密码；若主界面未就绪，`_find_login_dialog()` 定位登录弹窗（靠含可见 `Button '登录'` 与复制验证码弹窗区分）：
-   - `_is_login_captcha_visible()` 检测到登录验证码（可见 `Static`/`ComboBox` 文本含「验证码」，默认隐藏的两个控件靠 `is_visible` 过滤）→ `_solve_login_captcha()`：复用 `_find_captcha_image_rect()` + `_ocr_captcha_code()` 多变体 OCR → `_find_login_captcha_edit()` 取 top 最大的可见 `Edit`（账号/密码框在上方）→ `set_edit_text` 清空 + `type_keys` 填入 → 点「登录」→ `_is_main_window_ready()` 校验；未成功主动点图刷新换码重试，最多 3 次。
-   - 无验证码 → 直接点「登录」按钮提交。
+4. **第四段：登录提交 / 验证码解题**：选完账户等 2s 让 xiadan 自动填充券商/站点/账号/密码；若主界面未就绪，`_find_login_dialog()` 定位登录弹窗（靠含可见 `Button '登录'` 与复制验证码弹窗区分），按以下优先级处理：
+   - **短信验证码停手（最高优先级）**：`_is_sms_captcha_visible()` 检测到可见控件文本含「短信验证码」→ 强风控触发，需人工收短信，自动化无法处理，立即 `start_trade_app()` 恢复模拟账户并 `return`，**绝不尝试解题**。
+   - **图形验证码解题**：`_is_login_captcha_visible()` 检测到图形验证码（可见 `Static`/`ComboBox` 文本去空格去冒号后**精确等于**「验证码」，默认隐藏的两个控件靠 `is_visible` 过滤；必须精确匹配不能用包含——否则「短信验证码」会被误判）→ `_solve_login_captcha()`：复用 `_find_captcha_image_rect()` + `_ocr_captcha_code()` 多变体 OCR → `_find_login_captcha_edit()` 取 top 最大的可见 `Edit`（账号/密码框在上方）→ `set_edit_text` 清空 + `type_keys` 填入 → 点「登录」→ `_is_main_window_ready()` 校验；未成功主动点图刷新换码重试，最多 3 次。
+   - **无验证码** → 直接点「登录」按钮提交。
    - 模拟账户走白名单自动登录，本段可能直接跳过。
 
 **关键不变量**：
 - 账户选择从 `account_xxx.png` 模板匹配（confidence=0.95，易因分辨率/渲染抖动失败）改为 OCR 文本匹配，稳定性显著提升，且不再依赖本地截图文件。
 - 登录验证码解题复用复制场景的 OCR 能力，但图片定位 / 输入框定位 / 提交按钮均为登录场景专属逻辑，与 `solve_captcha`（复制场景）互不干扰。
 - 全程不读取、不打印、不写文件任何交易密码；密码由 xiadan 本地自动填充。
+- 安全边界：短信验证码一旦触发立即停手恢复，自动化只处理图形验证码，不碰任何需人工介入的双因素认证。
 
 ### GUI 行为坑
 
