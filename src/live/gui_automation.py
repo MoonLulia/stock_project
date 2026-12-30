@@ -385,18 +385,13 @@ class TradeAction:
         while True:
             try:
                 # ── ①【最轻·99%常态】就绪图标已在屏幕 → 窗口已可见，激活即返回，不碰进程 ──
-                try:
-                    if pg.locateOnScreen(
-                        str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8
-                    ):
-                        logger.info("交易主界面窗口已就绪，激活窗口")
-                        try:
-                            self._activate_trade_window()
-                        except Exception:
-                            pass
-                        return
-                except pg.ImageNotFoundException:
-                    pass
+                if self._is_main_window_ready():
+                    logger.info("交易主界面窗口已就绪，激活窗口")
+                    try:
+                        self._activate_trade_window()
+                    except Exception:
+                        pass
+                    return
 
                 # ── ②【中间·进程活着但窗口不可见】先激活 + 再测图标验证，救不活才杀进程 ──
                 if self._is_xiadan_running():
@@ -407,14 +402,9 @@ class TradeAction:
                         logger.warning(f"激活已有窗口失败: {e}")
 
                     # 拉到前台后再测 trade_window_ready_icon
-                    try:
-                        if pg.locateOnScreen(
-                            str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8
-                        ):
-                            logger.info("激活后交易主界面窗口就绪")
-                            return
-                    except pg.ImageNotFoundException:
-                        pass
+                    if self._is_main_window_ready():
+                        logger.info("激活后交易主界面窗口就绪")
+                        return
 
                     # 拉到前台还是找不到？这个进程有问题，杀了重来
                     logger.warning("激活后主界面仍不可见，杀掉重来")
@@ -469,19 +459,14 @@ class TradeAction:
                 start = time.time()
                 while time.time() - start < 30:
                     time.sleep(1)
-                    try:
-                        if pg.locateOnScreen(
-                            str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8
-                        ):
-                            logger.info(f"交易主界面窗口就绪，耗时 {time.time() - start:.1f}s")
-                            # 激活新窗口到全屏最前
-                            try:
-                                self._activate_trade_window()
-                            except Exception:
-                                pass
-                            return
-                    except pg.ImageNotFoundException:
-                        pass
+                    if self._is_main_window_ready():
+                        logger.info(f"交易主界面窗口就绪，耗时 {time.time() - start:.1f}s")
+                        # 激活新窗口到全屏最前
+                        try:
+                            self._activate_trade_window()
+                        except Exception:
+                            pass
+                        return
                 raise RuntimeError("等待交易界面加载超时")
 
             except Exception as e:
@@ -856,27 +841,23 @@ class TradeAction:
             first_fail = None
             confirm_ok = False
             while True:
-                try:
-                    pg.locateOnScreen(
-                        str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8
-                    )
+                if self._is_main_window_ready():
                     self._activate_trade_window()
                     confirm_ok = True
                     break
-                except Exception:
-                    if first_fail is None:
-                        first_fail = time.time()
-                    elapsed = time.time() - first_fail
-                    if elapsed > 30:
-                        logger.warning(f"等待交易主界面就绪超时({elapsed:.1f}s),重启交易主界面窗口重走流程...")
-                        first_fail = None
-                        confirm_ok = False
-                        self.start_trade_app()
-                        need_restart = True
-                        break
-                    else:
-                        logger.warning(f"等待交易主界面就绪中... ({elapsed:.1f}s)")
-                    time.sleep(1)
+                if first_fail is None:
+                    first_fail = time.time()
+                elapsed = time.time() - first_fail
+                if elapsed > 30:
+                    logger.warning(f"等待交易主界面就绪超时({elapsed:.1f}s),重启交易主界面窗口重走流程...")
+                    first_fail = None
+                    confirm_ok = False
+                    self.start_trade_app()
+                    need_restart = True
+                    break
+                else:
+                    logger.warning(f"等待交易主界面就绪中... ({elapsed:.1f}s)")
+                time.sleep(1)
 
             if confirm_ok:
                 break
