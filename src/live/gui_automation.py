@@ -25,7 +25,7 @@ from src.utils.paths import (
     ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, SCREENSHOT_DIR
 )
 from src.utils.storage import read_csv_safe
-from src.utils.account_mapping import get_account_match_targets
+from src.utils.account_mapping import get_account_match_targets, get_account_password
 from src.indicators.indicator_pipeline import build_live_indicator_df
 from src.data.loader import load_stock_spot_snapshot
 from src.data.internal_contracts import TRADE_LOG_SCHEMA
@@ -650,6 +650,51 @@ class TradeAction:
         candidates.sort(key=lambda x: x[0])
         return candidates[-1][1]
 
+    def _find_login_password_edit(self, login_hwnd):
+        """定位登录密码框：可见 Edit 按 top 升序的第 2 个
+        （[0]=账号框 top 最小、[1]=密码框、[2]=验证码框若可见）。排序稳定，不依赖验证码是否可见。"""
+        try:
+            dlg = Application(backend="win32").connect(handle=login_hwnd).window(handle=login_hwnd)
+        except Exception:
+            return None
+        candidates = []
+        for ctrl in dlg.descendants():
+            try:
+                if ctrl.class_name() == "Edit" and ctrl.is_visible():
+                    candidates.append((ctrl.rectangle().top, ctrl))
+            except Exception:
+                pass
+        candidates.sort(key=lambda x: x[0])
+        return candidates[1][1] if len(candidates) >= 2 else None
+
+    def _fill_login_password(self, login_hwnd, account_type):
+        """填入交易密码到登录密码框。xiadan 不自动填真实账户密码，必须手动填。
+        密码仅在内存流转，绝不打日志/写文件/落盘。取不到密码或定位不到框则跳过（登录会失败，但不填错东西）。"""
+        password = get_account_password(account_type)
+        if not password:
+            logger.warning(f"未取到账户 {account_type} 的交易密码，跳过填密码（登录可能失败）")
+            return
+        edit = self._find_login_password_edit(login_hwnd)
+        if edit is None:
+            logger.warning("未定位到登录密码输入框，跳过填密码")
+            return
+        try:
+            win32gui.ShowWindow(login_hwnd, win32con.SW_RESTORE)
+            win32gui.SetForegroundWindow(login_hwnd)
+            time.sleep(0.3)
+            er = edit.rectangle()
+            pg.click((er.left + er.right) // 2, (er.top + er.bottom) // 2)
+            time.sleep(0.25)
+            pg.hotkey("ctrl", "a")
+            time.sleep(0.1)
+            pg.press("delete")
+            time.sleep(0.1)
+            pg.write(password, interval=0.05)
+            time.sleep(0.3)
+            logger.info(f"已填入账户 {account_type} 的交易密码（密码不记录）")
+        except Exception as e:
+            logger.warning(f"填入交易密码失败: {e}")
+
     def _solve_login_captcha(self, login_hwnd, max_retries=3):
         """登录验证码解题：定位图片 → OCR 多变体 → 填入 → 点登录 → 校验主界面，最多 max_retries 次。
         每次未成功主动点图刷新换码，避免同图反复 OCR 死循环。返回 True=主界面就绪。"""
@@ -659,6 +704,13 @@ class TradeAction:
             logger.warning(f"连接登录弹窗失败: {e}")
             return False
         for attempt in range(1, max_retries + 1):
+            # pg.click 不会自动激活窗口，必须先把登录弹窗拉到前台，否则点击落不到输入框
+            try:
+                win32gui.ShowWindow(login_hwnd, win32con.SW_RESTORE)
+                win32gui.SetForegroundWindow(login_hwnd)
+                time.sleep(0.3)
+            except Exception:
+                pass
             img_rect = self._find_captcha_image_rect(login_hwnd)
             if not img_rect:
                 logger.info(f"登录验证码第{attempt}次：未定位到图片，等1s")
@@ -816,6 +868,8 @@ class TradeAction:
                         logger.warning("⚠️ 登录触发短信验证码，按安全边界立即停手，恢复模拟账户")
                         self.start_trade_app()
                         return
+                    # 填入交易密码：xiadan 不自动填真实账户密码，必须手动填（模拟账户已自动登录进主界面，不会走到这）
+                    self._fill_login_password(login_hwnd, account_type)
                     if self._is_login_captcha_visible(login_hwnd):
                         logger.info("登录触发图形验证码，自动解题")
                         self._solve_login_captcha(login_hwnd)

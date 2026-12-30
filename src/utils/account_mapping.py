@@ -69,4 +69,26 @@ def get_account_match_targets(account_key: str):
     return None, None
 
 
-__all__ = ["load_mapping", "get_account_screenshot", "get_account_display_name", "get_account_match_targets"]
+def get_account_password(account_key: str) -> Optional[str]:
+    """返回账户的交易密码（敏感数据，仅在内存流转，调用方绝不打日志/写文件/落盘）。
+
+    模拟账户 xiadan 会自动登录，不应走到这里；仅真实账户切换时调用。
+    映射表无 display_name / CSV 缺失 / 该账户无密码 → 返回 None（调用方跳过填密码）。
+    """
+    display = get_account_display_name(account_key)
+    if not display:
+        return None
+    if not ACCOUNT_CORE_DATA_CSV.exists():
+        return None
+    with open(ACCOUNT_CORE_DATA_CSV, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if row.get("账户类型") == display:
+                pwd = (row.get("交易密码") or "").strip()
+                return pwd or None
+    return None
+
+
+__all__ = [
+    "load_mapping", "get_account_screenshot", "get_account_display_name",
+    "get_account_match_targets", "get_account_password",
+]
