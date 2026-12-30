@@ -679,9 +679,15 @@ class TradeAction:
                 time.sleep(1)
                 continue
             try:
-                edit.set_edit_text("")
-                time.sleep(0.15)
-                edit.type_keys(code, with_spaces=False)
+                er = edit.rectangle()
+                pg.click((er.left + er.right) // 2, (er.top + er.bottom) // 2)
+                time.sleep(0.25)
+                pg.hotkey("ctrl", "a")
+                time.sleep(0.1)
+                pg.press("delete")
+                time.sleep(0.1)
+                pg.write(code, interval=0.05)
+                time.sleep(0.3)
             except Exception as e:
                 logger.warning(f"登录验证码输入失败: {e}")
                 time.sleep(1)
