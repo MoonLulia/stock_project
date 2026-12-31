@@ -392,7 +392,7 @@ xiadan 主窗口的子控件中存在大量 `vis=0` 的预创建隐藏控件（M
 
 - **主窗口类**：`Afx:001C0000:b:00010003:00000006:43B3151D`，标题 `'同花顺(9.70.10) - A股分时走势'`（含版本号 + 当前行情页）。
 - **⚠️ pywinauto `dump_tree()` 对 hexin 窗口失效**：win32 backend 枚举返回空或异常。**必须用 `win32gui.EnumChildWindows` 递归枚举**子控件树才能拿到结构。
-- **⚠️ `top_window()` 可能拿错**：hexin 同时存在十几个顶层窗口（实时解盘、股票复制识别、各类 tip 窗口），pywinauto 的 `top_window()` 不一定返回主窗口。`start_trade_app` 当前用 `ths_app.top_window()` 取主窗口是**潜在隐患**，应改为按标题含「同花顺」定位（`EnumWindows` + `GetWindowText` 过滤）。
+- **主窗口定位（已修复）**：hexin 同时存在 **60+ 个顶层窗口**（实时解盘、股票复制识别、各类 tip/覆盖层窗口），pywinauto 的 `top_window()` 按 Z-order 取最顶，**弹窗抢占时会拿错主窗口**。`start_trade_app` 已改为用 `ths_app.windows()` 遍历 + 标题含「同花顺」过滤定位（确定性命中唯一主窗口），不再依赖 Z-order 时序。
 
 ### 子控件结构（实测枚举 depth=3）
 

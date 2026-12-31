@@ -431,8 +431,15 @@ class TradeAction:
                 # connect 同花顺主程序，确保窗口最大化在前台（order_button 才会出现在屏幕上）
                 try:
                     ths_app = Application(backend='win32').connect(path='hexin.exe')
-                    ths_win = ths_app.top_window()
-                    ths_win.wait('exists', timeout=15)
+                    # 按标题定位主窗口：hexin 同时存在 60+ 顶层窗口（解盘/tip/覆盖层等），
+                    # top_window() 按 Z-order 取最顶，弹窗抢占时会拿错 → 改用标题过滤，确定性命中
+                    ths_win = None
+                    for w in ths_app.windows():
+                        if "同花顺" in (w.window_text() or ""):
+                            ths_win = w
+                            break
+                    if ths_win is None:
+                        raise RuntimeError("未找到标题含「同花顺」的主窗口")
                     try: ths_win.set_focus()
                     except Exception: pass
                     time.sleep(0.3)
