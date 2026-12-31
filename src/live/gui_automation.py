@@ -743,6 +743,18 @@ class TradeAction:
                 try:
                     time.sleep(1)
                     pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8))
+                    # 登录弹窗渲染有延迟：点完 login_account 后 select_account.png 不是
+                    # 立即可见，实测需 ~2s 才出现。在此静默轮询等它出现（最多 5s），避免
+                    # 第二段第一次必扑空、打 "打开账户列表失败" 警告并浪费 ~2-3s 重试。
+                    # 等不到不抛异常、不打日志，由第二段原有的 30s 重试循环保底，行为不变。
+                    _render_t0 = time.time()
+                    while time.time() - _render_t0 < 5:
+                        try:
+                            if pg.locateOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8) is not None:
+                                break
+                        except Exception:
+                            pass
+                        time.sleep(0.5)
                     break
                 except Exception as e:
                     if first_fail is None:

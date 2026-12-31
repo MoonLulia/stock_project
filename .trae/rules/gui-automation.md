@@ -350,7 +350,7 @@ xiadan 主窗口的子控件中存在大量 `vis=0` 的预创建隐藏控件（M
 `src/live/gui_automation.py` 的 `select_account_action()` 入口校验 + 四段流程：
 
 0. **入口校验（最先执行，不碰 GUI）**：`account_type` 必须在 `get_valid_account_keys()` 返回的合法集合内（优先取 `account_mapping.toml` 实际配置的 key，toml 缺失/为空时回退硬编码兜底常量）。不合法（拼写错、漏配、大小写不符）→ 打 error 并 `return False`，不进循环、不碰任何 GUI。这是防止静默错账户下单的第一道防线。
-1. **第一段**：主界面 → 点 `login_account.png` 进入登录弹窗。
+1. **第一段**：主界面 → 点 `login_account.png` 进入登录弹窗；点完后**静默轮询等 `select_account.png` 出现（最多 5s）**。登录弹窗渲染有延迟，`select_account.png` 点完不是立即可见（实测 ~2s 才出），提前静默等到可避免第二段第一次必扑空、打「打开账户列表失败」警告并浪费 ~2-3s 重试；等不到不抛异常、不打日志，由第二段 30s 重试循环保底。
 2. **第二段**：点 `select_account.png` 打开账户下拉，鼠标移开避免遮挡。
 3. **第三段：截图模板匹配选账户**：每个账户一张专属截图（`account_xxx.png`，由本地映射表 `account_mapping.toml` 的 `account_select_screenshot` 字段指定），`pg.locateCenterOnScreen(confidence=0.95)` 命中后点击。**confidence 固定 0.95 不可降低**：信达A/B 两张截图 NCC 相似度 0.92，阈值若 ≤0.92 会误命中相邻行（详见下方「关键不变量」）；**截图缺失即阻断**：若 `get_account_screenshot()` 返回 None（映射表漏配该账户或字段缺失）→ 打 error 并 `return False`，绝不假装选成功继续下单（否则会在当前已登录的错误账户交易）；二级菜单意外关了就重开列表，不重启同花顺主程序。
 4. **第四段：自动登录宽限 + 填密码 / 登录提交 / 验证码解题**：选完账户先走自动登录宽限循环（默认 20s）轮询 `_is_main_window_ready()`。**所有账户**只要在登录界面勾了「记忆密码 + 自动登录」，xiadan 都会自动登录，但耗时不固定（实测快 <2s、慢 20s+）：宽限内就绪 = 登录成功，本段手动部分整段跳过；宽限到仍未就绪 = 自动登录真失败（网络异常 / 风控触发验证码），才进入手动兜底，由 `_find_login_dialog()` 定位登录弹窗（靠含可见 `Button '登录'` 与复制验证码弹窗区分），按以下优先级处理。**早期实现只 `sleep(2)` 后单次检测，慢登录(>2s)被误判为失败、提前闯进手动路径**，制造「未取到密码 + 点登录按钮失败」假性告警，甚至拖到 MatchError 重启重走（浪费 ~2min）——故必须用宽限循环等够时间，严禁把「还没登录完」当「登录失败」。
