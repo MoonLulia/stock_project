@@ -908,6 +908,13 @@ class TradeAction:
         """
         while True:
             try:
+                # 循环顶部先清一次弹窗：覆盖"上一轮残留 / 启动时即弹出"的情况——
+                # 否则连点获取焦点、F1 切页都会在弹窗遮挡下白做一轮，才被下方切页后检查兜住。
+                # 切页后那道防线保留，切页动作本身也可能触发弹窗。
+                if self.exit_begin_failed_window():
+                    continue
+                if self.exit_ipo_subscription_window():
+                    continue
                 # 连点 3 次主窗口：pywinauto click_input 对交易主界面窗口自绘控件偶发不生效，
                 # 连点是冗余保底，确保窗口真正获得输入焦点（后面 F1 才会切到买入页）
                 self.app["网上股票交易系统5.0"].click_input()
@@ -982,6 +989,13 @@ class TradeAction:
         """
         while True:
             try:
+                # 循环顶部先清一次弹窗：覆盖"上一轮残留 / 启动时即弹出"的情况——
+                # 否则连点获取焦点、F2 切页都会在弹窗遮挡下白做一轮，才被下方切页后检查兜住。
+                # 切页后那道防线保留，切页动作本身也可能触发弹窗。
+                if self.exit_begin_failed_window():
+                    continue
+                if self.exit_ipo_subscription_window():
+                    continue
                 # 连点 3 次主窗口：pywinauto click_input 对交易主界面窗口自绘控件偶发不生效，
                 # 连点是冗余保底，确保窗口真正获得输入焦点（后面 F2 才会切到卖出页）
                 self.app["网上股票交易系统5.0"].click_input()
@@ -1371,6 +1385,14 @@ class TradeAction:
         换机器 / 改分辨率 / 改交易主界面窗口字体大小时，下面注释掉的「字体大小（小）」region 需重新校准。
         """
         time.sleep(1)  # 等窗口稳定
+        # 入口先清一次弹窗：覆盖"上一轮残留 / 启动时即弹出"的情况，避免连点、F4 切页
+        # 在弹窗遮挡下白做一轮才被切页后检查兜住。切页后那道防线保留。
+        if self.exit_begin_failed_window():
+            self.take_stock_screenshots()
+            return
+        if self.exit_ipo_subscription_window():
+            self.take_stock_screenshots()
+            return
         self.app["网上股票交易系统5.0"].click_input()
 
         time.sleep(1)  # 等主窗口获得输入焦点，否则 F4 可能落空
