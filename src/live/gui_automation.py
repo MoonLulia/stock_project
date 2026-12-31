@@ -35,6 +35,18 @@ logger = logging.getLogger(__name__)
 
 
 # ==================== 交易执行器类 ====================
+# 下单失败重试上限：_do_buy_order/_do_sell_order 连续触发 MatchError 等异常时，
+# 每轮会完整重启交易端并重选账户。超过此次数仍失败 → 判定为环境/配置级问题，
+# 放弃本笔单返回 False，避免无限卡死主循环堵死后续所有信号。
+MAX_ORDER_RETRIES = 3
+# 第三段账户截图匹配连续失败上限：匹配不到时原实现只重开列表不重启，超过此次数 →
+# 重启交易端重走（与一二段 30s 超时行为一致），消除无超时静默死循环。
+MAX_MATCH_RETRIES = 10
+# select_account_action 外层总重启轮次上限：四段中任何一步超时重启累计超过此次数
+# → 放弃选账户返回 False，消除"重启后第三段仍失败 → 无限重启"的残余风险。
+MAX_ACCOUNT_RESTART_ROUNDS = 3
+
+
 class TradeAction:
     """交易软件自动化操作类"""
 
@@ -742,6 +754,7 @@ class TradeAction:
             return False
 
         # ── 大循环：任何一步超时重启后，回这里重走完整三段流程 ──
+        restart_rounds = 0
         while True:
             # ── 第一段：主界面 → 登录界面 ──
             # start_trade_app 刚验证过 login_account.png 存在，正常情况下这里立刻能找到
@@ -771,6 +784,10 @@ class TradeAction:
                         logger.warning(f"等待登录按钮超时({elapsed:.1f}s),重启交易主界面窗口...")
                         first_fail = None
                         self.start_trade_app()
+                        restart_rounds += 1
+                        if restart_rounds >= MAX_ACCOUNT_RESTART_ROUNDS:
+                            logger.error(f"切换账户连续重启{restart_rounds}次仍未就绪，放弃选账户({account_type})，避免卡死主循环")
+                            return False
                     else:
                         logger.warning(f"点击重新登录按钮失败,重试中... ({elapsed:.1f}s)")
 
@@ -791,6 +808,10 @@ class TradeAction:
                     if elapsed > 30:
                         logger.warning(f"等待账户下拉按钮超时({elapsed:.1f}s),重启交易主界面窗口重走流程...")
                         self.start_trade_app()
+                        restart_rounds += 1
+                        if restart_rounds >= MAX_ACCOUNT_RESTART_ROUNDS:
+                            logger.error(f"切换账户连续重启{restart_rounds}次仍未就绪，放弃选账户({account_type})，避免卡死主循环")
+                            return False
                         need_restart = True
                         break
                     else:
@@ -805,6 +826,8 @@ class TradeAction:
             # 阈值若 ≤0.92，信达B的模板会同时命中上方的信达A那行，locateCenterOnScreen
             # 返回第一个(上方)=信达A → 静默错选账户。故固定 0.95：正确匹配≈0.98(抖动后仍>0.95)，
             # 误匹配相邻行≈0.92(<0.95 被过滤)。二级菜单意外关了就重开列表，不重启交易主界面窗口。
+            match_attempts = 0
+            match_restart = False
             while True:
                 try:
                     time.sleep(1)
@@ -820,7 +843,19 @@ class TradeAction:
                         logger.info(f"账户选择命中截图: {screenshot_name}")
                     break
                 except Exception as e:
-                    logger.warning(f"选择股票账户失败,重试中... ({type(e).__name__}: {e})")
+                    match_attempts += 1
+                    logger.warning(f"选择股票账户失败,重试中(第{match_attempts}次)... ({type(e).__name__}: {e})")
+                    if match_attempts >= MAX_MATCH_RETRIES:
+                        # 连续匹配不到：截图模板过期/DPI变化/列表滚动，重开列表已无效，
+                        # 重启交易端重走（与一二段超时策略一致）。外层 restart_rounds 兜底防无限重启。
+                        logger.warning(f"账户截图匹配连续{match_attempts}次失败，重启交易主界面窗口重走...")
+                        self.start_trade_app()
+                        restart_rounds += 1
+                        if restart_rounds >= MAX_ACCOUNT_RESTART_ROUNDS:
+                            logger.error(f"切换账户连续重启{restart_rounds}次仍未就绪，放弃选账户({account_type})，避免卡死主循环")
+                            return False
+                        match_restart = True
+                        break
                     time.sleep(1)
                     try:
                         box = pg.locateOnScreen(str(ASSETS_GUI_TRADE_DIR / "select_account.png"), confidence=0.8)
@@ -829,6 +864,8 @@ class TradeAction:
                         time.sleep(1)
                     except Exception:
                         pass
+            if match_restart:
+                continue  # 第三段连续失败已重启，回外层大循环重走第一段
 
             # ── 第四段：选完账户后处理登录（自动登录宽限 / 验证码解题 / 点登录）──
             # 所有账户只要在登录界面勾了「记忆密码 + 自动登录」，xiadan 都会自动登录，
@@ -884,6 +921,10 @@ class TradeAction:
                     first_fail = None
                     confirm_ok = False
                     self.start_trade_app()
+                    restart_rounds += 1
+                    if restart_rounds >= MAX_ACCOUNT_RESTART_ROUNDS:
+                        logger.error(f"切换账户连续重启{restart_rounds}次仍未就绪，放弃选账户({account_type})，避免卡死主循环")
+                        return False
                     need_restart = True
                     break
                 else:
@@ -913,6 +954,7 @@ class TradeAction:
             适合严格控制买入股数的回测或人工复核场景。
         价格无需手动设置：交易主界面窗口输入股票代码后 Edit2 会自动刷新为当前实时价。
         """
+        order_attempts = 0
         while True:
             try:
                 # 循环顶部先清一次弹窗：覆盖"上一轮残留 / 启动时即弹出"的情况——
@@ -975,9 +1017,13 @@ class TradeAction:
                 self.app["网上股票交易系统5.0"]["买入"].click_input()
                 self.app["网上股票交易系统5.0"]["买入"].click_input()
                 self.app["网上股票交易系统5.0"]["买入"].click_input()
-                break  # 下单全流程无异常 → 成功，跳出循环
+                return True  # 下单全流程无异常 → 成功
             except Exception as e:
-                logger.warning(f"买入下单pywinauto控件操作异常,重启交易主界面窗口重走流程... ({type(e).__name__}: {e})")
+                order_attempts += 1
+                logger.warning(f"买入下单pywinauto控件操作异常,重启交易主界面窗口重走流程(第{order_attempts}次)... ({type(e).__name__}: {e})")
+                if order_attempts >= MAX_ORDER_RETRIES:
+                    logger.error(f"买入下单连续重启{order_attempts}次仍失败，放弃本笔单({stock_code} {account_type})，避免卡死主循环")
+                    return False
                 self.start_trade_app()
                 self.select_account_action(account_type)
 
@@ -994,6 +1040,7 @@ class TradeAction:
             适合严格已知准确持仓数量、或需要精确控制卖出股数的场景。
         价格无需手动设置：交易主界面窗口输入股票代码后 Edit2 会自动刷新为当前实时价。
         """
+        order_attempts = 0
         while True:
             try:
                 # 循环顶部先清一次弹窗：覆盖"上一轮残留 / 启动时即弹出"的情况——
@@ -1056,9 +1103,13 @@ class TradeAction:
                 self.app["网上股票交易系统5.0"]["卖出"].click_input()
                 self.app["网上股票交易系统5.0"]["卖出"].click_input()
                 self.app["网上股票交易系统5.0"]["卖出"].click_input()
-                break  # 下单全流程无异常 → 成功，跳出循环
+                return True  # 下单全流程无异常 → 成功
             except Exception as e:
-                logger.warning(f"卖出下单pywinauto控件操作异常,重启交易主界面窗口重走流程... ({type(e).__name__}: {e})")
+                order_attempts += 1
+                logger.warning(f"卖出下单pywinauto控件操作异常,重启交易主界面窗口重走流程(第{order_attempts}次)... ({type(e).__name__}: {e})")
+                if order_attempts >= MAX_ORDER_RETRIES:
+                    logger.error(f"卖出下单连续重启{order_attempts}次仍失败，放弃本笔单({stock_code} {account_type})，避免卡死主循环")
+                    return False
                 self.start_trade_app()
                 self.select_account_action(account_type)
 
@@ -1281,7 +1332,9 @@ class TradeAction:
         if not self.select_account_action(account_type):
             logger.error(f"账户选择失败，放弃买入 {stock_code} {account_type}")
             return False
-        self._do_buy_order(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button)
+        if not self._do_buy_order(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button):
+            logger.error(f"买入下单执行失败，放弃买入 {stock_code} {account_type}")
+            return False
         return True
 
     def place_sell_order(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
@@ -1290,7 +1343,9 @@ class TradeAction:
         if not self.select_account_action(account_type):
             logger.error(f"账户选择失败，放弃卖出 {stock_code} {account_type}")
             return False
-        self._do_sell_order(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button)
+        if not self._do_sell_order(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button):
+            logger.error(f"卖出下单执行失败，放弃卖出 {stock_code} {account_type}")
+            return False
         return True
 
 

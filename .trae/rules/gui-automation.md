@@ -405,3 +405,36 @@ xiadan 主窗口的子控件中存在大量 `vis=0` 的预创建隐藏控件（M
 ### 探索脚本（零风险，只读/仅切页不下单）
 
 临时探索脚本放项目根目录（`test_*.py` / `experiment_*.py`，已被 `.gitignore` 忽略），用 `win32gui` 枚举，不碰资金。成果截图、控件树等探索产物一律写 `scratch/`（`paths.py` 的 `SCRATCH_DIR`），禁止写 `output/`——`output/` 是程序正式产物目录（只含 `logs/`、`reports/`、`screenshots/`），清理时严禁触碰，探索垃圾混进去会导致误删；`scratch/` 整目录可随时清空。
+
+## 13. 循环上限兜底：禁止裸 `while True` 卡死交易主循环（2026-01 实测修复）
+
+**核心安全边界**：GUI 自动化单笔单卡死 = 交易主循环永久阻塞 = 后续所有买卖信号全部失效。放弃单笔单的代价远小于卡死整个主循环，故极端故障下必须"止损放弃"，严禁无限重试。
+
+### 已实测证实的两个死循环（受控压力测试复现）
+
+1. **`_do_buy_order` / `_do_sell_order` 的 `while True`**：`except` 分支 `start_trade_app()` + `select_account_action()` 后无计数、无上限，下单控件持续抛异常时会无限重启重走，永久阻塞主循环（盘中日志曾出现"买入下单异常→重启"刷屏数十次）。
+2. **`select_account_action` 第三段截图匹配 `while True`**：`except` 分支只重开账户列表、无计数、无超时，截图模板过期 / DPI 变化 / 列表滚动导致持续匹配不到时，会静默死循环——只打 warning，外层无感知，主循环照样卡死。
+
+### 修复策略（对齐现有"超时→重启"模式，仅补缺失的上限兜底，不引入新行为）
+
+模块级常量（`TradeAction` 类上方，集中管理）：
+
+| 常量 | 值 | 作用 |
+|---|---|---|
+| `MAX_ORDER_RETRIES` | 3 | 下单异常后重启重走的次数上限 |
+| `MAX_MATCH_RETRIES` | 10 | 第三段单段截图匹配连续失败的上限 |
+| `MAX_ACCOUNT_RESTART_ROUNDS` | 3 | `select_account_action` 外层总重启轮数上限（一/二/三/四段所有重启点共用计数） |
+
+实现要点：
+
+- `_do_buy_order` / `_do_sell_order`：循环前 `order_attempts = 0`；`except` 里 `order_attempts += 1`，达 `MAX_ORDER_RETRIES` 打 ERROR 后**直接 `return False`（不再重启——已决定放弃，重启无意义）**；成功路径 `return True`（替代原来的 `break` + 隐式返回 None）。
+- `select_account_action`：外层 `restart_rounds` 计数器，**四个重启点共用**（一段就绪超时、二段列表超时、三段匹配超限、四段登录超时）；单点达局部阈值先 `start_trade_app()` 重启重走（`restart_rounds += 1`），累计达 `MAX_ACCOUNT_RESTART_ROUNDS` 打 ERROR 后 `return False`。第三段单段 `match_attempts` 达 `MAX_MATCH_RETRIES` 时不再重开列表（重开已无效），改走重启。
+- 编排层 `place_buy_order` / `place_sell_order`：检查 `_do_xxx_order()` 返回值，下单执行失败也返回 False（此前只检查 `select_account_action`，下单失败被静默吞掉）。
+- `position_manager` 的 `execute_buy` / `execute_sell` / `add_position` 三处调用已检查返回值，失败跳过 trade_log/position/account 三张 CSV 记账，链路完整可传导放弃信号。
+
+### 铁律
+
+1. **新增任何 `while True` 必须同时加计数器 / 超时 / 上限退出**，禁止只靠"理论上会成功"假设循环能终止——GUI 自动化没有可靠的成功回调，"理论成功"在真实环境里随时可能变永久失败。
+2. **重试策略对齐现有模式**：单点失败先重启重走（30s 超时级），累计超限才放弃；不要一上来就放弃，也不要无限重试。
+3. **放弃信号必须能传导到主循环**：`_do_xxx` 返回 False → `place_xxx` 返回 False → `position_manager` 跳过记账 → 主循环 `continue` 处理下一笔，严禁在任一层吞掉返回值假装成功。
+4. **压力测试验证手段**：用 `unittest.mock` 隔离所有真实 GUI 操作（点击 / 重启 / 截屏），仅让循环控制流和异常处理真实执行，在不碰实盘、不下单的前提下复现卡死场景，验证修复后线程能在预期次数内退出返回 False，且偶发失败（第一次失败第二次成功）不误被上限放弃。
