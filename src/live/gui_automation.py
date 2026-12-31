@@ -375,6 +375,14 @@ class TradeAction:
             time.sleep(1)
         logger.warning("等待交易主界面窗口进程退出超时，继续尝试启动")
 
+    def _is_main_window_ready(self):
+        """主界面就绪检测：trade_window_ready_icon.png 出现。失败安全返回 False。"""
+        try:
+            return bool(pg.locateOnScreen(
+                str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8))
+        except Exception:
+            return False
+
     def start_trade_app(self):
         """启动交易主界面窗口并确保进入主交易界面。
 
@@ -512,14 +520,6 @@ class TradeAction:
         except Exception:
             pass
         return found[0] if found else None
-
-    def _is_main_window_ready(self):
-        """主界面就绪检测：trade_window_ready_icon.png 出现。失败安全返回 False。"""
-        try:
-            return bool(pg.locateOnScreen(
-                str(ASSETS_GUI_TRADE_DIR / "trade_window_ready_icon.png"), confidence=0.8))
-        except Exception:
-            return False
 
     def _is_login_captcha_visible(self, login_hwnd):
         """检测登录弹窗内图形登录验证码是否已触发：可见控件文本（去空格去冒号）精确等于「验证码」。
