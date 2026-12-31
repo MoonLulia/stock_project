@@ -715,8 +715,9 @@ class TradeAction:
         第一段：主界面 → 点 login_account.png 进入登录界面
         第二段：登录界面 → 点 select_account.png 打开账户下拉列表
         第三段：账户列表 → 专属截图模板匹配选目标账户（confidence=0.95，见下方说明）并点击
-        第四段：选完账户 → 若触发登录验证码则自动解题；无验证码则点「登录」提交
-                （模拟账户白名单会自动登录，本段可能直接跳过）
+        第四段：选完账户 → 先等自动登录宽限（所有账户勾了记忆密码+自动登录都会自动登录，
+                快则 <2s 慢则 20s+）；宽限到仍未就绪才走手动兜底：触发图形验证码自动解题、
+                短信验证码安全停手、无验证码则填密码+点「登录」提交
 
         超时重启策略：任何一步等 30s 还找不到图片
         → start_trade_app 重启（杀干净 + 拉全新实例 + 等自动登录完成）
@@ -810,10 +811,23 @@ class TradeAction:
                     except Exception:
                         pass
 
-            # ── 第四段：选完账户后处理登录（验证码解题 / 点登录）──
-            # 模拟账户白名单会自动登录进主界面；真实账户需点「登录」，风控触发时先解验证码。
-            time.sleep(2)
-            if not self._is_main_window_ready():
+            # ── 第四段：选完账户后处理登录（自动登录宽限 / 验证码解题 / 点登录）──
+            # 所有账户只要在登录界面勾了「记忆密码 + 自动登录」，xiadan 都会自动登录，
+            # 但耗时不固定（实测快则 <2s，慢则 20s+）。先给足宽限等自动登录完成：
+            #   宽限内就绪 = 登录成功，直接跳过所有手动操作；
+            #   宽限到仍未就绪 = 自动登录真失败（网络异常 / 风控触发验证码），才走手动兜底。
+            # 原实现只 sleep(2) 后单次检测，慢登录(>2s)会被误判为"登录失败"，提前闯进
+            # 手动路径，制造"未取到密码 + 点登录按钮失败"的假性告警，甚至拖到 MatchError
+            # 重启重走（浪费 ~2min）。用宽限循环等够时间，避免把"还没登录完"当"登录失败"。
+            auto_login_grace = 20
+            auto_login_done = False
+            _t0 = time.time()
+            while time.time() - _t0 < auto_login_grace:
+                if self._is_main_window_ready():
+                    auto_login_done = True
+                    break
+                time.sleep(1)
+            if not auto_login_done:
                 login = self._find_login_dialog()
                 if login:
                     login_hwnd, _ = login
