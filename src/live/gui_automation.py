@@ -1393,10 +1393,16 @@ class TradeAction:
         if self.exit_ipo_subscription_window():
             self.take_stock_screenshots()
             return
+        # 连点 3 次主窗口：与下单侧一致，pywinauto click_input 对自绘控件偶发不生效，
+        # 连点是冗余保底，确保窗口真正获得输入焦点（后面 F4 才会切到资金股票页）
+        self.app["网上股票交易系统5.0"].click_input()
+        self.app["网上股票交易系统5.0"].click_input()
         self.app["网上股票交易系统5.0"].click_input()
 
         time.sleep(1)  # 等主窗口获得输入焦点，否则 F4 可能落空
-        # 切换到"资金股票"页面
+        # 切换到"资金股票"页面（F4 ×3 冗余保底，自绘菜单偶发丢按键）
+        self.app["网上股票交易系统5.0"].type_keys('{F4}')
+        self.app["网上股票交易系统5.0"].type_keys('{F4}')
         self.app["网上股票交易系统5.0"].type_keys('{F4}')
         time.sleep(3)  # 等资金股票页网格渲染完成（自绘页无加载信号，只能等足时间）
 
