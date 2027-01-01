@@ -147,13 +147,14 @@ connect hexin.exe → set_focus + maximize（确保主窗口在最前可见）
 | 交易窗口就绪 | 屏幕匹配到 `trade_window_ready_icon.png` | 有判据 |
 | 窗口全屏 | 窗口 rect 宽高 ≥ 屏幕 90%（自绘窗口 `is_maximized()` 不可信，用 rect 事实） | 有判据 |
 | 账户选对 | 截图与 `account_mapping` 模板匹配 confidence ≥ 0.95 | 有判据 |
-| 行情刷新好（Edit2 实时价） | **无判据**（Edit2 是自绘画布，`window_text()` 读不到）→ 只能 `sleep(5)` 死等 | 无判据，下单最脆弱一环 |
+| 行情刷新好（Edit2 实时价） | OCR 判据（截图 Edit2 区域识别价格，连续 2 次相同即稳定）→ 提前结束；OCR 失败/超时降级 `sleep(5)` 兜底，绝不阻断下单 | 有判据（带兜底） |
 | 网格聚焦成功 | `WindowFromPoint` 命中类名 `CVirtualGridCtrl` | 有判据 |
 | 复制已被 App 接收 | 剪贴板非空 **或** 弹出了验证码弹窗（弹码 = App 已收到复制请求） | 有判据 |
 
 **核心心智模型**：交易主界面窗口是 MFC 自绘框架，大量控件状态 pywinauto 读不到、无回调通知。
-所以流程靠「截图匹配就绪图标 + 固定 sleep 兜底」推进——能验证的地方（图标、rect、
-模板匹配、WindowFromPoint）尽量验证，不能验证的地方（行情刷新）只能靠等足时间。
+所以流程靠「截图匹配就绪图标 + OCR 读自绘区域 + 固定 sleep 兜底」推进——能验证的地方（图标、rect、
+模板匹配、WindowFromPoint、Edit2 价格 OCR）尽量验证，仍无判据的地方才靠等足时间。
+任何有判据的等待都必须带「判据失败 → 原 sleep 兜底」的降级，判据本身绝不能成为新的卡死/阻断点。
 代码里每个 sleep 的行尾注释都说明了"在等什么、为什么不能提前"。
 
 ## 7. DPI 缩放影响模板图片匹配

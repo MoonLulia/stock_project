@@ -45,6 +45,8 @@ MAX_MATCH_RETRIES = 10
 # select_account_action 外层总重启轮次上限：四段中任何一步超时重启累计超过此次数
 # → 放弃选账户返回 False，消除"重启后第三段仍失败 → 无限重启"的残余风险。
 MAX_ACCOUNT_RESTART_ROUNDS = 3
+# 行情价格 OCR 提取：Edit2 自绘画布读不到 window_text，截图 OCR 后用此正则抓首个浮点数
+_PRICE_RE = re.compile(r'\d+\.\d+')
 
 
 class TradeAction:
@@ -104,6 +106,37 @@ class TradeAction:
             from rapidocr_onnxruntime import RapidOCR
             self._ocr_engine = RapidOCR()
         return self._ocr_engine
+
+    @staticmethod
+    def _wait_until(predicate, timeout, interval=0.5, desc=""):
+        """通用有判据等待：predicate 返回真值即提前结束并返回该值；超时打 warning 返回 None。
+
+        收敛散落各处的「while + sleep + 计时 + 超时」模式，每个等待都有明确的在等什么，
+        排查时日志一眼看清卡在哪一步。predicate 内部异常按"未就绪"处理，不抛出。
+        """
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            try:
+                result = predicate()
+                if result:
+                    return result
+            except Exception:
+                pass
+            time.sleep(interval)
+        if desc:
+            logger.warning(f"等待{desc}超时({timeout}s)，降级继续")
+        return None
+
+    def _click_and_move_away(self, box, dx=-90, dy=0):
+        """点击 box 中心后立即把鼠标移开，避免光标色块干扰后续 locateOnScreen。
+
+        所有「点完马上要截图匹配」的位置都应走此方法，替代零散的 pg.click + pg.moveTo，
+        靠 API 强制而非人肉记忆，杜绝遗漏导致的匹配失败重试。
+        """
+        cx = (box.left + box.right) // 2
+        cy = (box.top + box.bottom) // 2
+        pg.click(cx, cy)
+        pg.moveTo(cx + dx, cy + dy)
 
     def _ensure_trade_window(self):
         """确保 self.app / self.trade_window 已连接（轻量 connect+focus，不杀进程不重启）。
@@ -239,6 +272,90 @@ class TradeAction:
             return None
         candidates.sort(key=lambda x: (len(x[0]) != 4, -len(x[0]), -x[1]))
         return candidates[0][0]
+
+    def _ocr_rect_text(self, rect, pad=5):
+        """裁剪屏幕 rect 区域截图并 OCR，返回识别文本（通用，不限验证码）。失败返回空串。"""
+        ocr = self._get_ocr_engine()
+        l, t, r, b = rect
+        try:
+            shot = pg.screenshot(region=(l - pad, t - pad, r - l + 2 * pad, b - t + 2 * pad))
+        except Exception:
+            return ""
+        # 灰度 + 放大 2x：纯数字价格识别率提升，与验证码预处理思路一致
+        img = shot.convert("L").resize((shot.width * 2, shot.height * 2), Image.LANCZOS)
+        try:
+            res, _ = ocr(np.array(img))
+        except Exception:
+            return ""
+        if not res:
+            return ""
+        res_sorted = sorted(res, key=lambda item: item[0][0][0])
+        return "".join(item[1] for item in res_sorted)
+
+    def _get_edit2_rect(self):
+        """定位 Edit2 价格显示框的屏幕 rect。自绘控件读不到文本，但 rect 可信。
+        拿不到返回 None，调用方降级为 sleep 兜底（绝不阻断下单）。"""
+        win = self._ensure_trade_window()
+        # 快路径：pywinauto 按序号取第 2 个 Edit
+        try:
+            r = win["Edit2"].rectangle()
+            return (r.left, r.top, r.right, r.bottom)
+        except Exception:
+            pass
+        # 兜底：枚举可见 Edit 控件，按纵向排序取第 2 个
+        try:
+            edits = []
+            for ctrl in win.descendants():
+                try:
+                    if ctrl.class_name() != "Edit" or not ctrl.is_visible():
+                        continue
+                    r = ctrl.rectangle()
+                    edits.append((r.top, r.left, r))
+                except Exception:
+                    continue
+            edits.sort()
+            if len(edits) >= 2:
+                r = edits[1][2]
+                return (r.left, r.top, r.right, r.bottom)
+        except Exception:
+            pass
+        return None
+
+    def _wait_for_price_stable(self, stock_code, timeout=8.0):
+        """等 Edit2 实时价刷新并稳定：OCR 读到合法价格(>0)且连续 2 次相同即提前返回 True。
+        OCR 失败/超时返回 False，调用方走原 sleep(5) 兜底——判据失败绝不阻断下单。"""
+        rect = self._get_edit2_rect()
+        if not rect:
+            logger.warning("未定位到 Edit2 价格框，降级为 sleep 等待行情")
+            return False
+
+        def _read_price():
+            m = _PRICE_RE.search(self._ocr_rect_text(rect) or "")
+            if not m:
+                return None
+            try:
+                p = float(m.group())
+            except (TypeError, ValueError):
+                return None
+            return p if p > 0 else None
+
+        prev = None
+        stable = 0
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            price = _read_price()
+            if price is not None:
+                if prev is not None and abs(price - prev) < 1e-6:
+                    stable += 1
+                    if stable >= 1:  # 本次与上一次相同 = 连续 2 次稳定
+                        logger.info(f"行情价格已稳定: {stock_code}={price} (耗时 {time.time() - t0:.1f}s)")
+                        return True
+                else:
+                    stable = 0
+                    prev = price
+            time.sleep(0.5)
+        logger.warning(f"行情价格 {timeout}s 内未稳定(最后读到 {prev})，降级继续")
+        return False
 
     def solve_captcha(self, max_retries=3):
         """若存在验证码对话框则自动 OCR 解题。返回 (was_present, solved)。
@@ -993,10 +1110,10 @@ class TradeAction:
                 self.app["网上股票交易系统5.0"]["Edit"].click_input()
                 self.app["网上股票交易系统5.0"].type_keys(stock_code)
 
-                # 等交易主界面窗口拉行情、把 Edit2 价格框刷新成实时价。
-                # Edit2 是自绘控件，pywinauto window_text() 读不到，无法验证"刷新好了"，
-                # 只能等足时间——提前点比例按钮会因价格未刷新导致可买数量算错/为 0
-                time.sleep(5)
+                # 等 Edit2 实时价刷新稳定：优先用 OCR 判据提前结束，行情快时 1~2s 继续；
+                # OCR 失败/超时降级为 sleep(5) 兜底，判据本身绝不阻断下单
+                if not self._wait_for_price_stable(stock_code, timeout=8.0):
+                    time.sleep(5)
 
                 if use_ratio_button:
                     # ===== 方式A：点击UI仓位比例按钮（默认方式，按实时价格计算可买数量）=====
@@ -1079,10 +1196,10 @@ class TradeAction:
                 self.app["网上股票交易系统5.0"]["Edit"].click_input()
                 self.app["网上股票交易系统5.0"].type_keys(stock_code)
 
-                # 等交易主界面窗口拉行情、把 Edit2 价格框刷新成实时价。
-                # Edit2 是自绘控件，pywinauto window_text() 读不到，无法验证"刷新好了"，
-                # 只能等足时间——提前点比例按钮会因价格未刷新导致可卖数量算错/为 0
-                time.sleep(5)
+                # 等 Edit2 实时价刷新稳定：优先用 OCR 判据提前结束，行情快时 1~2s 继续；
+                # OCR 失败/超时降级为 sleep(5) 兜底，判据本身绝不阻断下单
+                if not self._wait_for_price_stable(stock_code, timeout=8.0):
+                    time.sleep(5)
 
                 if use_ratio_button:
                     # ===== 方式A：点击UI仓位比例按钮（默认方式，保证全仓卖出不留尾巴）=====
