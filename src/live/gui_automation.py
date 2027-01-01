@@ -46,6 +46,11 @@ MAX_MATCH_RETRIES = 10
 # select_account_action 外层总重启轮次上限：四段中任何一步超时重启累计超过此次数
 # → 放弃选账户返回 False，消除"重启后第三段仍失败 → 无限重启"的残余风险。
 MAX_ACCOUNT_RESTART_ROUNDS = 3
+# 弹窗清理轮次上限：exit_begin_failed_window / exit_ipo_subscription_window 返回 True
+# 表示"检测到弹窗、已尽力关闭"，调用方据此 continue 重走流程。弹窗关不掉时这条路径
+# 既不抛异常、也不进 except 分支，不计数就会无限空转（下单循环）或无限递归（截图流程），
+# 两者都会卡死主循环，故设上限后止损放弃。
+MAX_POPUP_CLEAR_RETRIES = 10
 # 行情价格 OCR 提取：Edit2 自绘画布读不到 window_text，截图 OCR 后用此正则抓首个浮点数。
 # 小数点前用 \d*（允许 0 位）：低价股 0.50 会被 OCR 丢掉前导零识别成 .50，需能匹配；
 # 提取后统一补前导零归一化，保证多变体投票一致。
@@ -61,48 +66,101 @@ class TradeAction:
     # ── 工具层 ── 最底层工具函数，被所有人调用，自身不依赖任何其他 TradeAction 方法
 
     def exit_begin_failed_window(self):
-        """关闭意外跳出的Begin failed!窗口"""
+        """关闭意外跳出的Begin failed!窗口
 
+        返回 True = 屏幕上确实存在该弹窗（已尽力关闭，关不掉时降级给控件级关闭器），
+        调用方据此 continue 重走流程；返回 False = 没有该弹窗，可继续正常流程。
+
+        ⚠️ 不能用"关窗动作抛没抛异常"来判断有没有弹窗：pyscreeze 1.0 起 locateCenterOnScreen
+        找不到图是抛 ImageNotFoundException 而非返回 None，一旦确认按钮模板匹配失败，异常会让
+        本方法返回 False，把"弹窗在但关不掉"误报成"没有弹窗"。调用方拿到 False 就不重走，
+        继续在模态弹窗遮挡下点控件/按 F1/点买入——这些动作全被弹窗吃掉却不抛异常，
+        最终下单流程假成功，持仓 CSV 与券商实际持仓静默分叉。故"弹窗存在"与"弹窗已关闭"
+        必须分开判定：存在与否只由首张弹窗模板决定，后续关闭动作失败只影响能否关掉。
+        """
+
+        # 第一步：只判定弹窗是否存在。截屏/匹配失败一律按"没有弹窗"处理（无从补救）
         try:
-            # 寻找Begin failed!窗口是否出现
             begin_failed_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "begin_failed.png"), confidence=0.8)
-            # 当找到后进行下一步操作
-            if begin_failed_pos is not None:
-                # 点击登录账号按钮右边的空白区域，尝试将确认按钮变白
-                login_account_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8)
-                if login_account_pos is not None:
-                    pg.click(login_account_pos[0] + 100, login_account_pos[1])
-                    pg.click(login_account_pos[0] + 100, login_account_pos[1])
-                    pg.click(login_account_pos[0] + 100, login_account_pos[1])
-                # 点击确认按钮以关闭Begin failed!窗口
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "begin_failed_confirm.png"), confidence=0.8))
-                # 确认关闭Begin failed!窗口，重新执行当前操作，返回True
-                return True
-            # 没有找到Begin failed!窗口，返回False
+        except Exception:
+            return False
+        if begin_failed_pos is None:
             return False
 
+        # 第二步：尽力关闭。确认按钮初始是灰的（disabled），靠点登录按钮右侧空白区使其变白，
+        # 这一步失败不影响后续点确认，各自独立兜底
+        try:
+            login_account_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "login_account.png"), confidence=0.8)
+            if login_account_pos is not None:
+                pg.click(login_account_pos[0] + 100, login_account_pos[1])
+                pg.click(login_account_pos[0] + 100, login_account_pos[1])
+                pg.click(login_account_pos[0] + 100, login_account_pos[1])
         except Exception:
-            # 找不到或出错就认为没出现Begin failed!窗口，返回False
-            return False
+            logger.warning("Begin failed!窗口空白区锚点(login_account.png)未匹配到，跳过'点空白区激活确认按钮'这步")
+
+        confirm_clicked = False
+        try:
+            confirm_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "begin_failed_confirm.png"), confidence=0.8)
+            if confirm_pos is not None:
+                pg.click(confirm_pos)
+                confirm_clicked = True
+        except Exception:
+            pass
+
+        if not confirm_clicked:
+            # 模板关不掉 → 降级用控件级关闭器（枚举 #32770 按控件文字点"确定"，不依赖截图）
+            logger.warning("Begin failed!窗口确认按钮模板匹配失败，降级用控件级关闭器兜底")
+            try:
+                self._dismiss_non_captcha_popups()
+            except Exception:
+                pass
+
+        # 弹窗确实存在 → 返回 True 让调用方重走；关没关掉由下一轮重新检测决定
+        return True
 
     def exit_ipo_subscription_window(self):
-        """关闭意外跳出的一键打新窗口"""
+        """关闭意外跳出的一键打新窗口
 
+        返回值语义与 exit_begin_failed_window 完全一致：True = 弹窗存在（已尽力关闭），
+        False = 没有该弹窗。"存在"与"关闭成功"必须分开判定，否则退出按钮模板匹配失败时
+        会把"弹窗在但关不掉"误报成"没有弹窗"，调用方不重走 → 在弹窗遮挡下继续操作 → 假成功。
+        """
+
+        # 第一步：只判定弹窗是否存在
         try:
-            # 寻找一键打新窗口是否出现
             ipo_subscription_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "ipo_subscription.png"), confidence=0.8)
-            # 当找到后进行下一步操作
-            if ipo_subscription_pos is not None:
-                # 点击退出按钮以关闭一键打新窗口
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "ipo_subscription_exit.png"), confidence=0.8))
-                # 确认关闭一键打新窗口，重新执行当前操作，返回True
-                return True
-            # 没有找到一键打新窗口，返回False
+        except Exception:
+            return False
+        if ipo_subscription_pos is None:
             return False
 
+        # 第二步：尽力关闭，关不掉就降级给控件级关闭器
+        exit_clicked = False
+        try:
+            exit_pos = pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "ipo_subscription_exit.png"), confidence=0.8)
+            if exit_pos is not None:
+                pg.click(exit_pos)
+                exit_clicked = True
         except Exception:
-            # 找不到或出错就认为没出现一键打新窗口，返回False
-            return False
+            pass
+
+        if not exit_clicked:
+            logger.warning("一键打新窗口退出按钮模板匹配失败，降级用控件级关闭器兜底")
+            try:
+                self._dismiss_non_captcha_popups()
+            except Exception:
+                pass
+
+        return True
+
+    def _dismiss_blocking_popups(self):
+        """检测并尽力关闭会遮挡主窗口的模态弹窗（Begin failed! / 一键打新）。
+
+        返回 True = 存在弹窗（已尽力关闭），调用方应重走当前流程；False = 没有弹窗，可继续。
+        下单循环和截图流程统一走这里，避免两处各写一遍 `or` 判断后行为分叉。
+        """
+
+        return self.exit_begin_failed_window() or self.exit_ipo_subscription_window()
 
     # ── 验证码风控（工具层）── 剪贴板复制持仓/成交必触发，检测 + OCR + 解题 ──
 
@@ -1104,14 +1162,19 @@ class TradeAction:
         价格无需手动设置：交易主界面窗口输入股票代码后 Edit2 会自动刷新为当前实时价。
         """
         order_attempts = 0
+        popup_rounds = 0
         while True:
             try:
                 # 循环顶部先清一次弹窗：覆盖"上一轮残留 / 启动时即弹出"的情况——
                 # 否则连点获取焦点、F1 切页都会在弹窗遮挡下白做一轮，才被下方切页后检查兜住。
                 # 切页后那道防线保留，切页动作本身也可能触发弹窗。
-                if self.exit_begin_failed_window():
-                    continue
-                if self.exit_ipo_subscription_window():
+                # ⚠️ continue 路径必须计次：弹窗关不掉时它既不抛异常也不进 except，
+                # 只计数 order_attempts 的旧实现会无限空转卡死主循环。
+                if self._dismiss_blocking_popups():
+                    popup_rounds += 1
+                    if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
+                        logger.error(f"买入下单连续{popup_rounds}轮弹窗未清除，放弃本笔单({stock_code} {account_type})，避免无限空转卡死主循环")
+                        return False
                     continue
                 # 连点 3 次主窗口：pywinauto click_input 对交易主界面窗口自绘控件偶发不生效，
                 # 连点是冗余保底，确保窗口真正获得输入焦点（后面 F1 才会切到买入页）
@@ -1128,13 +1191,13 @@ class TradeAction:
 
                 time.sleep(1)  # 等买入页渲染完成（自绘页加载无信号可查，只能等足时间）
 
-                # 检查是否出现Begin failed!窗口
-                if self.exit_begin_failed_window():
-                    continue  # 弹窗已关，重走下单流程
-
-                # 检查是否出现一键打新窗口
-                if self.exit_ipo_subscription_window():
-                    continue  # 弹窗已关，重走下单流程
+                # 检查是否出现Begin failed!窗口 / 一键打新窗口（切页动作本身也可能触发弹窗）
+                if self._dismiss_blocking_popups():
+                    popup_rounds += 1
+                    if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
+                        logger.error(f"买入下单连续{popup_rounds}轮弹窗未清除，放弃本笔单({stock_code} {account_type})，避免无限空转卡死主循环")
+                        return False
+                    continue  # 弹窗已处理，重走下单流程
 
                 # 输入股票代码：连点 3 次 Edit 确保代码框获得焦点
                 self.app["网上股票交易系统5.0"]["Edit"].click_input()
@@ -1190,14 +1253,19 @@ class TradeAction:
         价格无需手动设置：交易主界面窗口输入股票代码后 Edit2 会自动刷新为当前实时价。
         """
         order_attempts = 0
+        popup_rounds = 0
         while True:
             try:
                 # 循环顶部先清一次弹窗：覆盖"上一轮残留 / 启动时即弹出"的情况——
                 # 否则连点获取焦点、F2 切页都会在弹窗遮挡下白做一轮，才被下方切页后检查兜住。
                 # 切页后那道防线保留，切页动作本身也可能触发弹窗。
-                if self.exit_begin_failed_window():
-                    continue
-                if self.exit_ipo_subscription_window():
+                # ⚠️ continue 路径必须计次：弹窗关不掉时它既不抛异常也不进 except，
+                # 只计数 order_attempts 的旧实现会无限空转卡死主循环。
+                if self._dismiss_blocking_popups():
+                    popup_rounds += 1
+                    if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
+                        logger.error(f"卖出下单连续{popup_rounds}轮弹窗未清除，放弃本笔单({stock_code} {account_type})，避免无限空转卡死主循环")
+                        return False
                     continue
                 # 连点 3 次主窗口：pywinauto click_input 对交易主界面窗口自绘控件偶发不生效，
                 # 连点是冗余保底，确保窗口真正获得输入焦点（后面 F2 才会切到卖出页）
@@ -1214,13 +1282,13 @@ class TradeAction:
 
                 time.sleep(1)  # 等卖出页渲染完成（自绘页加载无信号可查，只能等足时间）
 
-                # 检查是否出现Begin failed!窗口
-                if self.exit_begin_failed_window():
-                    continue  # 弹窗已关，重走下单流程
-
-                # 检查是否出现一键打新窗口
-                if self.exit_ipo_subscription_window():
-                    continue  # 弹窗已关，重走下单流程
+                # 检查是否出现Begin failed!窗口 / 一键打新窗口（切页动作本身也可能触发弹窗）
+                if self._dismiss_blocking_popups():
+                    popup_rounds += 1
+                    if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
+                        logger.error(f"卖出下单连续{popup_rounds}轮弹窗未清除，放弃本笔单({stock_code} {account_type})，避免无限空转卡死主循环")
+                        return False
+                    continue  # 弹窗已处理，重走下单流程
 
                 # 输入股票代码：连点 3 次 Edit 确保代码框获得焦点
                 self.app["网上股票交易系统5.0"]["Edit"].click_input()
@@ -1623,83 +1691,74 @@ class TradeAction:
         _activate_trade_window 必须验证全屏的原因：窗口非全屏时坐标会错位截到空白。
         换机器 / 改分辨率 / 改交易主界面窗口字体大小时，下面注释掉的「字体大小（小）」region 需重新校准。
         """
-        time.sleep(1)  # 等窗口稳定
-        # 入口先清一次弹窗：覆盖"上一轮残留 / 启动时即弹出"的情况，避免连点、F4 切页
-        # 在弹窗遮挡下白做一轮才被切页后检查兜住。切页后那道防线保留。
-        if self.exit_begin_failed_window():
-            self.take_stock_screenshots()
+        # 弹窗关不掉时原实现靠"递归调用自己"重试：弹窗常驻 → 无限递归 → RecursionError / 栈溢出，
+        # 且整条交易主循环被一起卡死。改为有上限的循环：每轮开头清一次弹窗，清掉就重来一轮，
+        # 超过 MAX_POPUP_CLEAR_RETRIES 记 error 并放弃本次截图。截图只是发微信用的旁路功能，
+        # 失败可下次再截，绝不能阻塞交易主循环。
+        for popup_rounds in range(MAX_POPUP_CLEAR_RETRIES + 1):
+            time.sleep(1)  # 等窗口稳定
+            # 入口先清一次弹窗：覆盖"上一轮残留 / 启动时即弹出"的情况，避免连点、F4 切页
+            # 在弹窗遮挡下白做一轮才被切页后检查兜住。切页后那道防线保留。
+            if self._dismiss_blocking_popups():
+                if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
+                    logger.error(f"持仓/成交截图连续{popup_rounds}轮弹窗未清除，放弃本次截图")
+                    return
+                continue
+            # 连点 3 次主窗口：与下单侧一致，pywinauto click_input 对自绘控件偶发不生效，
+            # 连点是冗余保底，确保窗口真正获得输入焦点（后面 F4 才会切到资金股票页）
+            self.app["网上股票交易系统5.0"].click_input()
+            self.app["网上股票交易系统5.0"].click_input()
+            self.app["网上股票交易系统5.0"].click_input()
+
+            time.sleep(1)  # 等主窗口获得输入焦点，否则 F4 可能落空
+            # 切换到"资金股票"页面（F4 ×3 冗余保底，自绘菜单偶发丢按键）
+            self.app["网上股票交易系统5.0"].type_keys('{F4}')
+            self.app["网上股票交易系统5.0"].type_keys('{F4}')
+            self.app["网上股票交易系统5.0"].type_keys('{F4}')
+            time.sleep(3)  # 等资金股票页网格渲染完成（自绘页无加载信号，只能等足时间）
+
+            # 检查是否出现Begin failed!窗口 / 一键打新窗口（切页动作本身也可能触发弹窗）
+            if self._dismiss_blocking_popups():
+                if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
+                    logger.error(f"持仓/成交截图连续{popup_rounds}轮弹窗未清除，放弃本次截图")
+                    return
+                continue
+
+            # 截图区域 (x, y, width, height)：全屏下资金股票页的网格范围。
+            # 实测（2027-01-01，2560×1600 / DPI 144）网格 rect = (308, 394, 2558, 1487)，
+            # region 必须覆盖右边界 2558 与下边界 1487：旧值 width=2190（右边界 2490）会把
+            # 「交易市场」列切掉一半，height=1000（下边界 1040）会丢掉底部「汇总」合计行，
+            # 持仓超过约 19 行时还会截断下面的行——客户收到的图是残缺的。
+            # 「字体大小（小）」是旧配置（交易主界面窗口字体调小时用），当前启用「大」。
+            # # 字体大小（小）
+            # screenshot = pg.screenshot(region=(300, 40, 2260, 1450))
+            # 字体大小（大）
+            screenshot = pg.screenshot(region=(300, 40, 2260, 1450))
+            screenshot.save(str(SCREENSHOT_DIR / "today_position_data.png"))
+
+            time.sleep(1)  # 等上一张截图写入完成、页面切换稳定
+            # 切换到"当日成交"页面
+            pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "today_trade_log_button.png"), confidence=0.8))
+            time.sleep(3)  # 等当日成交页渲染完成
+
+            # 检查是否出现Begin failed!窗口 / 一键打新窗口（点当日成交按钮也可能触发弹窗）
+            if self._dismiss_blocking_popups():
+                if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
+                    logger.error(f"持仓/成交截图连续{popup_rounds}轮弹窗未清除，放弃本次截图")
+                    return
+                continue
+
+            # 截图区域 (x, y, width, height)：全屏下当日成交页的网格范围。
+            # 实测（2027-01-01）网格 rect = (308, 168, 2558, 1487)，但页面只有 9 列可见
+            # （成交时间…成交编号），内容右边界约 x=1422，width=1130（右边界 1430）刚好留余量；
+            # 下边界同理必须给到 1490，否则成交笔数多时底部行会被截断。
+            # 「字体大小（小）」是旧配置（交易主界面窗口字体调小时用），当前启用「大」。
+            # # 字体大小（小）
+            # screenshot = pg.screenshot(region=(300, 40, 1130, 1450))
+            # 字体大小（大）
+            screenshot = pg.screenshot(region=(300, 40, 1130, 1450))
+            screenshot.save(str(SCREENSHOT_DIR / "today_trade_log.png"))
             return
-        if self.exit_ipo_subscription_window():
-            self.take_stock_screenshots()
-            return
-        # 连点 3 次主窗口：与下单侧一致，pywinauto click_input 对自绘控件偶发不生效，
-        # 连点是冗余保底，确保窗口真正获得输入焦点（后面 F4 才会切到资金股票页）
-        self.app["网上股票交易系统5.0"].click_input()
-        self.app["网上股票交易系统5.0"].click_input()
-        self.app["网上股票交易系统5.0"].click_input()
-
-        time.sleep(1)  # 等主窗口获得输入焦点，否则 F4 可能落空
-        # 切换到"资金股票"页面（F4 ×3 冗余保底，自绘菜单偶发丢按键）
-        self.app["网上股票交易系统5.0"].type_keys('{F4}')
-        self.app["网上股票交易系统5.0"].type_keys('{F4}')
-        self.app["网上股票交易系统5.0"].type_keys('{F4}')
-        time.sleep(3)  # 等资金股票页网格渲染完成（自绘页无加载信号，只能等足时间）
-
-        # 检查是否出现Begin failed!窗口
-        if self.exit_begin_failed_window():
-            # 确认关闭Begin failed!窗口，重新执行当前操作
-            self.take_stock_screenshots()
-            # 执行成功后直接返回，避免重复执行
-            return
-
-        # 检查是否出现一键打新窗口
-        if self.exit_ipo_subscription_window():
-            # 确认关闭一键打新窗口，重新执行当前操作
-            self.take_stock_screenshots()
-            # 执行成功后直接返回，避免重复执行
-            return
-
-        # 截图区域 (x, y, width, height)：全屏下资金股票页的网格范围。
-        # 实测（2027-01-01，2560×1600 / DPI 144）网格 rect = (308, 394, 2558, 1487)，
-        # region 必须覆盖右边界 2558 与下边界 1487：旧值 width=2190（右边界 2490）会把
-        # 「交易市场」列切掉一半，height=1000（下边界 1040）会丢掉底部「汇总」合计行，
-        # 持仓超过约 19 行时还会截断下面的行——客户收到的图是残缺的。
-        # 「字体大小（小）」是旧配置（交易主界面窗口字体调小时用），当前启用「大」。
-        # # 字体大小（小）
-        # screenshot = pg.screenshot(region=(300, 40, 2260, 1450))
-        # 字体大小（大）
-        screenshot = pg.screenshot(region=(300, 40, 2260, 1450))
-        screenshot.save(str(SCREENSHOT_DIR / "today_position_data.png"))
-
-        time.sleep(1)  # 等上一张截图写入完成、页面切换稳定
-        # 切换到"当日成交"页面
-        pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_TRADE_DIR / "today_trade_log_button.png"), confidence=0.8))
-        time.sleep(3)  # 等当日成交页渲染完成
-
-        # 检查是否出现Begin failed!窗口
-        if self.exit_begin_failed_window():
-            # 确认关闭Begin failed!窗口，重新执行当前操作
-            self.take_stock_screenshots()
-            # 执行成功后直接返回，避免重复执行
-            return
-
-        # 检查是否出现一键打新窗口
-        if self.exit_ipo_subscription_window():
-            # 确认关闭一键打新窗口，重新执行当前操作
-            self.take_stock_screenshots()
-            # 执行成功后直接返回，避免重复执行
-            return
-
-        # 截图区域 (x, y, width, height)：全屏下当日成交页的网格范围。
-        # 实测（2027-01-01）网格 rect = (308, 168, 2558, 1487)，但页面只有 9 列可见
-        # （成交时间…成交编号），内容右边界约 x=1422，width=1130（右边界 1430）刚好留余量；
-        # 下边界同理必须给到 1490，否则成交笔数多时底部行会被截断。
-        # 「字体大小（小）」是旧配置（交易主界面窗口字体调小时用），当前启用「大」。
-        # # 字体大小（小）
-        # screenshot = pg.screenshot(region=(300, 40, 1130, 1450))
-        # 字体大小（大）
-        screenshot = pg.screenshot(region=(300, 40, 1130, 1450))
-        screenshot.save(str(SCREENSHOT_DIR / "today_trade_log.png"))
 
     def send_stock_screenshots(self):
         # 启动微信页面

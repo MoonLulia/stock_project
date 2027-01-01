@@ -318,9 +318,11 @@ connect hexin.exe → set_focus + maximize（确保主窗口在最前可见）
 项目里有两套互不重叠的清场，作用场景和覆盖的弹窗不同：
 
 1. **读回场景通杀**（上方「弹窗混弹」表，复制持仓/成交前调用）：枚举所有可见顶层 `#32770` 空标题窗口，对不含「验证码」的逐个点确定关闭。覆盖复制时混弹的功能限制提示、业务广告等。
-2. **下单/截图入口定点**：`_do_buy_order`/`_do_sell_order` 的 `while True` 循环顶部、`take_stock_screenshots` 入口，先调 `exit_begin_failed_window()` + `exit_ipo_subscription_window()`，定点截图匹配关闭 **Begin failed!** 和 **一键打新** 两个特定弹窗。**必须放在入口/循环顶部**，不能只放切页后——否则连点 3 次抢焦点、F1/F2/F4 切页会在弹窗遮挡下白做一整轮，才被切页后那道检查兜住，浪费一轮。切页后那道防线保留（切页动作本身也可能触发弹窗）。
+2. **下单/截图入口定点**：`_do_buy_order`/`_do_sell_order` 的 `while True` 循环顶部、`take_stock_screenshots` 每轮开头，统一调 `_dismiss_blocking_popups()`（内部 `exit_begin_failed_window() or exit_ipo_subscription_window()`），定点截图匹配关闭 **Begin failed!** 和 **一键打新** 两个特定弹窗。**必须放在入口/循环顶部**，不能只放切页后——否则连点 3 次抢焦点、F1/F2/F4 切页会在弹窗遮挡下白做一整轮，才被切页后那道检查兜住，浪费一轮。切页后那道防线保留（切页动作本身也可能触发弹窗）。
 
-**`exit_begin_failed_window` 的已知依赖（暂未重构）**：关闭 Begin failed! 时，先靠 `login_account.png` 定位「登录按钮右边的空白区」连点 3 下，让 Begin failed 的确认按钮变白（可点），再点 `begin_failed_confirm.png` 关闭。这个 workaround 逻辑上其实不依赖 `login_account.png`——点交易主界面窗口内任意空白处都能让确认按钮激活变白。但当前实现锚定了 `login_account.png` 的位置，若该图找不到（如已切到其他页登录按钮不可见），会跳过"点空白区"这步直接点确认，可能失败。该弹窗极难复现、无法给出更精确的"空白区"判据，故**暂不动**；将来若能稳定复现，应改为不依赖 `login_account.png` 的定位（如用 Begin failed 窗口句柄内的相对坐标点空白）。
+**两个 exit_* 函数的返回值语义（2027-01 修正，禁止改回"关窗失败就返回 False"）**：`True` = 屏幕上**确实存在**该弹窗（已尽力关闭，关不掉时降级给 `_dismiss_non_captcha_popups()` 控件级关闭器），调用方据此 `continue` 重走；`False` = 没有该弹窗，继续正常流程。**"弹窗存在"与"弹窗已关闭"必须分开判定**：pyscreeze 1.0 起 `locateCenterOnScreen` 找不到图是抛 `ImageNotFoundException` 而非返回 `None`，旧实现把"点确认按钮"整段包在一个 `try` 里、异常一律 `return False`，于是确认按钮模板匹配失败时会把"弹窗在但关不掉"误报成"没有弹窗"——调用方拿到 `False` 不重走，继续在模态弹窗遮挡下点控件/按 F1/点买入，这些动作全被弹窗吃掉却不抛异常，最终下单流程假成功，持仓 CSV 与券商实际持仓静默分叉。现在的实现：首张弹窗模板只负责判定"存在与否"（匹配失败按没有弹窗处理），后面"点空白区激活确认按钮""点确认按钮"各自独立 `try`，失败只影响能否关掉、不影响返回值，关不掉就降级控件级关闭器兜底。
+
+**`exit_begin_failed_window` 的已知依赖（暂未重构）**：关闭 Begin failed! 时，先靠 `login_account.png` 定位「登录按钮右边的空白区」连点 3 下，让 Begin failed 的确认按钮变白（可点），再点 `begin_failed_confirm.png` 关闭。这个 workaround 逻辑上其实不依赖 `login_account.png`——点交易主界面窗口内任意空白处都能让确认按钮激活变白。但当前实现锚定了 `login_account.png` 的位置，若该图找不到（如已切到其他页登录按钮不可见），会跳过"点空白区"这步直接点确认（打 WARNING 日志，不影响"弹窗存在"的返回值）。该弹窗极难复现、无法给出更精确的"空白区"判据，故**暂不动**；将来若能稳定复现，应改为不依赖 `login_account.png` 的定位（如用 Begin failed 窗口句柄内的相对坐标点空白）。
 
 ### 模拟账户功能限制（实测）
 
@@ -437,10 +439,15 @@ xiadan 主窗口的子控件中存在大量 `vis=0` 的预创建隐藏控件（M
 
 **核心安全边界**：GUI 自动化单笔单卡死 = 交易主循环永久阻塞 = 后续所有买卖信号全部失效。放弃单笔单的代价远小于卡死整个主循环，故极端故障下必须"止损放弃"，严禁无限重试。
 
-### 已实测证实的两个死循环（受控压力测试复现）
+### 已实测证实的四个死循环（受控压力测试复现）
 
 1. **`_do_buy_order` / `_do_sell_order` 的 `while True`**：`except` 分支 `start_trade_app()` + `select_account_action()` 后无计数、无上限，下单控件持续抛异常时会无限重启重走，永久阻塞主循环（盘中日志曾出现"买入下单异常→重启"刷屏数十次）。
 2. **`select_account_action` 第三段截图匹配 `while True`**：`except` 分支只重开账户列表、无计数、无超时，截图模板过期 / DPI 变化 / 列表滚动导致持续匹配不到时，会静默死循环——只打 warning，外层无感知，主循环照样卡死。
+
+2027-01 又补了两个同源的死循环（同样是压力测试复现，旧实现完全无计数）：
+
+3. **下单循环的弹窗 `continue` 路径**：`if exit_begin_failed_window(): continue` 既不抛异常也不进 `except`，`order_attempts` 只统计异常分支，弹窗关不掉时会无限空转（实测无限循环，>200 轮仍未退出）。
+4. **`take_stock_screenshots` 的递归重试**：弹窗出现时 `self.take_stock_screenshots()` 递归调用自己重试，弹窗常驻 → 无限递归 → `RecursionError` / 栈溢出，同样卡死主循环。
 
 ### 修复策略（对齐现有"超时→重启"模式，仅补缺失的上限兜底，不引入新行为）
 
@@ -451,10 +458,12 @@ xiadan 主窗口的子控件中存在大量 `vis=0` 的预创建隐藏控件（M
 | `MAX_ORDER_RETRIES` | 3 | 下单异常后重启重走的次数上限 |
 | `MAX_MATCH_RETRIES` | 10 | 第三段单段截图匹配连续失败的上限 |
 | `MAX_ACCOUNT_RESTART_ROUNDS` | 3 | `select_account_action` 外层总重启轮数上限（一/二/三/四段所有重启点共用计数） |
+| `MAX_POPUP_CLEAR_RETRIES` | 10 | 弹窗清理 `continue` 路径的轮次上限（下单循环 / 截图流程共用） |
 
 实现要点：
 
-- `_do_buy_order` / `_do_sell_order`：循环前 `order_attempts = 0`；`except` 里 `order_attempts += 1`，达 `MAX_ORDER_RETRIES` 打 ERROR 后**直接 `return False`（不再重启——已决定放弃，重启无意义）**；成功路径 `return True`（替代原来的 `break` + 隐式返回 None）。
+- `_do_buy_order` / `_do_sell_order`：循环前 `order_attempts = 0`、`popup_rounds = 0`；`except` 里 `order_attempts += 1`，达 `MAX_ORDER_RETRIES` 打 ERROR 后**直接 `return False`（不再重启——已决定放弃，重启无意义）**；成功路径 `return True`（替代原来的 `break` + 隐式返回 None）。**两处弹窗检查（循环顶部 + 切页后）命中 `_dismiss_blocking_popups()` 返回 True 时 `popup_rounds += 1`**，达 `MAX_POPUP_CLEAR_RETRIES` 打 ERROR 后 `return False`。
+- `take_stock_screenshots`：递归重试改为 `for popup_rounds in range(MAX_POPUP_CLEAR_RETRIES + 1)` 循环，每轮开头清一次弹窗，清掉就 `continue` 重来一轮，超限打 ERROR 后 `return`（截图是发微信用的旁路功能，失败可下次再截，绝不阻塞主循环）。
 - `select_account_action`：外层 `restart_rounds` 计数器，**四个重启点共用**（一段就绪超时、二段列表超时、三段匹配超限、四段登录超时）；单点达局部阈值先 `start_trade_app()` 重启重走（`restart_rounds += 1`），累计达 `MAX_ACCOUNT_RESTART_ROUNDS` 打 ERROR 后 `return False`。第三段单段 `match_attempts` 达 `MAX_MATCH_RETRIES` 时不再重开列表（重开已无效），改走重启。
 - 编排层 `place_buy_order` / `place_sell_order`：检查 `_do_xxx_order()` 返回值，下单执行失败也返回 False（此前只检查 `select_account_action`，下单失败被静默吞掉）。
 - `position_manager` 的 `execute_buy` / `execute_sell` / `add_position` 三处调用已检查返回值，失败跳过 trade_log/position/account 三张 CSV 记账，链路完整可传导放弃信号。
@@ -464,7 +473,8 @@ xiadan 主窗口的子控件中存在大量 `vis=0` 的预创建隐藏控件（M
 1. **新增任何 `while True` 必须同时加计数器 / 超时 / 上限退出**，禁止只靠"理论上会成功"假设循环能终止——GUI 自动化没有可靠的成功回调，"理论成功"在真实环境里随时可能变永久失败。
 2. **重试策略对齐现有模式**：单点失败先重启重走（30s 超时级），累计超限才放弃；不要一上来就放弃，也不要无限重试。
 3. **放弃信号必须能传导到主循环**：`_do_xxx` 返回 False → `place_xxx` 返回 False → `position_manager` 跳过记账 → 主循环 `continue` 处理下一笔，严禁在任一层吞掉返回值假装成功。
-4. **压力测试验证手段**：用 `unittest.mock` 隔离所有真实 GUI 操作（点击 / 重启 / 截屏），仅让循环控制流和异常处理真实执行，在不碰实盘、不下单的前提下复现卡死场景，验证修复后线程能在预期次数内退出返回 False，且偶发失败（第一次失败第二次成功）不误被上限放弃。
+4. **压力测试验证手段**：用 `unittest.mock` 隔离所有真实 GUI 操作（点击 / 重启 / 截屏），仅让循环控制流和异常处理真实执行，在不碰实盘、不下单的前提下复现卡死场景，验证修复后线程能在预期次数内退出返回 False，且偶发失败（第一次失败第二次成功）不误被上限放弃。根目录 `test_popup_clear.py` 就是这套回归验证脚本（已被 `.gitignore` 忽略），改 `exit_*` / 下单循环 / `take_stock_screenshots` 后必须重跑并全绿。
+5. **`continue` 也是循环退出路径**：`continue` 不产生异常、不进 `except`，任何"检测到某状态就重走"的分支都必须单独计数，不能指望 `except` 里的计数器兜住它——旧实现正是漏了这条，弹窗关不掉时无限空转。
 
 ## 14. Edit2 价格 OCR（多变体配置与踩坑，2027-01 上线）
 
