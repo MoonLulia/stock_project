@@ -230,6 +230,7 @@ def run_order_loop_cases():
                 patch.object(TradeAction, "_dismiss_non_captcha_popups", MagicMock()), \
                 patch.object(TradeAction, "_detect_order_rejected", lambda self, **k: ""), \
                 patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
+                patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
                 patch.object(ga.time, "sleep", lambda *a, **k: None):
             try:
                 r = getattr(ta, fn_name)("600036", "模拟炒股账户A", "1/1", 100, True)
@@ -259,6 +260,7 @@ def run_order_loop_cases():
             patch.object(TradeAction, "exit_ipo_subscription_window", never_local), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", MagicMock()), \
             patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
+            patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
             patch.object(TradeAction, "_detect_order_rejected", reject_after_click), \
             patch.object(ga.time, "sleep", lambda *a, **k: None):
         try:
@@ -269,6 +271,100 @@ def run_order_loop_cases():
             ok = False
             detail = "INFINITE LOOP"
     check("L _do_sell_order client reject -> return False", ok, detail)
+
+
+def run_code_box_cases():
+    """代码框输入校验（_input_stock_code）的失败契约。
+
+    真机背景（2027-01-01）：旧实现 win["Edit"].click_input()×3 + win.type_keys() 不能可靠
+    聚焦自绘代码框，5 只连测成功率仅 1/5；失败时代码框停在上一只标的、Edit2 价格也是上一只
+    的价，_wait_for_price_stable 读到旧价连续两次相同 → 返回 True 假阳性 → 在错误标的上继续
+    下单。新实现以「OCR 读回与目标逐字符一致」为唯一判据，不一致就重试，超限抛 RuntimeError。
+
+    M 是最关键的一条：校验始终不通过时，必须一次「买入/卖出」按钮点击都不发生。
+    """
+    for fn_name in ("_do_buy_order", "_do_sell_order"):
+        # ---------- M OCR 始终读回旧标的 → 重试耗尽 → return False，绝不点下单按钮 ----------
+        ta = make_ta()
+        ta.app = FakeApp()
+        ta.trade_window = MagicMock()
+
+        def wrong_code(self, rect, pad=6):
+            return "600036"  # 永远读回上一只标的，模拟「输入没生效」
+
+        ok = False
+        detail = ""
+        with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
+                patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+                patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
+                patch.object(TradeAction, "_get_code_box_rect", lambda self: (452, 199, 685, 247)), \
+                patch.object(TradeAction, "_ocr_stock_code", wrong_code), \
+                patch.object(TradeAction, "start_trade_app", MagicMock()), \
+                patch.object(TradeAction, "select_account_action", MagicMock(return_value=True)), \
+                patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
+                patch.object(ga.pg, "click", MagicMock()), \
+                patch.object(ga.pg, "press", MagicMock()), \
+                patch.object(ga.win32gui, "GetForegroundWindow", lambda: 1), \
+                patch.object(ga.time, "sleep", lambda *a, **k: None):
+            try:
+                r = getattr(ta, fn_name)("600519", "模拟炒股账户A", "1/1", 100, True)
+                # 每轮只有「连点主窗口 3 次」，校验失败在比例按钮/下单按钮之前抛异常，
+                # 故 click_input 总数必须恰为 3×重试上限，多出来就说明点了比例按钮或下单按钮
+                clicks = ta.app.win.calls.count("click_input")
+                ok = r is False and clicks == 3 * ga.MAX_ORDER_RETRIES
+                detail = "result=%r click_input=%d (期望 %d=仅主窗口连点)" % (
+                    r, clicks, 3 * ga.MAX_ORDER_RETRIES)
+            except Abort:
+                ok = False
+                detail = "INFINITE LOOP"
+        check("M %s code-verify always wrong -> no order click" % fn_name, ok, detail)
+
+    # ---------- N 第 2 次重试才读到正确代码 → 正常下单 return True ----------
+    ta = make_ta()
+    ta.app = FakeApp()
+    ta.trade_window = MagicMock()
+    seen = {"n": 0}
+
+    def second_time_right(self, rect, pad=6):
+        seen["n"] += 1
+        return "600036" if seen["n"] == 1 else "600519"
+
+    ok = False
+    detail = ""
+    with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
+            patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
+            patch.object(TradeAction, "_get_code_box_rect", lambda self: (452, 199, 685, 247)), \
+            patch.object(TradeAction, "_ocr_stock_code", second_time_right), \
+            patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
+            patch.object(ga.pg, "click", MagicMock()), \
+            patch.object(ga.pg, "press", MagicMock()), \
+            patch.object(ga.win32gui, "GetForegroundWindow", lambda: 1), \
+            patch.object(ga.time, "sleep", lambda *a, **k: None):
+        try:
+            r = ta._do_buy_order("600519", "模拟炒股账户A", "1/1", 100, True)
+            ok = r is True and seen["n"] == 2
+            detail = "result=%r ocr-calls=%d" % (r, seen["n"])
+        except Abort:
+            ok = False
+            detail = "INFINITE LOOP"
+    check("N retry-then-correct -> order proceeds True", ok, detail)
+
+    # ---------- O 代码框 rect 拿不到 → 直接抛 RuntimeError（不允许盲下单）----------
+    ta = make_ta()
+    ta.trade_window = MagicMock()
+    ok = False
+    detail = ""
+    with patch.object(TradeAction, "_get_code_box_rect", lambda self: None), \
+            patch.object(ga.time, "sleep", lambda *a, **k: None):
+        try:
+            ta._input_stock_code("600519")
+            ok = False
+            detail = "未抛异常（危险：会在未知标的上继续下单）"
+        except RuntimeError as e:
+            ok = True
+            detail = str(e)[:40]
+    check("O code-box rect missing -> RuntimeError", ok, detail)
 
 
 def run_screenshot_cases():
@@ -333,6 +429,7 @@ def _run_all():
     RESULTS.clear()
     run_exit_helper_cases()
     run_order_loop_cases()
+    run_code_box_cases()
     run_screenshot_cases()
     return [n for n, ok, _ in RESULTS if not ok]
 

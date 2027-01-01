@@ -59,6 +59,13 @@ _ORDER_REJECT_KEYWORDS = ("提交失败", "不允许卖空", "股票余额不足
 # 小数点前用 \d*（允许 0 位）：低价股 0.50 会被 OCR 丢掉前导零识别成 .50，需能匹配；
 # 提取后统一补前导零归一化，保证多变体投票一致。
 _PRICE_RE = re.compile(r'\d*\.\d+')
+# 代码框 OCR 提取股票代码：代码框内是纯 6 位数字（实测 rect (452,199,685,247)）。
+# 单独用 \d{6} 而非复用 _PRICE_RE：代码没有小数点，价格正则会完全匹配不到。
+_STOCK_CODE_RE = re.compile(r'\d{6}')
+# 代码框输入重试上限：每轮都重新聚焦 + 清空 + 逐键输入 + OCR 读回校验，全不一致则抛异常，
+# 由 _do_buy_order/_do_sell_order 已有的 except 契约（重启 + 重选账户 + MAX_ORDER_RETRIES）
+# 收口，故此处不再自建计数器，避免两套上限互相覆盖。
+MAX_CODE_INPUT_RETRIES = 3
 # 资金汇总数值形态：普通金额 74493.98 / 负数 -274.68 / 百分比 0.21% / 千分位 74,493.98。
 # read_funds 几何配对时用它优先取数值控件，避免标签右侧紧邻单位文字时取错。
 _FUND_VALUE_RE = re.compile(r'^-?\d[\d,]*\.?\d*%?$')
@@ -424,9 +431,148 @@ class TradeAction:
             pass
         return None
 
+    def _get_code_box_rect(self):
+        """定位股票代码输入框的屏幕 rect。自绘 Edit 读不到文本，但 rect 可信。
+        与 _get_edit2_rect 同构：快路径 win["Edit"]，兜底枚举可见 Edit 按纵向排序取第 1 个
+        （代码框是三个可见 Edit 里最靠上的，实测 top=199，价格框 307，数量框 478）。
+        拿不到返回 None，调用方据此判定「无法校验标的」→ 拒绝下单。"""
+        win = self._ensure_trade_window()
+        if not win:
+            return None
+        try:
+            r = win["Edit"].rectangle()
+            return (r.left, r.top, r.right, r.bottom)
+        except Exception:
+            pass
+        try:
+            edits = []
+            for ctrl in win.descendants():
+                try:
+                    if ctrl.class_name() != "Edit" or not ctrl.is_visible():
+                        continue
+                    r = ctrl.rectangle()
+                    edits.append((r.top, r.left, r))
+                except Exception:
+                    continue
+            edits.sort()
+            if edits:
+                r = edits[0][2]
+                return (r.left, r.top, r.right, r.bottom)
+        except Exception:
+            pass
+        return None
+
+    def _ocr_stock_code(self, rect, pad=6):
+        """OCR 读代码框内容，返回 6 位代码字符串或 None。
+
+        代码框背景干净、纯数字，故变体只用 原图 / 灰度放大2x / 灰度放大3x，
+        **不做**反色二值化——反色对纯数字实测完全失效（与价格 OCR 同因）。
+        每个变体按 box 左上角 x 排序后拼接再抓 6 位数字，多候选取出现次数最多者。
+        """
+        if not rect:
+            return None
+        ocr = self._get_ocr_engine()
+        l, t, r, b = rect
+        try:
+            shot = pg.screenshot(region=(l - pad, t - pad, r - l + 2 * pad, b - t + 2 * pad))
+        except Exception:
+            return None
+        variants = [
+            shot,
+            shot.convert("L").resize((shot.width * 2, shot.height * 2), Image.LANCZOS),
+            shot.convert("L").resize((shot.width * 3, shot.height * 3), Image.LANCZOS),
+        ]
+        cands = []
+        for im in variants:
+            try:
+                res, _ = ocr(np.array(im))
+            except Exception:
+                continue
+            if not res:
+                continue
+            ordered = sorted(res, key=lambda item: item[0][0][0])
+            text = "".join(item[1] for item in ordered)
+            m = _STOCK_CODE_RE.search(text)
+            if m:
+                cands.append(m.group())
+        if not cands:
+            return None
+        return max(set(cands), key=cands.count)
+
+    def _input_stock_code(self, stock_code):
+        """把目标代码写进代码框，并以「OCR 读回与目标逐字符一致」作为唯一成功判据。
+
+        失败抛 RuntimeError，由 _do_buy_order/_do_sell_order 的 except 契约重启重走，
+        绝不带着「不确定是哪只标的」的状态去点买入/卖出。
+
+        【为什么必须这样写（2027-01-01 真机实测，逐帧截图 + OCR 复核）】
+        - `win["Edit"].click_input()` ×3 **不能**让自绘代码框获得焦点：点击后 type_keys
+          整串丢失。连跑 5 只实测旧路径成功率仅 1/5；失败时代码框停在上一只标的，
+          Edit2 价格也停在上一只的价，_wait_for_price_stable 读到旧价连续两次相同
+          → 返回 True 假阳性 → 在错误标的上继续下单。这是本方法存在的唯一原因。
+        - `set_edit_text()`（发 WM_SETTEXT）同样无效，代码框内容纹丝不动。
+        - `pg.click(代码框中心)` 是唯一实测可靠的聚焦方式（系统级真实鼠标事件走命中测试）。
+        - **Ctrl+A 两种实现都不触发全选**：控件级 `type_keys("^a")+{DELETE}` 与系统级
+          `pg.hotkey("ctrl","a")+pg.press("delete")` 实测代码框内容均不变，
+          清空只能靠 `pg.press("backspace")` 逐字删除。改代码时别顺手换成 ctrl+a。
+        - 焦点到位后逐键输入会**替换**原有内容（实测 600036 → 600519），不是追加。
+        """
+        rect = self._get_code_box_rect()
+        if not rect:
+            raise RuntimeError("未定位到代码输入框，无法校验标的，拒绝下单")
+        win = self._ensure_trade_window()
+        if not win:
+            raise RuntimeError("交易窗口未就绪，无法输入标的代码")
+
+        # pg.click 依赖窗口在前台：被其他窗口遮挡时坐标会点到遮挡窗口上。
+        # 循环顶部已清过弹窗，这里只做一次轻量前台保障；失败不抛，交给下方 OCR 校验兜底。
+        try:
+            if win32gui.GetForegroundWindow() != win.handle:
+                win.set_focus()
+                time.sleep(0.5)
+        except Exception:
+            pass
+
+        cx = (rect[0] + rect[2]) // 2
+        cy = (rect[1] + rect[3]) // 2
+        last = None
+        for attempt in range(1, MAX_CODE_INPUT_RETRIES + 1):
+            try:
+                pg.click(cx, cy)  # 系统级真实点击，唯一可靠的聚焦方式
+                time.sleep(0.35)
+                for _ in range(10):  # Ctrl+A 实测不触发全选，只能逐字退格清空
+                    pg.press("backspace")
+                    time.sleep(0.06)
+                time.sleep(0.3)
+                for ch in stock_code:  # 逐键输入：不依赖 win.type_keys 的焦点假设
+                    pg.press(ch)
+                    time.sleep(0.09)
+            except Exception as e:
+                last = f"输入动作异常({type(e).__name__}: {e})"
+                logger.warning(f"代码框输入动作异常(第{attempt}/{MAX_CODE_INPUT_RETRIES}次): {e}")
+                continue
+
+            time.sleep(1.2)  # 等交易端按新代码刷新行情，OCR 才读得到新价
+            got = self._ocr_stock_code(rect)
+            if got == stock_code:
+                logger.info(f"代码框输入校验通过: {stock_code}（第{attempt}次）")
+                return True
+            last = got
+            logger.warning(f"代码框输入校验失败(第{attempt}/{MAX_CODE_INPUT_RETRIES}次): "
+                           f"期望 {stock_code} 实际读到 {got!r}，重试")
+
+        raise RuntimeError(f"代码框输入{MAX_CODE_INPUT_RETRIES}次仍无法确认标的"
+                           f"（期望 {stock_code}，最后一次读到 {last!r}），拒绝下单")
+
     def _wait_for_price_stable(self, stock_code, timeout=8.0):
         """等 Edit2 实时价刷新并稳定：OCR 读到合法价格(>0)且连续 2 次相同即提前返回 True。
-        OCR 失败/超时返回 False，调用方走原 sleep(5) 兜底——判据失败绝不阻断下单。"""
+        OCR 失败/超时返回 False，调用方走原 sleep(5) 兜底——判据失败绝不阻断下单。
+
+        ⚠️ 本方法**不校验标的**：它只认「Edit2 有个 >0 的价格且连续两次相同」，
+        上一只标的残留的旧价天然满足这两个条件。标的正确性由 _input_stock_code 的
+        OCR 读回校验负责（2027-01-01 真机实测：旧路径 5 只连测成功率仅 1/5，失败时
+        本方法会读到旧标的价并返回 True 假阳性）。日志里不打印「{stock_code}=价格」
+        这种会被误读成「已校验该标的」的措辞。"""
         rect = self._get_edit2_rect()
         if not rect:
             logger.warning("未定位到 Edit2 价格框，降级为 sleep 等待行情")
@@ -451,7 +597,8 @@ class TradeAction:
                 if prev is not None and abs(price - prev) < 1e-6:
                     stable += 1
                     if stable >= 1:  # 本次与上一次相同 = 连续 2 次稳定
-                        logger.info(f"行情价格已稳定: {stock_code}={price} (耗时 {time.time() - t0:.1f}s)")
+                        logger.info(f"行情价格已稳定: {price} (耗时 {time.time() - t0:.1f}s；"
+                                    f"标的 {stock_code} 的正确性已由代码框 OCR 校验)")
                         return True
                 else:
                     stable = 0
@@ -1215,11 +1362,11 @@ class TradeAction:
                         return False
                     continue  # 弹窗已处理，重走下单流程
 
-                # 输入股票代码：连点 3 次 Edit 确保代码框获得焦点
-                self.app["网上股票交易系统5.0"]["Edit"].click_input()
-                self.app["网上股票交易系统5.0"]["Edit"].click_input()
-                self.app["网上股票交易系统5.0"]["Edit"].click_input()
-                self.app["网上股票交易系统5.0"].type_keys(stock_code)
+                # 输入股票代码：以「OCR 读回与目标逐字符一致」为唯一成功判据。
+                # 旧实现 win["Edit"].click_input()×3 + win.type_keys() 实测不可靠聚焦
+                # （5 只连测成功率仅 1/5），失败时静默停在上一只标的、价格判据还给假阳性，
+                # 会在错误标的上继续下单。失败抛 RuntimeError → 走下方 except 重启契约。
+                self._input_stock_code(stock_code)
 
                 # 等 Edit2 实时价刷新稳定：优先用 OCR 判据提前结束，行情快时 1~2s 继续；
                 # OCR 失败/超时降级为 sleep(5) 兜底，判据本身绝不阻断下单
@@ -1306,11 +1453,11 @@ class TradeAction:
                         return False
                     continue  # 弹窗已处理，重走下单流程
 
-                # 输入股票代码：连点 3 次 Edit 确保代码框获得焦点
-                self.app["网上股票交易系统5.0"]["Edit"].click_input()
-                self.app["网上股票交易系统5.0"]["Edit"].click_input()
-                self.app["网上股票交易系统5.0"]["Edit"].click_input()
-                self.app["网上股票交易系统5.0"].type_keys(stock_code)
+                # 输入股票代码：以「OCR 读回与目标逐字符一致」为唯一成功判据。
+                # 旧实现 win["Edit"].click_input()×3 + win.type_keys() 实测不可靠聚焦
+                # （5 只连测成功率仅 1/5），失败时静默停在上一只标的、价格判据还给假阳性，
+                # 会在错误标的上继续下单。失败抛 RuntimeError → 走下方 except 重启契约。
+                self._input_stock_code(stock_code)
 
                 # 等 Edit2 实时价刷新稳定：优先用 OCR 判据提前结束，行情快时 1~2s 继续；
                 # OCR 失败/超时降级为 sleep(5) 兜底，判据本身绝不阻断下单
