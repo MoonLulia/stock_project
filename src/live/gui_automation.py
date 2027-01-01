@@ -1442,7 +1442,9 @@ class TradeAction:
         的控件里取最近的一个，优先取符合 `_FUND_VALUE_RE` 的数值。隐藏面板的同名标签
         因 x 坐标落在可见标签左侧而被排除，无需依赖枚举顺序。
         返回 dict，键含：可用金额 / 可取金额 / 股票市值 / 总资产 / 持仓盈亏 /
-        当日盈亏 / 当日盈亏比。读不到返回 None。
+        当日盈亏 / 当日盈亏比（键已去空格归一化：控件原文「总 资 产」→「总资产」）。
+        资金余额、冻结金额不在读取范围（账户内资金余额 == 可用金额 + 冻结金额，
+        可用金额 + 股票市值 == 总资产 已能覆盖）。读不到返回 None。
         数据自洽校验：可用金额 + 股票市值 == 总资产。
         """
         win = self._ensure_trade_window()
@@ -1460,7 +1462,10 @@ class TradeAction:
                 continue
         result = {}
         for label, left, top, right, vis in items:
-            if label not in wanted or not vis or label in result:
+            # 控件原文「总 资 产」带空格（MFC Static 为对齐 4 字宽度插的空格），
+            # 统一去空格归一化成「总资产」，否则按 docstring 写 funds["总资产"] 会 KeyError
+            key = label.replace(" ", "")
+            if label not in wanted or not vis or key in result:
                 continue
             cands = []
             for c_text, c_left, c_top, _c_right, _c_vis in items:
@@ -1471,7 +1476,7 @@ class TradeAction:
                 continue
             cands.sort()
             nums = [c for c in cands if _FUND_VALUE_RE.match(c[1])]
-            result[label] = (nums[0] if nums else cands[0])[1]
+            result[key] = (nums[0] if nums else cands[0])[1]
         return result if result else None
 
     def read_positions(self):
@@ -1655,11 +1660,15 @@ class TradeAction:
             return
 
         # 截图区域 (x, y, width, height)：全屏下资金股票页的网格范围。
+        # 实测（2027-01-01，2560×1600 / DPI 144）网格 rect = (308, 394, 2558, 1487)，
+        # region 必须覆盖右边界 2558 与下边界 1487：旧值 width=2190（右边界 2490）会把
+        # 「交易市场」列切掉一半，height=1000（下边界 1040）会丢掉底部「汇总」合计行，
+        # 持仓超过约 19 行时还会截断下面的行——客户收到的图是残缺的。
         # 「字体大小（小）」是旧配置（交易主界面窗口字体调小时用），当前启用「大」。
         # # 字体大小（小）
-        # screenshot = pg.screenshot(region=(300, 40, 1850, 1000))
+        # screenshot = pg.screenshot(region=(300, 40, 2260, 1450))
         # 字体大小（大）
-        screenshot = pg.screenshot(region=(300, 40, 2190, 1000))
+        screenshot = pg.screenshot(region=(300, 40, 2260, 1450))
         screenshot.save(str(SCREENSHOT_DIR / "today_position_data.png"))
 
         time.sleep(1)  # 等上一张截图写入完成、页面切换稳定
@@ -1682,11 +1691,14 @@ class TradeAction:
             return
 
         # 截图区域 (x, y, width, height)：全屏下当日成交页的网格范围。
+        # 实测（2027-01-01）网格 rect = (308, 168, 2558, 1487)，但页面只有 9 列可见
+        # （成交时间…成交编号），内容右边界约 x=1422，width=1130（右边界 1430）刚好留余量；
+        # 下边界同理必须给到 1490，否则成交笔数多时底部行会被截断。
         # 「字体大小（小）」是旧配置（交易主界面窗口字体调小时用），当前启用「大」。
         # # 字体大小（小）
-        # screenshot = pg.screenshot(region=(300, 40, 850, 1000))
+        # screenshot = pg.screenshot(region=(300, 40, 1130, 1450))
         # 字体大小（大）
-        screenshot = pg.screenshot(region=(300, 40, 1130, 1000))
+        screenshot = pg.screenshot(region=(300, 40, 1130, 1450))
         screenshot.save(str(SCREENSHOT_DIR / "today_trade_log.png"))
 
     def send_stock_screenshots(self):
