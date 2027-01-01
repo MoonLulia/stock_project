@@ -356,9 +356,18 @@ def main():
         print("           _detect_order_rejected 因无弹窗而彻底失效。")
         print("     结论：卖出侧必须补与买入侧完全对称的数量框复核闸（_confirm_order_quantity_filled）。")
     elif r_e2e["ret"] is False:
-        print("\n  ✅ 实测确认：卖出侧该形态**已被拒单检测拦住**（返回 False），无假成功。")
-        print("     说明客户端在数量为 0 时点「卖出」会弹窗，_detect_order_rejected 能兜住，")
-        print("     卖出侧无需再补数量框复核闸。")
+        # 返回 False 有两种可能来源，必须靠「弹窗数」区分——否则会把数量框复核闸的
+        # 功劳错记到拒单检测头上，反过来又变成「客户端会弹窗兜住」这条已被否定的推断。
+        if len(r_e2e["popups"]) == 0 and r_zero["qty"] is None:
+            print("\n  ✅ 实测确认：数量框复核闸生效，**静默假成功已堵住**（返回 False，无假成功）。")
+            print("     证据链：可卖 0 股 → 比例按钮不填数量（数量框连续 5 轮 OCR 全落空）")
+            print("           → _confirm_order_quantity_filled 判失败 → 一次「卖出」都没点")
+            print("           → 全程弹窗数 0、委托列表 0 行。")
+            print("     注意：拦它的是数量框复核闸，**不是**拒单检测（此形态根本无弹窗，")
+            print("           拒单检测对它无效，这正是当初漏判的原因）。")
+        else:
+            print("\n  ✅ 返回 False，无假成功（来源：拒单检测，弹窗数=%d）" % len(r_e2e["popups"]))
+            print("     说明该场景下客户端确实弹了拒单提示。")
     else:
         print("\n  ⚠️ 返回 True 但产生了委托（命中=%d），需人工核对这笔委托是否符合预期" % r_e2e["mine"])
 
