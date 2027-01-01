@@ -95,14 +95,16 @@ alwaysApply: true
 |---|---|---|
 | git 全局 | `core.pager=less`、`core.quotepath=false`（已设）；`i18n.*` 未设 | i18n 两项默认就是 utf-8，不必显式设 |
 | 用户环境变量 | `PYTHONIOENCODING=utf-8`、`PYTHONUTF8=1`（已设）；`LESSCHARSET` 未设 | git 调 less 时自带 `LESS=FRX`，less 也能自探测 UTF-8 |
-| PowerShell profile | **不存在**（目录也没有） | 当前靠 Trae/PyCharm 终端初始化把代码页钉到 65001，属终端侧行为，非本仓库配置 |
+| PowerShell profile | **已建**：`C:\Users\bearc\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`（纯 ASCII、无 BOM） | 设 `OutputEncoding/InputEncoding/$OutputEncoding`=UTF8 + `chcp 65001` + `$env:PAGER`=less 绝对路径（覆盖父进程注入的 `PAGER=more`） |
+
+**profile 只对交互式 PS 生效，AI 命令宿主不受其影响**：Trae 的 RunCommand 宿主用 `-NoProfile -NonInteractive` 启动 powershell，**永远不加载 profile**；它自己在启动参数里就把 `OutputEncoding`/`InputEncoding` 设为 UTF-8、`chcp 65001`、并兜底设 `PYTHONIOENCODING`/`PYTHONUTF8`。所以 AI 跑命令的中文显示由宿主保证，profile 管的是**人手动开的终端窗口**。排查乱码时必须先分清是哪一种会话。profile 内容必须纯 ASCII 且无 BOM——PS 5.1 解析无 BOM 的 UTF-8 脚本时会把非 ASCII 字符读错，可能导致整个 profile 失效。
 
 **为什么 `core.pager=less` 而不是 `cat`**：本机终端会注入 `PAGER=more`，而 `more.com` 按本地代码页处理字节，是中文乱码的第二个来源。git 分页器优先级 `GIT_PAGER > core.pager > PAGER > 默认 less`，设 `core.pager=less` 可覆盖该注入值，改用 Git 自带 UTF-8 友好的 less。非 tty（AI 工具捕获、管道、重定向）时 git 自动跳过分页器，**不会阻塞 AI**；仅人手动在终端敲 git 时才进分页界面（按 `q` 退出）。
 
 **如果乱码再现**：
 1. 先确认终端代码页：`chcp` 与 `[Console]::OutputEncoding.CodePage` 都应为 65001
 2. 立即修复当前会话：`[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; chcp 65001`
-3. 若换终端/换 shell 后仍乱，需自建 profile（`Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`，仅 PS5.1 生效）写入上面两行
+3. profile 已建（仅 PS5.1 生效；若将来用 PS7，需另建 `Documents\PowerShell\Microsoft.PowerShell_profile.ps1`）。仍乱则先确认该会话没被 `-NoProfile` 跳过：`powershell -Command { $env:PAGER }` 应返回 less 绝对路径，`chcp` 应为 65001
 
 **输出截断与 pager 无关**：截断来自 AI 工具的输出捕获层（有长度上限），调 `core.pager` 无效。改动多时在命令里加 `--no-pager` 减少无关输出即可。
 
