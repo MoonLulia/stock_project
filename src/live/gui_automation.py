@@ -6,6 +6,7 @@ import time
 import logging
 import subprocess
 from io import BytesIO
+from collections import Counter
 from datetime import datetime
 
 # ---------- 第三方库 ----------
@@ -45,8 +46,10 @@ MAX_MATCH_RETRIES = 10
 # select_account_action 外层总重启轮次上限：四段中任何一步超时重启累计超过此次数
 # → 放弃选账户返回 False，消除"重启后第三段仍失败 → 无限重启"的残余风险。
 MAX_ACCOUNT_RESTART_ROUNDS = 3
-# 行情价格 OCR 提取：Edit2 自绘画布读不到 window_text，截图 OCR 后用此正则抓首个浮点数
-_PRICE_RE = re.compile(r'\d+\.\d+')
+# 行情价格 OCR 提取：Edit2 自绘画布读不到 window_text，截图 OCR 后用此正则抓首个浮点数。
+# 小数点前用 \d*（允许 0 位）：低价股 0.50 会被 OCR 丢掉前导零识别成 .50，需能匹配；
+# 提取后统一补前导零归一化，保证多变体投票一致。
+_PRICE_RE = re.compile(r'\d*\.\d+')
 
 
 class TradeAction:
@@ -144,7 +147,7 @@ class TradeAction:
         验证码弹窗挡着图标时会误杀。"""
         if not getattr(self, "trade_window", None):
             self._activate_trade_window()
-        return self.trade_window
+        return getattr(self, "trade_window", None)  # 激活失败时安全返回 None，不抛 AttributeError
 
     def _find_captcha_dialog(self):
         """定位验证码风控对话框：顶层 #32770 空标题窗口，子控件文本含'验证码'。
@@ -273,24 +276,50 @@ class TradeAction:
         candidates.sort(key=lambda x: (len(x[0]) != 4, -len(x[0]), -x[1]))
         return candidates[0][0]
 
-    def _ocr_rect_text(self, rect, pad=5):
-        """裁剪屏幕 rect 区域截图并 OCR，返回识别文本（通用，不限验证码）。失败返回空串。"""
+    def _ocr_price_from_rect(self, rect, pad=5):
+        """多变体 OCR 提取 Edit2 区域价格，返回价格字符串（如 '12.34'）或 None。
+
+        截图一次后生成 3 个变体分别识别：原图 / 灰度放大2x / 灰度放大3x，每个变体
+        按 box 左上角 x 排序后 join 再正则抓价格，最后多数投票（平票取置信度高）。
+        反色二值化对纯数字价格实测完全失效（返回空），故不采用——与验证码预处理不同。
+        单变体在真实 Edit2 字体/背景下可能偶发失败，多变体投票大幅降低漏读概率。
+        """
         ocr = self._get_ocr_engine()
         l, t, r, b = rect
         try:
             shot = pg.screenshot(region=(l - pad, t - pad, r - l + 2 * pad, b - t + 2 * pad))
         except Exception:
-            return ""
-        # 灰度 + 放大 2x：纯数字价格识别率提升，与验证码预处理思路一致
-        img = shot.convert("L").resize((shot.width * 2, shot.height * 2), Image.LANCZOS)
-        try:
-            res, _ = ocr(np.array(img))
-        except Exception:
-            return ""
-        if not res:
-            return ""
-        res_sorted = sorted(res, key=lambda item: item[0][0][0])
-        return "".join(item[1] for item in res_sorted)
+            return None
+        variants = [
+            shot,
+            shot.convert("L").resize((shot.width * 2, shot.height * 2), Image.LANCZOS),
+            shot.convert("L").resize((shot.width * 3, shot.height * 3), Image.LANCZOS),
+        ]
+        candidates = []  # (price_str, conf_sum)
+        for im in variants:
+            try:
+                res, _ = ocr(np.array(im))
+            except Exception:
+                continue
+            if not res:
+                continue
+            ordered = sorted(res, key=lambda item: item[0][0][0])
+            text = "".join(item[1] for item in ordered)
+            m = _PRICE_RE.search(text)
+            if m:
+                price = m.group()
+                if price.startswith('.'):
+                    price = '0' + price  # OCR 偶发丢前导零（0.50 → .50），补回保证投票一致
+                try:
+                    conf = sum(float(item[2]) for item in ordered) / len(ordered)
+                except (TypeError, ValueError):
+                    conf = 0.0
+                candidates.append((price, conf))
+        if not candidates:
+            return None
+        cnt = Counter(p for p, _ in candidates)
+        # 多数优先，平票取置信度和最高
+        return max(cnt, key=lambda p: (cnt[p], sum(c for pp, c in candidates if pp == p)))
 
     def _get_edit2_rect(self):
         """定位 Edit2 价格显示框的屏幕 rect。自绘控件读不到文本，但 rect 可信。
@@ -330,11 +359,11 @@ class TradeAction:
             return False
 
         def _read_price():
-            m = _PRICE_RE.search(self._ocr_rect_text(rect) or "")
-            if not m:
+            price_str = self._ocr_price_from_rect(rect)
+            if not price_str:
                 return None
             try:
-                p = float(m.group())
+                p = float(price_str)
             except (TypeError, ValueError):
                 return None
             return p if p > 0 else None
