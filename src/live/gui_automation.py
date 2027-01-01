@@ -68,6 +68,7 @@ class TradeAction:
     """交易软件自动化操作类"""
 
     # ── 工具层 ── 最底层工具函数，被所有人调用，自身不依赖任何其他 TradeAction 方法
+    #    主线归属：全阶段共用；失败契约：自身不吞异常、不阻塞，只返回事实或 None
 
     def exit_begin_failed_window(self):
         """关闭意外跳出的Begin failed!窗口
@@ -174,6 +175,7 @@ class TradeAction:
         return self.exit_begin_failed_window() or self.exit_ipo_subscription_window()
 
     # ── 验证码风控（工具层）── 剪贴板复制持仓/成交必触发，检测 + OCR + 解题 ──
+    #    主线归属：阶段②登录验证码、阶段④读回验证码；失败契约：解题 3 次不成功即放弃本次读回
 
     def _get_ocr_engine(self):
         """懒加载 RapidOCR 引擎（首次调用才加载 onnx 模型，避免模块导入变慢）。"""
@@ -527,6 +529,7 @@ class TradeAction:
 
 
     # ── 基础设施层 ── 启动/重启交易主界面窗口，被导航层和动作层依赖
+    #    主线归属：阶段①拉起交易端；失败契约：三层策略逐级降级，最重一层杀进程重拉同花顺
 
     def _is_xiadan_running(self):
         """检测 xiadan.exe 进程是否存在（通过 tasklist）"""
@@ -718,6 +721,7 @@ class TradeAction:
 
 
     # ── 导航层 ── 账户切换，依赖基础设施层，被动作层和编排层依赖
+    #    主线归属：阶段②选账户+登录；失败契约：非法账户标识立即停手，重启累计 3 轮放弃
 
     def _find_login_dialog(self):
         """定位登录弹窗：顶层 #32770 空标题、宽 800~1000 高 500~650，且子控件含可见 Button「登录」。
@@ -1158,6 +1162,7 @@ class TradeAction:
 
 
     # ── 动作层 ── 下单操作，依赖上面所有层，被编排层依赖
+    #    主线归属：阶段③下单；失败契约：弹窗清场 continue 累计 10 轮放弃，异常重启累计 3 次放弃
 
     def _do_buy_order(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
         """执行买入操作
@@ -1362,6 +1367,7 @@ class TradeAction:
 
 
     # ── 真实数据读回层 ── 从交易主界面窗口读真实资金/持仓/成交，替代模拟记账 ──
+    #    主线归属：阶段④读回真实数据（也是阶段⑥对账的储备能力，尚未接入主链路）；失败契约：空结果容忍一次重试
 
     def _dismiss_non_captcha_popups(self):
         """关掉屏幕上所有非验证码的 #32770 弹窗（功能提示/广告/限制提示），避免叠在网格前挡住点击。
@@ -1690,30 +1696,8 @@ class TradeAction:
         return self._parse_clipboard_grid(raw)
 
 
-    # ── 编排层 ── 最顶层入口，组合上面所有层，外部策略代码直接调用
-
-    def place_buy_order(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
-        """买入流程编排：启动 → 选账户 → 下单。返回 True 仅表示流程跑通，不代表成交。"""
-        self.start_trade_app()
-        if not self.select_account_action(account_type):
-            logger.error(f"账户选择失败，放弃买入 {stock_code} {account_type}")
-            return False
-        if not self._do_buy_order(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button):
-            logger.error(f"买入下单执行失败，放弃买入 {stock_code} {account_type}")
-            return False
-        return True
-
-    def place_sell_order(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
-        """卖出流程编排：启动 → 选账户 → 下单。返回 True 仅表示流程跑通，不代表成交。"""
-        self.start_trade_app()
-        if not self.select_account_action(account_type):
-            logger.error(f"账户选择失败，放弃卖出 {stock_code} {account_type}")
-            return False
-        if not self._do_sell_order(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button):
-            logger.error(f"卖出下单执行失败，放弃卖出 {stock_code} {account_type}")
-            return False
-        return True
-
+    # ── 通知实现层（微信）── 阶段⑤通知的具体实现，被编排层 send_stock_message_all 调用
+    #    失败契约：发送失败跳过本轮，绝不影响交易主循环
 
     # ==================== 微信消息模块 ====================
 
@@ -2032,7 +2016,34 @@ class TradeAction:
             except Exception as e:
                 logger.warning(f"win32clipboard操作失败,重试中... ({type(e).__name__})")
 
+    # ── 编排层 ── 最顶层入口，组合上面所有层，外部策略代码直接调用
+    #    主线归属：阶段③下单（place_buy_order / place_sell_order）、阶段⑤通知（send_stock_message_all）
+    #    失败契约：返回 False = 本笔放弃并记日志，绝不 raise 给调用方；任何路径都不阻塞交易主循环
+
+    def place_buy_order(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
+        """买入流程编排：启动 → 选账户 → 下单。返回 True 仅表示流程跑通，不代表成交。"""
+        self.start_trade_app()
+        if not self.select_account_action(account_type):
+            logger.error(f"账户选择失败，放弃买入 {stock_code} {account_type}")
+            return False
+        if not self._do_buy_order(stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button):
+            logger.error(f"买入下单执行失败，放弃买入 {stock_code} {account_type}")
+            return False
+        return True
+
+    def place_sell_order(self, stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button=True):
+        """卖出流程编排：启动 → 选账户 → 下单。返回 True 仅表示流程跑通，不代表成交。"""
+        self.start_trade_app()
+        if not self.select_account_action(account_type):
+            logger.error(f"账户选择失败，放弃卖出 {stock_code} {account_type}")
+            return False
+        if not self._do_sell_order(stock_code, account_type, sell_ratio, sell_quantity, use_ratio_button):
+            logger.error(f"卖出下单执行失败，放弃卖出 {stock_code} {account_type}")
+            return False
+        return True
+
     def send_stock_message_all(self):
+        """通知流程编排：逐账户切页截图 → 发微信。失败契约：跳过本轮，不影响主循环。"""
         logger.info(f"📣 股票交易程序执行结果自动汇报程序，开始执行")
 
         # 发送当前日期
