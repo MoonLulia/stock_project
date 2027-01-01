@@ -1344,7 +1344,9 @@ class TradeAction:
                 # 点完「卖出」不能立即 return True：客户端是异步弹窗告知结果的（2027-01-01
                 # 真机实测「提交失败：股票余额不足，不允许卖空」在函数返回后才弹）。必须等结果
                 # 判定，否则拒单被当成成功 → 持仓 CSV 与券商实际状态静默分叉。
-                reject_text = self._detect_order_rejected(timeout=4.0)
+                # 超时用默认 8s 而不是写死 4s：真机时间线实测弹窗曾到点完卖出 4.2s 才出现，
+                # 4s 正好卡在边界上会漏判（漏判=假成功）。没有弹窗时只枚举窗口，几乎不耗时。
+                reject_text = self._detect_order_rejected()
                 if reject_text:
                     logger.error(f"卖出下单被客户端拒绝，判定失败({stock_code} {account_type})：{reject_text}")
                     return False
