@@ -533,6 +533,60 @@ def run_buy_guard_cases():
         r = ta._confirm_order_quantity_filled()
     check("T ocr engine broken -> fail-open True", r is True, "got=%r" % r)
 
+    # ---------- U 卖出点完后客户端拒单 → return False ----------
+    # 2027-01-01 真机实测「提交失败：股票余额不足，不允许卖空」在点完卖出约 4.2s 才弹。
+    ta = make_ta()
+    ta.app = FakeApp()
+    calls = {"n": 0}
+
+    def reject_sell(self, timeout=8.0, interval=0.3):
+        calls["n"] += 1
+        return "提示提交失败：股票余额不足，不允许卖空。"
+
+    ok = False
+    detail = ""
+    with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
+            patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
+            patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
+            patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
+            patch.object(TradeAction, "_confirm_order_quantity_filled", lambda self, rect=None: True), \
+            patch.object(TradeAction, "_detect_order_rejected", reject_sell), \
+            patch.object(ga.time, "sleep", lambda *a, **k: None):
+        try:
+            r = ta._do_sell_order("600519", "模拟炒股账户A", "1/1", 100, True)
+            ok = r is False and calls["n"] == 1
+            detail = "result=%r reject-check-calls=%d" % (r, calls["n"])
+        except Abort:
+            ok = False
+            detail = "INFINITE LOOP"
+    check("U _do_sell_order client reject -> return False", ok, detail)
+
+    # ---------- V 卖出数量框为空（可卖 0 股）→ return False，绝不点「卖出」 ----------
+    # 真机实测（probe_sell_zero_ratio.py）：比例按钮在可卖 0 股时不填数量、点卖出静默无弹窗，
+    # 修复前 place_sell_order 返回 True 但委托列表 0 行 = 与买入侧同构的假成功。
+    ta = make_ta()
+    ta.app = FakeApp()
+    ok = False
+    detail = ""
+    with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
+            patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
+            patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
+            patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
+            patch.object(TradeAction, "_get_edit3_rect", lambda self: (452, 478, 654, 526)), \
+            patch.object(TradeAction, "_ocr_order_quantity", lambda self, rect, pad=6: None), \
+            patch.object(ga.time, "sleep", lambda *a, **k: None):
+        try:
+            r = ta._do_sell_order("600519", "模拟炒股账户A", "1/1", 100, True)
+            clicks = ta.app.win.calls.count("click_input")
+            ok = r is False and clicks == 6
+            detail = "result=%r click_input=%d (期望 6=主窗口3+比例按钮3，不含卖出)" % (r, clicks)
+        except Abort:
+            ok = False
+            detail = "INFINITE LOOP"
+    check("V sell quantity-box empty -> return False, no sell click", ok, detail)
+
 
 def _run_all():
     """跑全部用例组，返回失败用例名列表。

@@ -154,7 +154,7 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 | 4 | 输入股票代码 `_input_stock_code(code)` | 已替换旧路径。判据 = **OCR 读回代码框与目标逐字符一致**，不一致重试（上限 `MAX_CODE_INPUT_RETRIES=3`），超限抛 `RuntimeError` 交给下方失败契约。实现细节与真机矩阵见坑 1 |
 | 5 | 等行情刷新 `_wait_for_price_stable(code, timeout=8)` | OCR 读 Edit2 价格，连续 2 次相同 = 稳定提前返回；失败降级 `sleep(5)`，**绝不阻断下单** |
 | 6 | 填数量：点仓位比例按钮（默认）/ 或直接输入数量 | 比例按钮按实时价算可买数量（真机 5/5 按标的自身实时价，无残留旧价）；卖出用比例保证全仓不留尾巴 |
-| 7 | **数量框复核** `_confirm_order_quantity_filled()` | OCR 读 `Edit3` 数量，连续 `QUANTITY_READ_ROUNDS=3` 轮都读不到正整数 = 放弃本笔 `return False`（**一次「买入」都不点**）。定位/OCR 引擎失败按 fail-open 放行 |
+| 7 | **数量框复核** `_confirm_order_quantity_filled()` | OCR 读 `Edit3` 数量，连续 `QUANTITY_READ_ROUNDS=3` 轮都读不到正整数 = 放弃本笔 `return False`（**一次「买入/卖出」都不点**）。定位/OCR 引擎失败按 fail-open 放行。**买入/卖出均已接入**（两侧实测同构假成功） |
 | 8 | 点「买入/卖出」前**第三次**清弹窗 | 买入/卖出**均已接入** |
 | 9 | 点「买入」/「卖出」3 次 | 被弹窗吃掉时**不抛任何异常**，所以必须靠第 10 步判结果 |
 | 10 | 判拒单 `_detect_order_rejected(timeout=8)` | 枚举 `#32770` → OCR 弹窗矩形 → 命中 `_ORDER_REJECT_KEYWORDS` = 失败返回 False；超时无弹窗按成功处理（**主线最弱判据**）。买入/卖出**均已接入** |
@@ -202,15 +202,21 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 10. **`exit_begin_failed_window` / `exit_ipo_subscription_window` 的返回值语义不能改**。`True` = 屏幕上**确实存在**该弹窗（已尽力关闭，关不掉时降级给控件级关闭器），调用方据此 `continue` 重走；`False` = 没有该弹窗。**「弹窗存在」与「弹窗已关闭」必须分开判定**：pyscreeze 1.0 起 `locateCenterOnScreen` 找不到图是抛 `ImageNotFoundException` 而非返回 `None`，旧实现把「点确认按钮」整段包在一个 `try` 里、异常一律 `return False`，于是确认按钮模板匹配失败时会把「弹窗在但关不掉」误报成「没有弹窗」——调用方拿到 `False` 不重走，继续在模态弹窗遮挡下点控件、按 F1、点买入，这些动作全被吃掉却不抛异常，最终下单假成功，账本与券商静默分叉。现在首张弹窗模板只负责判定「存在与否」，后面「点空白区激活确认按钮」「点确认按钮」各自独立 `try`，失败只影响能否关掉、不影响返回值。
 11. **`_dismiss_blocking_popups` 内禁止调 `_dismiss_non_captcha_popups()`**。通用清理器按「空标题 `#32770` + 无『验证码』字样」判定提示框，而**登录弹窗**（927×582）恰好同时满足这两条（title 为空，其文案是带空格的「验 证 码:」，匹配不到「验证码」）。下单循环顶部调用时登录窗可能刚关/尚未关，误点它的「确定」会触发「请校验手机号」短信校验，把登录流程搞坏。通用清理只放在「登录早已完成」的中后段（第 7 步第三道防线）。
 12. **`exit_begin_failed_window` 有一个已知的脆弱依赖**。它靠 `login_account.png` 定位「登录按钮右边的空白区」连点 3 下，让 Begin failed 的确认按钮变白（可点），再点 `begin_failed_confirm.png` 关闭。逻辑上其实不依赖 `login_account.png`（点窗口内任意空白处都能激活确认按钮），但当前实现锚定了它的位置，若该图找不到（如已切到其他页登录按钮不可见），会跳过「点空白区」直接点确认（打 WARNING，不影响「弹窗存在」的返回值）。该弹窗极难复现、无法给出更精确的「空白区」判据，故暂不动。
-13. **买入侧的假成功缺口已根治（2027-01-01 真机实测两个形态后补齐）**。真机探针实测买入有两种假成功形态，卖出侧原有的两道防线对第一种**完全无效**：
+13. **买入/卖出两侧的假成功缺口均已根治（2027-01-01 真机实测后补齐）**。买入侧两种形态先被实测发现并修复；随后零下单探针 + 端到端复验证明**卖出侧存在完全同构的形态 A**，遂补上对称的数量框复核闸。两侧的失败形态对照：
 
     | 形态 | 触发条件 | 客户端表现 | 修复前 | 修复后靠哪道防线拦住 |
     |---|---|---|---|---|
-    | **静默无反应** | 比例按钮算出 0 股（可用资金买不起 1 手） | 数量框为空，点「买入」**不弹任何窗、无任何提示** | `return True` 假成功 | **第 7 步数量框复核**（`_detect_order_rejected` 对此形态彻底失效，唯一可发现的途径就是数量框本身） |
-    | **弹窗拒单** | 固定数量超资金（实测 600519 买 100 股需 15.68 万、可用约 1 万） | 约 5.8s 后弹「提示提交失败：柜台：可用余额不够。还差:146713.2」 | `return True` 假成功（检测器存在但买入路径没调） | **第 10 步拒单检测** |
+    | **静默无反应**（买入） | 比例按钮算出 0 股（可用资金买不起 1 手） | 数量框为空，点「买入」**不弹任何窗、无任何提示** | `return True` 假成功 | **第 7 步数量框复核**（`_detect_order_rejected` 对此形态彻底失效，唯一可发现的途径就是数量框本身） |
+    | **静默无反应**（卖出） | 比例按钮算出 0 股（可卖 0 股，如非持仓标的） | 数量框为空，点「卖出」**同样不弹任何窗** | `return True` 假成功（委托列表 0 行） | **第 7 步数量框复核**（卖出侧此前「会弹『股票余额不足』由拒单检测兜住」的推断已被实测否定） |
+    | **弹窗拒单**（买入） | 固定数量超资金（实测 600519 买 100 股需 15.68 万、可用约 1 万） | 约 5.8s 后弹「提示提交失败：柜台：可用余额不够。还差:146713.2」 | `return True` 假成功（检测器存在但买入路径没调） | **第 10 步拒单检测** |
+    | **弹窗拒单**（卖出） | 数量有值但超可卖（如非持仓标的填 100 股） | 约 4.2s 后弹「提示提交失败：股票余额不足，不允许卖空」 | `False`（卖出侧本来就有这段检测） | **第 10 步拒单检测** |
 
-    真机验证（`scripts/verify_buy_guard.py`，跑生产 `place_buy_order` 全流程）：A 比例买不起 → `False` 且委托列表 0 行；B 固定数量资金不足 → `False` 且委托列表 0 行；C 正常可买 600036 → `True` 且委托 200 股 @44.860（无误伤），收尾全撤干净。
-14. **数量框复核必须 fail-open，不能 fail-close**。`_get_edit3_rect()` 定位失败或 OCR 引擎加载失败时一律放行（返回 True）。理由：这道闸是「额外发现异常」的增强，不是主判据；若因工具链问题（换分辨率、RapidOCR 依赖缺失）全线阻断买入，代价是每个信号都买不进，远大于它要防的风险。只有「框定位成功 + OCR 引擎可用 + 连续 3 轮都读不到正整数」这个明确证据组合才判失败。
+    卖出侧形态 A 的真机证据（`scripts/probe_sell_zero_ratio.py`，全程不点「卖出」直到阶段 B）：对照组 `000066`（可用 2700 股）点 `1/1` → 数量框读到 `2700`（证明探针有效）；实验组 `600519`（非持仓）点 `1/1` → 连续 5 轮 OCR 全落空、弹窗数 0；阶段 B 端到端跑生产 `place_sell_order`（卖非持仓标的物理上不可能成交）→ **返回 True，委托列表 0 行，弹窗数 0**。三条证据合起来就是「静默假成功」的完整闭环。
+
+    买入侧真机验证（`scripts/verify_buy_guard.py`，跑生产 `place_buy_order` 全流程）：A 比例买不起 → `False` 且委托列表 0 行；B 固定数量资金不足 → `False` 且委托列表 0 行；C 正常可买 600036 → `True` 且委托 200 股 @44.860（无误伤），收尾全撤干净。
+
+    **方法论教训**：卖出侧曾凭「柜台的『股票余额不足』弹窗」推断「数量为 0 也会弹窗」，实际客户端在数量框为空时根本不提交、也就没有柜台拒单可弹。**任何「客户端会弹窗兜住」的推断都必须真机实测，不能用柜台行为反向推测客户端行为**。零下单探针范式（只切页 / 输代码 / 点比例按钮 / OCR 读回，绝不点买卖按钮）可以在不产生任何委托的前提下证伪这类推断。
+14. **数量框复核必须 fail-open，不能 fail-close**。`_get_edit3_rect()` 定位失败或 OCR 引擎加载失败时一律放行（返回 True）。理由：这道闸是「额外发现异常」的增强，不是主判据；若因工具链问题（换分辨率、RapidOCR 依赖缺失）全线阻断买入/卖出，代价是每个信号都买卖不成，远大于它要防的风险。只有「框定位成功 + OCR 引擎可用 + 连续 3 轮都读不到正整数」这个明确证据组合才判失败。
 
 **价格 OCR 实测（休市静态价，2027-01-01 只读零下单）**：真实交易端输代码读价、不点买卖按钮，4 只股票覆盖 `12` → `1568` 两个数量级。
 
@@ -304,7 +310,7 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 |---|---|---|---|
 | ① 拉起交易端 | `start_trade_app` | `trade_window_ready_icon.png` 匹配 + 窗口 rect ≥ 屏幕 90% | 逐层降级，最重一层重拉（**无次数上限、无返回值，见 5.3**） |
 | ② 选账户 + 登录 | `select_account_action` | 账户模板匹配 ≥ 0.95；登录后 `_is_main_window_ready()` | 四个重启点共用计数，累计 `MAX_ACCOUNT_RESTART_ROUNDS` 放弃 |
-| ③ 下单 | `place_buy_order` / `place_sell_order` | Edit2 价格 OCR 稳定（降级 `sleep(5)`）+ 数量框复核（买入）+ 拒单弹窗 OCR | 异常 `MAX_ORDER_RETRIES` 次放弃；弹窗 `MAX_POPUP_CLEAR_RETRIES` 轮放弃 |
+| ③ 下单 | `place_buy_order` / `place_sell_order` | Edit2 价格 OCR 稳定（降级 `sleep(5)`）+ 数量框复核（买入/卖出均接入）+ 拒单弹窗 OCR | 异常 `MAX_ORDER_RETRIES` 次放弃；弹窗 `MAX_POPUP_CLEAR_RETRIES` 轮放弃 |
 | ④ 读回 | `read_funds` / `read_positions` / `read_trades` | 剪贴板非空 **或** 弹出验证码 | 读不到返回空，**函数内不重试**，重试归调用方 |
 | ⑤ 通知 | `send_stock_message_all` | 微信发送成功 | 跳过本轮，不影响主循环（**现状：微信重试循环无上限，见阶段⑤ 坑 4**） |
 | ⑥ 对账 | 未接入 | — | — |
@@ -321,7 +327,7 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 | 行情刷新好（Edit2 实时价） | OCR 读 Edit2，连续 2 次相同即稳定 → 提前结束；失败降级 `sleep(5)`，绝不阻断下单 | 有判据（带兜底） |
 | 网格聚焦成功 | `WindowFromPoint` 命中类名 `CVirtualGridCtrl` | 有判据 |
 | 复制已被 App 接收 | 剪贴板非空 **或** 弹出了验证码弹窗（弹码 = App 已收到复制请求） | 有判据 |
-| 下单结果 | 拒单提示弹窗 OCR 命中 `_ORDER_REJECT_KEYWORDS` = 失败；超时无弹窗按成功处理。**买入另有数量框复核兜「静默无反应」形态** | 有判据（**最弱**，最终仍需当日委托页交叉核对） |
+| 下单结果 | 拒单提示弹窗 OCR 命中 `_ORDER_REJECT_KEYWORDS` = 失败；超时无弹窗按成功处理。**买入/卖出均有数量框复核兜「静默无反应」形态** | 有判据（**最弱**，最终仍需当日委托页交叉核对） |
 
 ## 2.9 一张图看全流程
 
@@ -416,8 +422,8 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 
 用 `unittest.mock` 隔离所有真实 GUI 操作（点击 / 重启 / 截屏），仅让循环控制流和异常处理真实执行，在不碰实盘、不下单的前提下复现卡死场景，验证修复后线程能在预期次数内退出返回 False，且偶发失败（第一次失败第二次成功）不误被上限放弃。
 
-- **回归用例在 `tests/test_gui_automation.py`（1 个 pytest 用例 / 5 个用例组，运行时 29 次断言，已入库）**：改 `exit_*` / 下单循环 / `take_stock_screenshots` / 拒单判定 / 数量复核后**必须**跑 `.venv\Scripts\python.exe -m pytest` 并全绿（配置见根目录 `pytest.ini`）。
-- **真机取证工具在 `scripts/`（已入库，手动按需跑，不是回归套件）**：`probe_popup_identity.py`（OCR 反查弹窗真实 hwnd/类名/子孙控件树）、`verify_order_reject.py`（卖出持仓外股票做真机压测）、`probe_trade_pages.py`（F1~F6 页面控件清点）、`probe_ratio_quantity.py`（零下单验证比例按钮按标的自身实时价算数量）、`probe_buy_reject.py`（验证买入侧拒单/静默两种形态）、`probe_order_cancel_loop.py`（买入→委托→撤单→再买入闭环）、`probe_multi_order_cancel.py`（多笔委托并存 + 一次全撤 + 资金释放）、`verify_buy_guard.py`（端到端验证买入三道防线：买不起判 False、正常单不误伤）。这些会接管鼠标键盘、启动真实交易端，**禁止放进 `tests/`**——否则 `pytest` 自动收集会在无人值守时启动券商客户端下单。
+- **回归用例在 `tests/test_gui_automation.py`（1 个 pytest 用例 / 5 个用例组，运行时 31 次断言，已入库）**：改 `exit_*` / 下单循环 / `take_stock_screenshots` / 拒单判定 / 数量复核后**必须**跑 `.venv\Scripts\python.exe -m pytest` 并全绿（配置见根目录 `pytest.ini`）。
+- **真机取证工具在 `scripts/`（已入库，手动按需跑，不是回归套件）**：`probe_popup_identity.py`（OCR 反查弹窗真实 hwnd/类名/子孙控件树）、`verify_order_reject.py`（卖出持仓外股票做真机压测）、`probe_trade_pages.py`（F1~F6 页面控件清点）、`probe_ratio_quantity.py`（零下单验证比例按钮按标的自身实时价算数量）、`probe_buy_reject.py`（验证买入侧拒单/静默两种形态）、`probe_order_cancel_loop.py`（买入→委托→撤单→再买入闭环）、`probe_multi_order_cancel.py`（多笔委托并存 + 一次全撤 + 资金释放）、`verify_buy_guard.py`（端到端验证买入三道防线：买不起判 False、正常单不误伤）、`probe_sell_zero_ratio.py`（零下单验证卖出侧「可卖 0 股」形态 + 端到端复现静默假成功）。这些会接管鼠标键盘、启动真实交易端，**禁止放进 `tests/`**——否则 `pytest` 自动收集会在无人值守时启动券商客户端下单。
 
 ---
 
@@ -577,7 +583,7 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 | `start_trade_app` | `src/live/scheduler.py` 启动时一次；`place_buy_order` / `place_sell_order` / `send_stock_message_all` 每笔开头 | 全流程唯一入口，也是任何阶段失败后的统一恢复手段 |
 | `select_account_action` | `place_buy_order` / `place_sell_order` / `send_stock_message_all` | 返回 False 一路传导到 `position_manager` 跳过记账 |
 | `place_buy_order` | `position_manager` 的 `execute_buy` / `add_position` | 三道清场防线 + 数量框复核 + 拒单检测**均已齐**（2027-01-01 真机 3 场景验证） |
-| `place_sell_order` | `position_manager` 的 `execute_sell` | 三道清场防线 + 拒单检测已齐（卖出无数量框复核：比例按钮算 0 股时「股票余额不足」会弹窗，由拒单检测兜住） |
+| `place_sell_order` | `position_manager` 的 `execute_sell` | 三道清场防线 + 数量框复核 + 拒单检测**均已齐**（数量框复核 2027-01-01 真机实测后补齐，与买入侧完全对称） |
 | `send_stock_message_all` | `src/live/scheduler.py` 定时任务 | 旁路功能，失败跳过本轮 |
 
 ## 5.2 已建成但零调用方（储备能力，不是死代码）
@@ -608,5 +614,5 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 
 | 资产 | 位置 | 用途 |
 |---|---|---|
-| 回归门禁 | `tests/test_gui_automation.py`（1 个 pytest 用例 / 5 个用例组，**运行时共执行 29 次断言**，含买入侧 P/Q/R/S/T 五条防线契约；已入库，`pytest.ini` 已配） | 改 `exit_*` / 下单循环 / `take_stock_screenshots` / 拒单判定 / 数量复核 / 代码框输入后必跑并全绿 |
-| 真机取证工具 | `scripts/probe_popup_identity.py`、`scripts/verify_order_reject.py`、`scripts/probe_code_box_input.py`（已入库，手动按需跑） | 会接管鼠标键盘、启动真实交易端；**不能进 `tests/`** 的原因见铁律 9 展开。`probe_code_box_input.py` 复验「代码框能否聚焦 / Ctrl+A 是否全选 / 切页是否清空」（零下单）；`verify_order_reject.py` 是**端到端链路验证**——卖出非持仓标的（先真机读持仓守卫，命中即中止），柜台以「股票余额不足，不允许卖空」硬拒，物理上不可能成交，一次跑通同时验证代码框校验 / 拒单检测 / 弹窗清理 |
+| 回归门禁 | `tests/test_gui_automation.py`（1 个 pytest 用例 / 5 个用例组，**运行时共执行 31 次断言**，含买入侧 P/Q/R/S/T 与卖出侧 U/V 防线契约；已入库，`pytest.ini` 已配） | 改 `exit_*` / 下单循环 / `take_stock_screenshots` / 拒单判定 / 数量复核 / 代码框输入后必跑并全绿 |
+| 真机取证工具 | `scripts/probe_popup_identity.py`、`scripts/verify_order_reject.py`、`scripts/probe_code_box_input.py`、`scripts/probe_sell_zero_ratio.py`（已入库，手动按需跑） | 会接管鼠标键盘、启动真实交易端；**不能进 `tests/`** 的原因见铁律 9 展开。`probe_code_box_input.py` 复验「代码框能否聚焦 / Ctrl+A 是否全选 / 切页是否清空」（零下单）；`probe_sell_zero_ratio.py` 复验「卖出页比例按钮在可卖 0 股时填不填数量、点卖出弹不弹窗」（阶段 A 零下单 + 阶段 B 卖非持仓标的端到端，物理上不可能成交）；`verify_order_reject.py` 是**端到端链路验证**——卖出非持仓标的（先真机读持仓守卫，命中即中止），柜台以「股票余额不足，不允许卖空」硬拒，物理上不可能成交，一次跑通同时验证代码框校验 / 拒单检测 / 弹窗清理 |
