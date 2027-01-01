@@ -355,7 +355,7 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 
 用 `unittest.mock` 隔离所有真实 GUI 操作（点击 / 重启 / 截屏），仅让循环控制流和异常处理真实执行，在不碰实盘、不下单的前提下复现卡死场景，验证修复后线程能在预期次数内退出返回 False，且偶发失败（第一次失败第二次成功）不误被上限放弃。
 
-- **回归用例在 `tests/test_gui_automation.py`（20 用例，已入库）**：改 `exit_*` / 下单循环 / `take_stock_screenshots` / 拒单判定后**必须**跑 `.venv\Scripts\python.exe -m pytest` 并全绿（配置见根目录 `pytest.ini`）。
+- **回归用例在 `tests/test_gui_automation.py`（1 个 pytest 用例，内含 20 个 `check()` 断言，已入库）**：改 `exit_*` / 下单循环 / `take_stock_screenshots` / 拒单判定后**必须**跑 `.venv\Scripts\python.exe -m pytest` 并全绿（配置见根目录 `pytest.ini`）。
 - **真机取证工具在 `scripts/`（已入库，手动按需跑，不是回归套件）**：`probe_popup_identity.py`（OCR 反查弹窗真实 hwnd/类名/子孙控件树）、`verify_order_reject.py`（卖出持仓外股票做真机压测）。二者会接管鼠标键盘、启动真实交易端，**禁止放进 `tests/`**——否则 `pytest` 自动收集会在无人值守时启动券商客户端下单。
 
 ---
@@ -509,5 +509,5 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 
 | 资产 | 位置 | 用途 |
 |---|---|---|
-| 回归门禁 | `tests/test_gui_automation.py`（20 用例，已入库，`pytest.ini` 已配） | 改 `exit_*` / 下单循环 / `take_stock_screenshots` / 拒单判定后必跑并全绿 |
+| 回归门禁 | `tests/test_gui_automation.py`（1 个 pytest 用例 / 20 个 `check()` 断言，已入库，`pytest.ini` 已配） | 改 `exit_*` / 下单循环 / `take_stock_screenshots` / 拒单判定后必跑并全绿 |
 | 真机取证工具 | `scripts/probe_popup_identity.py`、`scripts/verify_order_reject.py`（已入库，手动按需跑） | 会接管鼠标键盘、启动真实交易端；**不能进 `tests/`** 的原因见铁律 9 展开 |
