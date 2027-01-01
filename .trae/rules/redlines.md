@@ -94,7 +94,7 @@ alwaysApply: true
 | 层 | 实际状态 | 说明 |
 |---|---|---|
 | git 全局 | `core.pager=less`、`core.quotepath=false`（已设）；`i18n.*` 未设 | i18n 两项默认就是 utf-8，不必显式设 |
-| 用户环境变量 | `PYTHONIOENCODING=utf-8`、`PYTHONUTF8=1`（已设）；`LESSCHARSET` 未设 | git 调 less 时自带 `LESS=FRX`，less 也能自探测 UTF-8 |
+| 用户环境变量 | `PYTHONIOENCODING=utf-8`、`PYTHONUTF8=1`（已设）；`LESSCHARSET` 未设 | git 启动 pager 时自带 `LESS=FRX`、`LV=-c`（探针实测确认，非文档推断），less 也能自探测 UTF-8 |
 | PowerShell profile | **已建**：`C:\Users\bearc\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`（纯 ASCII、无 BOM） | 设 `OutputEncoding/InputEncoding/$OutputEncoding`=UTF8 + `chcp 65001` + `$env:PAGER`=less 绝对路径（覆盖父进程注入的 `PAGER=more`） |
 
 **profile 只对交互式 PS 生效，AI 命令宿主不受其影响**：Trae 的 RunCommand 宿主用 `-NoProfile -NonInteractive` 启动 powershell，**永远不加载 profile**；它自己在启动参数里就把 `OutputEncoding`/`InputEncoding` 设为 UTF-8、`chcp 65001`、并兜底设 `PYTHONIOENCODING`/`PYTHONUTF8`。所以 AI 跑命令的中文显示由宿主保证，profile 管的是**人手动开的终端窗口**。排查乱码时必须先分清是哪一种会话。profile 内容必须纯 ASCII 且无 BOM——PS 5.1 解析无 BOM 的 UTF-8 脚本时会把非 ASCII 字符读错，可能导致整个 profile 失效。
