@@ -14,7 +14,7 @@
 | [strategy.md](.trae/rules/strategy.md) | `src/strategies/**`、`src/core/*` | BaseStrategy 类结构、CLIENT_RULES 模板、买卖信号接口、回测 vs 实盘分离、数据流 |
 | [engine.md](.trae/rules/engine.md) | `src/backtest/**`、`src/live/**`、`stock_backtest.py`、`stock_live.py` | 回测/实盘引擎工作流、买入 guard 链、多进程验证方法论 |
 | [proxy.md](.trae/rules/proxy.md) | `src/proxy/**`、`src/utils/{proxy_config,account_mapping}.py` | 代理池、敏感信息脱敏、账户名抽象、三把锁、profile 阈值 |
-| [gui-automation.md](.trae/rules/gui-automation.md) | `src/live/gui_automation.py` | 同花顺交易端 GUI 自动化踩坑铁律 |
+| [gui-automation.md](.trae/rules/gui-automation.md) | `src/live/gui_automation.py` | 同花顺交易端 GUI 自动化铁律：**开篇「全流程主线」= 六阶段全链路与核心思想（改 GUI 代码前先读这一节）**，后续各节为按主题归类的踩坑铁律 |
 
 ## 技能（`.trae/skills/`，流程类，按场景触发）
 
