@@ -231,6 +231,7 @@ def run_order_loop_cases():
                 patch.object(TradeAction, "_detect_order_rejected", lambda self, **k: ""), \
                 patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
                 patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
+                patch.object(TradeAction, "_confirm_order_quantity_filled", lambda self, rect=None: True), \
                 patch.object(ga.time, "sleep", lambda *a, **k: None):
             try:
                 r = getattr(ta, fn_name)("600036", "模拟炒股账户A", "1/1", 100, True)
@@ -337,6 +338,7 @@ def run_code_box_cases():
             patch.object(TradeAction, "_get_code_box_rect", lambda self: (452, 199, 685, 247)), \
             patch.object(TradeAction, "_ocr_stock_code", second_time_right), \
             patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
+            patch.object(TradeAction, "_confirm_order_quantity_filled", lambda self, rect=None: True), \
             patch.object(ga.pg, "click", MagicMock()), \
             patch.object(ga.pg, "press", MagicMock()), \
             patch.object(ga.win32gui, "GetForegroundWindow", lambda: 1), \
@@ -420,6 +422,118 @@ def run_screenshot_cases():
     check("K take_stock_screenshots happy path -> 2 saves", ok, detail)
 
 
+def run_buy_guard_cases():
+    """买入侧两道新增防线的失败契约（2027-01-01 真机实测两个假成功形态）。
+
+    真机背景：
+    - 卖出侧点完「卖出」会调 _detect_order_rejected，买入侧此前**直接 return True**。
+      实测 600519 固定买 100 股（需 15.68 万、可用仅 1 万）→ 客户端 5.8s 后弹
+      「提示提交失败：柜台：可用余额不够。还差:146713.2」，检测器能识别，
+      但买入路径没调它 → place_buy_order 返回 True = 假成功。
+    - 比例按钮算出 0 股（买不起 1 手）时数量框为空，点「买入」客户端**静默无反应、
+      连弹窗都不弹**，_detect_order_rejected 完全失效，唯一能发现异常的途径是数量框本身。
+
+    P 拒单必须判失败；Q 数量框读不出正整数时必须一次「买入」都不点；S/T 是 fail-open 契约。
+    """
+    # ---------- P 买入点完后客户端拒单 → return False ----------
+    ta = make_ta()
+    ta.app = FakeApp()
+    calls = {"n": 0}
+
+    def reject_after_click(self, timeout=8.0, interval=0.3):
+        calls["n"] += 1
+        return "提示提交失败：柜台：可用余额不够。还差:146713.2"
+
+    ok = False
+    detail = ""
+    with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
+            patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
+            patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
+            patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
+            patch.object(TradeAction, "_confirm_order_quantity_filled", lambda self, rect=None: True), \
+            patch.object(TradeAction, "_detect_order_rejected", reject_after_click), \
+            patch.object(ga.time, "sleep", lambda *a, **k: None):
+        try:
+            r = ta._do_buy_order("600519", "模拟炒股账户A", "1/1", 100, False)
+            ok = r is False and calls["n"] == 1
+            detail = "result=%r reject-check-calls=%d" % (r, calls["n"])
+        except Abort:
+            ok = False
+            detail = "INFINITE LOOP"
+    check("P _do_buy_order client reject -> return False", ok, detail)
+
+    # ---------- Q 数量框始终读不到正整数 → return False，绝不点「买入」 ----------
+    ta = make_ta()
+    ta.app = FakeApp()
+    ok = False
+    detail = ""
+    with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
+            patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
+            patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
+            patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
+            patch.object(TradeAction, "_get_edit3_rect", lambda self: (452, 478, 654, 526)), \
+            patch.object(TradeAction, "_ocr_order_quantity", lambda self, rect, pad=6: None), \
+            patch.object(ga.time, "sleep", lambda *a, **k: None):
+        try:
+            r = ta._do_buy_order("600519", "模拟炒股账户A", "1/1", 100, True)
+            clicks = ta.app.win.calls.count("click_input")
+            # 主窗口连点 3 次 + 比例按钮 3 次 = 6；若点了「买入」会多 3 次
+            ok = r is False and clicks == 6
+            detail = "result=%r click_input=%d (期望 6=主窗口3+比例按钮3，不含买入)" % (r, clicks)
+        except Abort:
+            ok = False
+            detail = "INFINITE LOOP"
+    check("Q quantity-box empty -> return False, no buy click", ok, detail)
+
+    # ---------- R 数量框读到正整数 → 正常下单 return True ----------
+    ta = make_ta()
+    ta.app = FakeApp()
+    seen = {"n": 0}
+
+    def qty_second_round(self, rect, pad=6):
+        seen["n"] += 1
+        return None if seen["n"] == 1 else 200
+
+    ok = False
+    detail = ""
+    with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
+            patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
+            patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
+            patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
+            patch.object(TradeAction, "_get_edit3_rect", lambda self: (452, 478, 654, 526)), \
+            patch.object(TradeAction, "_ocr_order_quantity", qty_second_round), \
+            patch.object(TradeAction, "_detect_order_rejected", lambda self, **k: ""), \
+            patch.object(ga.time, "sleep", lambda *a, **k: None):
+        try:
+            r = ta._do_buy_order("600036", "模拟炒股账户A", "1/1", 100, True)
+            ok = r is True and seen["n"] == 2
+            detail = "result=%r qty-ocr-calls=%d" % (r, seen["n"])
+        except Abort:
+            ok = False
+            detail = "INFINITE LOOP"
+    check("R quantity-box filled on 2nd round -> order proceeds True", ok, detail)
+
+    # ---------- S 数量框 rect 拿不到 → fail-open 放行（不因定位失败阻断交易）----------
+    ta = make_ta()
+    with patch.object(TradeAction, "_get_edit3_rect", lambda self: None):
+        r = ta._confirm_order_quantity_filled()
+    check("S edit3 rect missing -> fail-open True", r is True, "got=%r" % r)
+
+    # ---------- T OCR 引擎抛异常 → fail-open 放行 ----------
+    ta = make_ta()
+
+    def broken_engine(self):
+        raise ImportError("rapidocr_onnxruntime 未安装")
+
+    with patch.object(TradeAction, "_get_ocr_engine", broken_engine), \
+            patch.object(TradeAction, "_get_edit3_rect", lambda self: (452, 478, 654, 526)):
+        r = ta._confirm_order_quantity_filled()
+    check("T ocr engine broken -> fail-open True", r is True, "got=%r" % r)
+
+
 def _run_all():
     """跑全部用例组，返回失败用例名列表。
 
@@ -430,6 +544,7 @@ def _run_all():
     run_exit_helper_cases()
     run_order_loop_cases()
     run_code_box_cases()
+    run_buy_guard_cases()
     run_screenshot_cases()
     return [n for n, ok, _ in RESULTS if not ok]
 

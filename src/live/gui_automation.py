@@ -62,6 +62,15 @@ _PRICE_RE = re.compile(r'\d*\.\d+')
 # 代码框 OCR 提取股票代码：代码框内是纯 6 位数字（实测 rect (452,199,685,247)）。
 # 单独用 \d{6} 而非复用 _PRICE_RE：代码没有小数点，价格正则会完全匹配不到。
 _STOCK_CODE_RE = re.compile(r'\d{6}')
+# 数量框 OCR 提取委托数量：数量框内是纯整数（实测 rect (452,478,654,526)），无小数点无千分位。
+_QUANTITY_RE = re.compile(r'\d+')
+# 数量框读回投票轮次：点比例按钮后必须确认数量框已填入正整数才允许点「买入」。
+# 2027-01-01 真机实测：资金买不起 1 手时（600519 每股 1568 元、可用 1 万元），点 1/1 后
+# 数量框**为空**，此时点「买入」客户端**静默什么都不做、连弹窗都不弹**，而旧实现照样
+# return True → 假成功（记账凭空多一只，券商端无委托）。OCR 读不到时无法区分「框真空」
+# 与「OCR 偶发失败」，故多轮投票：任意一轮读到正整数即放行，全部落空才判失败。
+# 方向性取舍：宁可漏买（fail-safe，可人工补单）也绝不允许假成功（记账与券商静默分叉）。
+QUANTITY_READ_ROUNDS = 3
 # 代码框输入重试上限：每轮都重新聚焦 + 清空 + 逐键输入 + OCR 读回校验，全不一致则抛异常，
 # 由 _do_buy_order/_do_sell_order 已有的 except 契约（重启 + 重选账户 + MAX_ORDER_RETRIES）
 # 收口，故此处不再自建计数器，避免两套上限互相覆盖。
@@ -498,6 +507,131 @@ class TradeAction:
         if not cands:
             return None
         return max(set(cands), key=cands.count)
+
+    def _get_edit3_rect(self):
+        """定位数量输入框（Edit3）的屏幕 rect。自绘控件读不到文本，但 rect 可信。
+
+        与 _get_edit2_rect / _get_code_box_rect 同构：快路径 win["Edit3"]，兜底枚举可见
+        Edit 按纵向排序取第 3 个（2027-01-01 真机实测三个可见 Edit 的 top：代码框 199、
+        价格框 307、数量框 478，且买入页与卖出页坐标完全一致）。
+        拿不到返回 None，调用方据此跳过数量校验（绝不因定位失败而阻断下单）。
+        """
+        win = self._ensure_trade_window()
+        if not win:
+            return None
+        try:
+            r = win["Edit3"].rectangle()
+            return (r.left, r.top, r.right, r.bottom)
+        except Exception:
+            pass
+        try:
+            edits = []
+            for ctrl in win.descendants():
+                try:
+                    if ctrl.class_name() != "Edit" or not ctrl.is_visible():
+                        continue
+                    r = ctrl.rectangle()
+                    edits.append((r.top, r.left, r))
+                except Exception:
+                    continue
+            edits.sort()
+            if len(edits) >= 3:
+                r = edits[2][2]
+                return (r.left, r.top, r.right, r.bottom)
+        except Exception:
+            pass
+        return None
+
+    def _ocr_order_quantity(self, rect, pad=6):
+        """OCR 读数量框内容，返回正整数或 None（读不到/为空均返回 None）。
+
+        与 _ocr_stock_code 同构：原图 / 灰度放大 2x / 灰度放大 3x 三变体投票，按 box
+        左上角 x 排序拼接后抓首个整数，多候选取出现次数最多者。
+        不做反色二值化——实测对纯数字完全失效（与代码框/价格 OCR 同因）。
+        返回 None 时调用方**不能**断定「框真空」：OCR 偶发失败也是 None，
+        故只用于「多轮全落空才判失败」的 fail-safe 判据（见 QUANTITY_READ_ROUNDS）。
+        """
+        if not rect:
+            return None
+        try:
+            shot = pg.screenshot(region=(rect[0] - pad, rect[1] - pad,
+                                         rect[2] - rect[0] + 2 * pad, rect[3] - rect[1] + 2 * pad))
+        except Exception:
+            return None
+        try:
+            ocr = self._get_ocr_engine()
+        except Exception as e:
+            logger.warning(f"OCR 引擎加载失败（{type(e).__name__}: {e}），数量框读回降级为 None")
+            return None
+        if ocr is None:
+            return None
+        variants = [
+            shot,
+            shot.convert("L").resize((shot.width * 2, shot.height * 2), Image.LANCZOS),
+            shot.convert("L").resize((shot.width * 3, shot.height * 3), Image.LANCZOS),
+        ]
+        cands = []
+        for im in variants:
+            try:
+                res, _ = ocr(np.array(im))
+            except Exception:
+                continue
+            if not res:
+                continue
+            ordered = sorted(res, key=lambda item: item[0][0][0])
+            text = "".join(item[1] for item in ordered)
+            m = _QUANTITY_RE.search(text)
+            if m:
+                try:
+                    cands.append(int(m.group()))
+                except Exception:
+                    continue
+        if not cands:
+            return None
+        return max(set(cands), key=cands.count)
+
+    def _confirm_order_quantity_filled(self, rect=None):
+        """点「买入」前的最后一道闸：确认数量框已填入正整数，否则返回 False。
+
+        【为什么必须有这道闸（2027-01-01 真机实测，两种假成功形态）】
+        1. 比例按钮算出 0 股（可用资金买不起 1 手）：数量框为空，点「买入」后客户端
+           **静默什么都不做、连弹窗都不弹**，委托列表无新增、资金不冻结。此时唯一能
+           发现异常的途径就是数量框本身——_detect_order_rejected 完全失效（无弹窗可 OCR）。
+        2. 方式B 自己填数量时焦点丢失导致 type_keys 整串落空：同样得到空数量框，
+           同样静默无委托。
+        上层 position_manager 虽有 buy_quantity<=0 前置校验，但它用的是**本地 CSV 的
+        可用余额与信号价**，而比例按钮用的是**券商实时可用余额与实时价**——两者一旦分叉
+        （CSV 落后于券商实际、或实时价上跳），Python 算出正数量通过校验、UI 却算出 0 股，
+        假成功就此发生。故必须在 UI 侧独立复核。
+
+        返回 True = 读到正整数（或定位失败/OCR 引擎缺失，按 fail-open 放行，避免因
+        读不到框而全线阻断交易）；返回 False = 多轮全落空，调用方放弃本笔。
+        """
+        if rect is None:
+            rect = self._get_edit3_rect()
+        if not rect:
+            logger.warning("未定位到数量框，跳过数量复核（fail-open，不阻断下单）")
+            return True
+        # OCR 引擎不可用 → fail-open：读不到框的原因在工具链而非「框真空」，
+        # 若在此判失败会把「OCR 依赖装不上」放大成「所有买入全线失败」，方向错误。
+        try:
+            ocr = self._get_ocr_engine()
+        except Exception as e:
+            logger.warning(f"OCR 引擎不可用（{type(e).__name__}: {e}），跳过数量复核（fail-open）")
+            return True
+        if ocr is None:
+            logger.warning("OCR 引擎不可用，跳过数量复核（fail-open）")
+            return True
+        for i in range(QUANTITY_READ_ROUNDS):
+            qty = self._ocr_order_quantity(rect)
+            if qty is not None and qty > 0:
+                logger.info(f"数量框复核通过：读到委托数量 {qty}（第{i + 1}轮）")
+                return True
+            if i < QUANTITY_READ_ROUNDS - 1:
+                time.sleep(0.4)  # 等 UI 把数量真正刷进框（比例按钮点击后可能略有延迟）
+        logger.error(f"数量框复核失败：连续{QUANTITY_READ_ROUNDS}轮均未读到正整数"
+                     f"（比例按钮算出 0 股或数量输入未生效），放弃本笔，避免假成功")
+        return False
 
     def _input_stock_code(self, stock_code):
         """把目标代码写进代码框，并以「OCR 读回与目标逐字符一致」作为唯一成功判据。
@@ -1323,6 +1457,13 @@ class TradeAction:
         - use_ratio_button=False：直接输入具体买入数量 Edit3
             适合严格控制买入股数的回测或人工复核场景。
         价格无需手动设置：交易主界面窗口输入股票代码后 Edit2 会自动刷新为当前实时价。
+
+        【成功判据（点「买入」后三道复核，缺一即判失败）】
+        1. 数量复核：点「买入」前 OCR 确认数量框已填入正整数（比例按钮算出 0 股 /
+           数量输入未生效 → 客户端静默无反应，是唯一能发现该形态的途径）
+        2. 弹窗防线：点「买入」前清一次模态提示框（否则硬件点击被禁用窗口吞掉、不抛异常）
+        3. 拒单检测：点完「买入」后轮询客户端拒单弹窗（异步弹出，实测约 5.8s）
+        返回 True 仅代表「客户端已受理且未拒单」，不代表已成交（非交易时段只挂委托）。
         """
         order_attempts = 0
         popup_rounds = 0
@@ -1389,10 +1530,34 @@ class TradeAction:
 
                 time.sleep(1)  # 等交易主界面窗口按实时价+可用资金算出可买数量并填入 Edit3
 
+                # ===== 数量复核闸：确认数量框已填入正整数，否则绝不点「买入」 =====
+                # 2027-01-01 真机实测：资金买不起 1 手时比例按钮填 0 股（框为空），点「买入」
+                # 客户端静默无反应、连弹窗都不弹 → 旧实现 return True 属假成功。此闸是
+                # 该形态的唯一拦截点（_detect_order_rejected 依赖弹窗，此处根本无弹窗）。
+                if not self._confirm_order_quantity_filled():
+                    return False
+
+                # ===== 第三道防线：点「买入」前清一次通用提示框 =====
+                # 与卖出侧对称。前两道防线（循环顶部 / F1 切页后）都早于「输入数量→点买入」
+                # 这一段，而模态提示框恰恰在这段之间才弹出来。模态 #32770 会把主窗口置为
+                # disabled，pywinauto 的硬件点击落在被禁用窗口上被系统直接丢弃且不抛异常 →
+                # 委托根本没提交，而实现仍 return True（静默假成功）。登录早已完成，
+                # 登录窗口不会在场，故可安全用通用清理器通杀。
+                self._dismiss_non_captcha_popups()
+
                 self.app["网上股票交易系统5.0"]["买入"].click_input()
                 self.app["网上股票交易系统5.0"]["买入"].click_input()
                 self.app["网上股票交易系统5.0"]["买入"].click_input()
-                return True  # 下单全流程无异常 → 成功
+
+                # 点完「买入」不能立即 return True：客户端是异步弹窗告知结果的（2027-01-01
+                # 真机实测「提示提交失败：柜台：可用余额不够。还差:146713.2」在点完买入约
+                # 5.8s 才出现）。旧实现点完立即 return True，拒单被当成成功 → 持仓 CSV 凭空
+                # 多一只、券商端无委托，静默分叉。卖出侧早已有这段检测，买入侧此前缺失。
+                reject_text = self._detect_order_rejected()
+                if reject_text:
+                    logger.error(f"买入下单被客户端拒绝，判定失败({stock_code} {account_type})：{reject_text}")
+                    return False
+                return True  # 下单全流程无异常且无拒单提示 → 成功
             except Exception as e:
                 order_attempts += 1
                 logger.warning(f"买入下单pywinauto控件操作异常,重启交易主界面窗口重走流程(第{order_attempts}次)... ({type(e).__name__}: {e})")
@@ -2168,7 +2333,12 @@ class TradeAction:
     #    失败契约：返回 False = 本笔放弃并记日志，绝不 raise 给调用方；任何路径都不阻塞交易主循环
 
     def place_buy_order(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
-        """买入流程编排：启动 → 选账户 → 下单。返回 True 仅表示流程跑通，不代表成交。"""
+        """买入流程编排：启动 → 选账户 → 下单。
+
+        返回 True = 客户端已受理且未拒单（**不代表已成交**，非交易时段只挂委托）。
+        返回 False = 账户选择失败 / 控件异常重试耗尽 / 数量框未填出正整数 /
+        客户端明确拒单，四者都意味着「券商端没有这笔委托」，调用方必须跳过记账。
+        """
         self.start_trade_app()
         if not self.select_account_action(account_type):
             logger.error(f"账户选择失败，放弃买入 {stock_code} {account_type}")
