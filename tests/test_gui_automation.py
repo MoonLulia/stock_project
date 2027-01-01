@@ -1,0 +1,360 @@
+"""验证弹窗清理函数的返回值语义与循环上限兜底（纯控制流验证，不碰实盘）。
+
+用 unittest.mock 隔离所有真实 GUI 操作（模板匹配 / 点击 / 截屏 / sleep），
+只让控制流和异常处理真实执行——对齐 .trae/rules/gui-automation.md 第 13 节
+「压力测试验证手段」。不截屏、不点击、不下单、不启动交易端。
+
+覆盖用例：
+  A  屏幕无弹窗                        exit_* 返回 False（调用方继续正常流程）
+  B  Begin failed 弹窗 + 模板全命中    exit_* 返回 True + 3 次空白区点击 + 1 次确认
+  C  Begin failed 弹窗 + 确认模板未命中 exit_* 仍返回 True（不许误报成"无弹窗"）
+  D  Begin failed 弹窗 + 空白区锚点未命中 exit_* 仍返回 True
+  E  一键打新弹窗 + 模板全命中          exit_* 返回 True + 1 次点击
+  F  一键打新弹窗 + 退出模板未命中      exit_* 仍返回 True
+  G  _do_buy_order 弹窗常驻关不掉       在上限内 return False，不无限空转
+  H  _do_sell_order 弹窗常驻关不掉      同上
+  I  偶发弹窗（首次出现、次轮消失）     不误被上限放弃，正常下单 return True
+  J  take_stock_screenshots 弹窗常驻     正常返回，不 RecursionError
+  K  take_stock_screenshots 无弹窗       正常走完，两次 save 都被调用
+  L  _do_sell_order 点完卖出被拒单       检测到拒单提示 → return False（不许假成功）
+"""
+
+import logging
+import sys
+from unittest.mock import MagicMock, patch
+
+logging.basicConfig(level=logging.WARNING, format="[%(levelname)s] %(message)s")
+
+import pyautogui  # noqa: E402
+
+from src.live import gui_automation as ga  # noqa: E402
+from src.live.gui_automation import TradeAction  # noqa: E402
+
+RESULTS = []
+
+
+def check(name, cond, detail=""):
+    RESULTS.append((name, bool(cond), detail))
+    print(("PASS  " if cond else "FAIL  ") + name + ("   " + detail if detail else ""))
+
+
+class Abort(BaseException):
+    """死循环守卫：BaseException 不会被业务代码的 except Exception 吞掉。"""
+
+
+def _basename(image_path):
+    return str(image_path).replace("\\", "/").rsplit("/", 1)[-1]
+
+
+class FakeScreen:
+    """模拟 locateCenterOnScreen：present 里的文件名返回坐标，其余抛 ImageNotFoundException。
+
+    这正是 pyautogui 0.9.54 + pyscreeze 1.0.1 的真实行为（USE_IMAGE_NOT_FOUND_EXCEPTION
+    默认为 True），不是返回 None。
+    """
+
+    def __init__(self, present=()):
+        self.present = set(present)
+        self.lookups = []
+
+    def locate(self, image_path, confidence=0.8, **kwargs):
+        name = _basename(image_path)
+        self.lookups.append(name)
+        if name in self.present:
+            return (100, 200)
+        raise pyautogui.ImageNotFoundException("not found: " + name)
+
+
+class ClickLog:
+    def __init__(self):
+        self.calls = []
+
+    def click(self, *args, **kwargs):
+        self.calls.append(args)
+
+
+class FakeWin:
+    def __init__(self):
+        self.calls = []
+
+    def click_input(self, *args, **kwargs):
+        self.calls.append("click_input")
+
+    def type_keys(self, *args, **kwargs):
+        self.calls.append("type_keys")
+
+    def __getitem__(self, key):
+        return self
+
+
+class FakeApp:
+    def __init__(self):
+        self.win = FakeWin()
+
+    def __getitem__(self, key):
+        return self.win
+
+
+def make_ta():
+    """跳过 __init__（那里会初始化真实 GUI 对象），只拿裸实例跑方法逻辑。"""
+    return TradeAction.__new__(TradeAction)
+
+
+def run_exit_helper_cases():
+    # ---------- A 无弹窗 ----------
+    screen = FakeScreen()
+    clicks = ClickLog()
+    dismiss = MagicMock()
+    ta = make_ta()
+    with patch.object(ga.pg, "locateCenterOnScreen", screen.locate), \
+            patch.object(ga.pg, "click", clicks.click), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", dismiss):
+        r_begin = ta.exit_begin_failed_window()
+        r_ipo = ta.exit_ipo_subscription_window()
+    check("A no-popup -> False/False", r_begin is False and r_ipo is False,
+          "begin=%r ipo=%r" % (r_begin, r_ipo))
+    check("A no-popup -> dismiss not called", dismiss.call_count == 0,
+          "dismiss=%d" % dismiss.call_count)
+
+    # ---------- B Begin failed 弹窗 + 模板全命中 ----------
+    screen = FakeScreen({"begin_failed.png", "login_account.png", "begin_failed_confirm.png"})
+    clicks = ClickLog()
+    dismiss = MagicMock()
+    ta = make_ta()
+    with patch.object(ga.pg, "locateCenterOnScreen", screen.locate), \
+            patch.object(ga.pg, "click", clicks.click), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", dismiss):
+        r = ta.exit_begin_failed_window()
+    check("B popup + all templates -> True", r is True, "got=%r" % r)
+    check("B 3 whitespace clicks + 1 confirm click", len(clicks.calls) == 4,
+          "clicks=%d" % len(clicks.calls))
+    check("B dismiss not called when confirm hit", dismiss.call_count == 0,
+          "dismiss=%d" % dismiss.call_count)
+
+    # ---------- C Begin failed 弹窗 + 确认模板未命中（核心 bug 场景）----------
+    screen = FakeScreen({"begin_failed.png", "login_account.png"})
+    clicks = ClickLog()
+    dismiss = MagicMock()
+    ta = make_ta()
+    with patch.object(ga.pg, "locateCenterOnScreen", screen.locate), \
+            patch.object(ga.pg, "click", clicks.click), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", dismiss):
+        r = ta.exit_begin_failed_window()
+    check("C confirm-template miss -> True (must not be False)", r is True, "got=%r" % r)
+    check("C falls back to widget-level dismiss", dismiss.call_count == 1,
+          "dismiss=%d" % dismiss.call_count)
+
+    # ---------- D Begin failed 弹窗 + 空白区锚点未命中 ----------
+    screen = FakeScreen({"begin_failed.png", "begin_failed_confirm.png"})
+    clicks = ClickLog()
+    dismiss = MagicMock()
+    ta = make_ta()
+    with patch.object(ga.pg, "locateCenterOnScreen", screen.locate), \
+            patch.object(ga.pg, "click", clicks.click), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", dismiss):
+        r = ta.exit_begin_failed_window()
+    check("D login-anchor miss -> True (must not be False)", r is True, "got=%r" % r)
+    check("D confirm still clicked", len(clicks.calls) == 1,
+          "clicks=%d" % len(clicks.calls))
+
+    # ---------- E 一键打新弹窗 + 模板全命中 ----------
+    screen = FakeScreen({"ipo_subscription.png", "ipo_subscription_exit.png"})
+    clicks = ClickLog()
+    dismiss = MagicMock()
+    ta = make_ta()
+    with patch.object(ga.pg, "locateCenterOnScreen", screen.locate), \
+            patch.object(ga.pg, "click", clicks.click), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", dismiss):
+        r = ta.exit_ipo_subscription_window()
+    check("E ipo popup + templates -> True", r is True, "got=%r" % r)
+    check("E 1 exit click", len(clicks.calls) == 1, "clicks=%d" % len(clicks.calls))
+
+    # ---------- F 一键打新弹窗 + 退出模板未命中 ----------
+    screen = FakeScreen({"ipo_subscription.png"})
+    clicks = ClickLog()
+    dismiss = MagicMock()
+    ta = make_ta()
+    with patch.object(ga.pg, "locateCenterOnScreen", screen.locate), \
+            patch.object(ga.pg, "click", clicks.click), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", dismiss):
+        r = ta.exit_ipo_subscription_window()
+    check("F ipo-exit-template miss -> True (must not be False)", r is True, "got=%r" % r)
+    check("F falls back to widget-level dismiss", dismiss.call_count == 1,
+          "dismiss=%d" % dismiss.call_count)
+
+
+def run_order_loop_cases():
+    for fn_name in ("_do_buy_order", "_do_sell_order"):
+        # ---------- G/H 弹窗常驻关不掉 ----------
+        ta = make_ta()
+        state = {"n": 0}
+
+        def stuck_popup(self):
+            state["n"] += 1
+            if state["n"] > 200:
+                raise Abort()
+            return True
+
+        def never(self):
+            return False
+
+        ok = False
+        detail = ""
+        with patch.object(TradeAction, "exit_begin_failed_window", stuck_popup), \
+                patch.object(TradeAction, "exit_ipo_subscription_window", never), \
+                patch.object(TradeAction, "_dismiss_non_captcha_popups", MagicMock()), \
+                patch.object(TradeAction, "_detect_order_rejected", lambda self, **k: ""), \
+                patch.object(ga.time, "sleep", lambda *a, **k: None):
+            try:
+                r = getattr(ta, fn_name)("600036", "模拟炒股账户A", "1/1", 100, True)
+                ok = r is False
+                detail = "rounds=%d result=%r" % (state["n"], r)
+            except Abort:
+                ok = False
+                detail = "INFINITE LOOP, rounds>200"
+        label = "G" if fn_name == "_do_buy_order" else "H"
+        check("%s %s stuck popup -> bounded return False" % (label, fn_name), ok, detail)
+
+        # ---------- I 偶发弹窗：首轮出现、次轮消失 ----------
+        ta = make_ta()
+        ta.app = FakeApp()
+        seq = [True] + [False] * 20
+
+        def transient_popup(self):
+            return seq.pop(0) if seq else False
+
+        ok = False
+        detail = ""
+        with patch.object(TradeAction, "exit_begin_failed_window", transient_popup), \
+                patch.object(TradeAction, "exit_ipo_subscription_window", never), \
+                patch.object(TradeAction, "_dismiss_non_captcha_popups", MagicMock()), \
+                patch.object(TradeAction, "_detect_order_rejected", lambda self, **k: ""), \
+                patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
+                patch.object(ga.time, "sleep", lambda *a, **k: None):
+            try:
+                r = getattr(ta, fn_name)("600036", "模拟炒股账户A", "1/1", 100, True)
+                ok = r is True
+                detail = "result=%r order-clicks=%d" % (r, len(ta.app.win.calls))
+            except Abort:
+                ok = False
+                detail = "INFINITE LOOP"
+        label = "I" if fn_name == "_do_buy_order" else "I"
+        check("%s %s transient popup -> order proceeds True" % (label, fn_name), ok, detail)
+
+    # ---------- L 卖出点完后客户端拒单 ----------
+    ta = make_ta()
+    ta.app = FakeApp()
+    calls = {"n": 0}
+
+    def reject_after_click(self, timeout=4.0, interval=0.25):
+        calls["n"] += 1
+        return "提交失败|股票余额不足，不允许卖空"
+
+    def never_local(self):
+        return False
+
+    ok = False
+    detail = ""
+    with patch.object(TradeAction, "exit_begin_failed_window", never_local), \
+            patch.object(TradeAction, "exit_ipo_subscription_window", never_local), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", MagicMock()), \
+            patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
+            patch.object(TradeAction, "_detect_order_rejected", reject_after_click), \
+            patch.object(ga.time, "sleep", lambda *a, **k: None):
+        try:
+            r = ta._do_sell_order("600036", "模拟炒股账户A", "1/1", 100, True)
+            ok = r is False
+            detail = "result=%r reject-check-calls=%d" % (r, calls["n"])
+        except Abort:
+            ok = False
+            detail = "INFINITE LOOP"
+    check("L _do_sell_order client reject -> return False", ok, detail)
+
+
+def run_screenshot_cases():
+    # ---------- J 弹窗常驻关不掉（原实现会无限递归）----------
+    ta = make_ta()
+    ta.app = FakeApp()
+    state = {"n": 0}
+
+    def stuck_popup(self):
+        state["n"] += 1
+        if state["n"] > 200:
+            raise Abort()
+        return True
+
+    def never(self):
+        return False
+
+    ok = False
+    detail = ""
+    with patch.object(TradeAction, "exit_begin_failed_window", stuck_popup), \
+            patch.object(TradeAction, "exit_ipo_subscription_window", never), \
+            patch.object(ga.time, "sleep", lambda *a, **k: None):
+        try:
+            ta.take_stock_screenshots()
+            ok = True
+            detail = "returned, rounds=%d" % state["n"]
+        except Abort:
+            ok = False
+            detail = "INFINITE RECURSION/LOOP, rounds>200"
+        except RecursionError:
+            ok = False
+            detail = "RecursionError"
+    check("J take_stock_screenshots stuck popup -> returns without RecursionError", ok, detail)
+
+    # ---------- K 无弹窗正常走完 ----------
+    ta = make_ta()
+    ta.app = FakeApp()
+    screen = FakeScreen({"today_trade_log_button.png"})
+    img = MagicMock()
+    dismiss = MagicMock()
+    with patch.object(ga.pg, "locateCenterOnScreen", screen.locate), \
+            patch.object(ga.pg, "click", ClickLog().click), \
+            patch.object(ga.pg, "screenshot", lambda **kw: img), \
+            patch.object(TradeAction, "_dismiss_non_captcha_popups", dismiss), \
+            patch.object(ga.time, "sleep", lambda *a, **k: None):
+        try:
+            ta.take_stock_screenshots()
+            ok = img.save.call_count == 2
+            detail = "saves=%d" % img.save.call_count
+        except Exception as e:  # noqa: BLE001
+            ok = False
+            detail = "%s: %s" % (type(e).__name__, e)
+    check("K take_stock_screenshots happy path -> 2 saves", ok, detail)
+
+
+def _run_all():
+    """跑全部用例组，返回失败用例名列表。
+
+    每次都清空 RESULTS：pytest 同一进程内可能多次调用本函数，残留结果会把
+    上一次的 PASS/FAIL 带进这一次的判定。
+    """
+    RESULTS.clear()
+    run_exit_helper_cases()
+    run_order_loop_cases()
+    run_screenshot_cases()
+    return [n for n, ok, _ in RESULTS if not ok]
+
+
+def test_gui_automation_contract():
+    """pytest 入口：GUI 自动化控制流契约全量回归（不碰真实屏幕 / 不点击 / 不下单）。"""
+    failed = _run_all()
+    assert not failed, "失败用例: " + ", ".join(failed)
+
+
+def main():
+    failed = _run_all()
+
+    print("")
+    print("-" * 70)
+    print("TOTAL %d, PASS %d, FAIL %d" % (len(RESULTS), len(RESULTS) - len(failed), len(failed)))
+    if failed:
+        for n in failed:
+            print("  FAILED: " + n)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

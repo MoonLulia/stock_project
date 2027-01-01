@@ -41,6 +41,25 @@
 | `market_data/` | 本地数据缓存（**不要删**，回测/实盘都依赖） |
 | `stock_indicators/` | 预计算指标 Parquet 缓存（收盘后全量重算写入） |
 
+## 验证体系（改代码前后必看）
+
+| 目录 / 文件 | 用途 | 运行方式 | 副作用 |
+|------------|------|---------|--------|
+| `tests/` | **回归门禁**：程序自己断言 PASS/FAIL，零副作用 | `.venv\Scripts\python.exe -m pytest` | 无（不截屏/不点击/不下单） |
+| `pytest.ini` | pytest 配置：`testpaths=tests`、`pythonpath=.`（让 `from src.xxx` 可导入） | — | — |
+| `scripts/` | **真机诊断工具**：输出证据由人判断，按需手动跑 | `.venv\Scripts\python.exe scripts\<脚本名>.py` | 接管鼠标键盘、启动真实交易端 |
+
+现有用例与工具：
+
+| 文件 | 内容 |
+|------|------|
+| `tests/test_gui_automation.py` | GUI 自动化控制流契约 20 用例（弹窗清理返回值语义 / 下单循环上限 / 截图不递归 / 拒单判定）。改 `exit_*`、下单循环、`take_stock_screenshots`、`_detect_order_rejected` 后必须全绿 |
+| `scripts/probe_popup_identity.py` | 弹窗身份探针：OCR 全屏定位文字 → 反查真实 hwnd / 类名 / rect / 子孙控件树。用于"弹窗明明在屏幕上却检测不到"类问题 |
+| `scripts/verify_order_reject.py` | 真机拒单压测：卖出持仓外股票（脚本先真机读持仓确认不在其中，否则中止），验证拒单检测与残留弹窗清理 |
+
+> ⚠️ **禁止把有副作用的脚本放进 `tests/`**：pytest 按 `test_` 前缀自动收集，会在无人值守时启动券商客户端下单。诊断工具命名不要以 `test_` 开头。
+> 根目录的 `/test_*.py` 仍被 `.gitignore` 忽略——那是**一次性探针**的位置，用完即删，不要在那里做长期工具。
+
 ## 本地敏感文件（绝不进 git）
 
 | 文件 | 内容 |

@@ -19,3 +19,5 @@ numba
 pyarrow
 
 rapidocr-onnxruntime  # 交易主界面窗口风控验证码离线 OCR 识别（账户截图不出本机），真实数据读回的剪贴板复制必触发验证码
+
+pytest  # 回归门禁：.venv\Scripts\python.exe -m pytest（配置见 pytest.ini，用例在 tests/）
