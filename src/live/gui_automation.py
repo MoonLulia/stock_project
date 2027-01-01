@@ -51,6 +51,10 @@ MAX_ACCOUNT_RESTART_ROUNDS = 3
 # 既不抛异常、也不进 except 分支，不计数就会无限空转（下单循环）或无限递归（截图流程），
 # 两者都会卡死主循环，故设上限后止损放弃。
 MAX_POPUP_CLEAR_RETRIES = 10
+# 客户端拒单提示文案关键词：点「卖出」后客户端异步弹出的拒单提示框含这些词
+# （2027-01-01 真机实测「提交失败：股票余额不足，不允许卖空」）。只认明确拒单文案，
+# 正常受理 / 「委托已提交」类提示不含这些词，不会把成功误判成失败。
+_ORDER_REJECT_KEYWORDS = ("提交失败", "不允许卖空", "股票余额不足", "可用余额不足", "资金余额不足")
 # 行情价格 OCR 提取：Edit2 自绘画布读不到 window_text，截图 OCR 后用此正则抓首个浮点数。
 # 小数点前用 \d*（允许 0 位）：低价股 0.50 会被 OCR 丢掉前导零识别成 .50，需能匹配；
 # 提取后统一补前导零归一化，保证多变体投票一致。
@@ -158,6 +162,13 @@ class TradeAction:
 
         返回 True = 存在弹窗（已尽力关闭），调用方应重走当前流程；False = 没有弹窗，可继续。
         下单循环和截图流程统一走这里，避免两处各写一遍 `or` 判断后行为分叉。
+
+        ⚠️ 这里**只**做定点弹窗判定，禁止在此处顺手调 `_dismiss_non_captcha_popups()`：
+        该函数按"空标题 #32770 + 无「验证码」字样"判定通用提示框，而同花顺**登录窗口**恰好
+        也满足这两条（title=''、其文案是带空格的「验 证 码:」匹配不到「验证码」），
+        2027-01-01 真机时间线实测确认。下单循环顶部调用时登录窗口可能刚关闭/尚未关闭，
+        误点它的「确定」会触发「请校验手机号」短信校验，把登录流程搞坏。
+        通用提示框清理只放在"登录早已完成"的中后段（点卖出前的第三道防线）。
         """
 
         return self.exit_begin_failed_window() or self.exit_ipo_subscription_window()
@@ -1317,10 +1328,27 @@ class TradeAction:
 
                 time.sleep(1)  # 等交易主界面窗口按实际持仓算出可卖数量并填入 Edit3
 
+                # ===== 第三道防线：点「卖出」前清一次通用提示框 =====
+                # 前两道防线（循环顶部 / F2 切页后）都早于"输入数量→点卖出"这一段，而模态提示框
+                # 恰恰在这段之间才弹出来。2027-01-01 真机时间线实测：F2 切到卖出页后约 14s 才弹
+                # 「成交价格预警服务」模态框，正好落在点卖出之前；模态 #32770 会把主窗口置为
+                # disabled，pywinauto 的硬件点击落在被禁用窗口上被系统直接丢弃且不抛任何异常 →
+                # 委托根本没提交，而旧实现仍 return True（静默假成功，持仓 CSV 与券商实际分叉）。
+                # 此处登录早已完成，登录窗口不会在场，故可安全用通用清理器通杀。
+                self._dismiss_non_captcha_popups()
+
                 self.app["网上股票交易系统5.0"]["卖出"].click_input()
                 self.app["网上股票交易系统5.0"]["卖出"].click_input()
                 self.app["网上股票交易系统5.0"]["卖出"].click_input()
-                return True  # 下单全流程无异常 → 成功
+
+                # 点完「卖出」不能立即 return True：客户端是异步弹窗告知结果的（2027-01-01
+                # 真机实测「提交失败：股票余额不足，不允许卖空」在函数返回后才弹）。必须等结果
+                # 判定，否则拒单被当成成功 → 持仓 CSV 与券商实际状态静默分叉。
+                reject_text = self._detect_order_rejected(timeout=4.0)
+                if reject_text:
+                    logger.error(f"卖出下单被客户端拒绝，判定失败({stock_code} {account_type})：{reject_text}")
+                    return False
+                return True  # 下单全流程无异常且无拒单提示 → 成功
             except Exception as e:
                 order_attempts += 1
                 logger.warning(f"卖出下单pywinauto控件操作异常,重启交易主界面窗口重走流程(第{order_attempts}次)... ({type(e).__name__}: {e})")
@@ -1391,6 +1419,97 @@ class TradeAction:
                     dismissed = True
             time.sleep(1.0)
         return dismissed
+
+    def _list_visible_popups(self):
+        """枚举屏幕上可见的 #32770 弹窗，返回 [(hwnd, rect, child_texts)]。
+
+        只枚举不判定：同花顺这个「提示」窗是自绘皮肤，正文读不出来。2027-01-01 真机实测
+        （屏幕 2560×1600，弹窗 hwnd/class='#32770'/title=''/rect=(920,564,1640,964)）：
+        屏幕截图上明明显示「提交失败：股票余额不足，不允许卖空。」，但全量枚举所有顶层窗口
+        加全部子孙控件的 GetWindowText，连一个「提交失败」都匹配不到 → 正文只能靠 OCR。
+        类名/标题/尺寸这三个过滤条件该弹窗全部满足，所以问题只在"读字"，不在"找窗"。
+        """
+        popups = []
+
+        def _cb(hwnd, _):
+            if not win32gui.IsWindowVisible(hwnd):
+                return
+            if win32gui.GetClassName(hwnd) != "#32770":
+                return
+            try:
+                rect = win32gui.GetWindowRect(hwnd)
+            except Exception:
+                return
+            w, h = rect[2] - rect[0], rect[3] - rect[1]
+            if not (200 < w < 1400 and 100 < h < 800):
+                return
+            kids = []
+            try:
+                win32gui.EnumChildWindows(hwnd, lambda c, _: kids.append(c), None)
+            except Exception:
+                return
+            popups.append((hwnd, rect, [win32gui.GetWindowText(c) or "" for c in kids]))
+
+        win32gui.EnumWindows(_cb, None)
+        return popups
+
+    def _ocr_popup_text(self, rect):
+        """OCR 弹窗区域正文，返回原图 + 灰度放大2x 两个变体识别结果的拼接（已去空格）。
+
+        拼接而不是"取第一个非空"：单个变体可能只识别出「提示」两个字，拼接后关键词才有机会
+        完整出现，避免漏判拒单。识别失败返回空串。
+        """
+        ocr = self._get_ocr_engine()
+        l, t, r, b = rect
+        try:
+            shot = pg.screenshot(region=(l, t, r - l, b - t))
+        except Exception:
+            return ""
+        variants = [shot, shot.convert("L").resize((shot.width * 2, shot.height * 2), Image.LANCZOS)]
+        parts = []
+        for im in variants:
+            try:
+                res, _ = ocr(np.array(im))
+            except Exception:
+                continue
+            if not res:
+                continue
+            ordered = sorted(res, key=lambda item: (item[0][0][1], item[0][0][0]))
+            text = "".join(item[1] for item in ordered).replace(" ", "")
+            if text:
+                parts.append(text)
+        return "".join(parts)
+
+    def _detect_order_rejected(self, timeout=8.0, interval=0.3):
+        """轮询等待「客户端拒单提示框」，命中则顺手关掉弹窗并返回其文字；无则返回空串。
+
+        为什么必须等：点「卖出」后客户端是**异步**弹窗告知结果的（2027-01-01 真机实测：
+        点完卖出到拒单框出现要 4s 左右），旧实现点完 3 次「卖出」立即 return True，既看不到
+        拒单也清不掉弹窗，调用方误以为已成交 → 持仓 CSV 与券商实际状态静默分叉（假成功）。
+
+        为什么用 OCR 而不是 GetWindowText：该提示窗是自绘皮肤，正文枚举不出来（见
+        `_list_visible_popups` 的实测记录），只能对弹窗矩形截图后 OCR。
+
+        判据只认 `_ORDER_REJECT_KEYWORDS` 的明确拒单文案：正常受理 /「委托已提交」提示不含这些
+        词，不会把成功误判成失败；正文含「验证码」的弹窗直接跳过（交给 solve_captcha）。
+        没有弹窗时只做窗口枚举（毫秒级），OCR 只在弹窗真的出现时才跑，不拖慢正常下单。
+        """
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            for _hwnd, rect, texts in self._list_visible_popups():
+                joined = "|".join(t for t in texts if t)
+                if "验证码" in joined:
+                    continue
+                body = self._ocr_popup_text(rect)
+                if not body:
+                    continue
+                if "验证码" in body:
+                    continue
+                if any(kw in body for kw in _ORDER_REJECT_KEYWORDS):
+                    self._dismiss_non_captcha_popups()
+                    return body
+            time.sleep(interval)
+        return ""
 
     def _click_grid_focus(self, win):
         """动态定位主窗口下可见的 CVirtualGridCtrl 并点击其中心，验证命中后返回 True。
