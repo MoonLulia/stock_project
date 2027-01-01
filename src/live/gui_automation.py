@@ -50,6 +50,9 @@ MAX_ACCOUNT_RESTART_ROUNDS = 3
 # 小数点前用 \d*（允许 0 位）：低价股 0.50 会被 OCR 丢掉前导零识别成 .50，需能匹配；
 # 提取后统一补前导零归一化，保证多变体投票一致。
 _PRICE_RE = re.compile(r'\d*\.\d+')
+# 资金汇总数值形态：普通金额 74493.98 / 负数 -274.68 / 百分比 0.21% / 千分位 74,493.98。
+# read_funds 几何配对时用它优先取数值控件，避免标签右侧紧邻单位文字时取错。
+_FUND_VALUE_RE = re.compile(r'^-?\d[\d,]*\.?\d*%?$')
 
 
 class TradeAction:
@@ -1427,25 +1430,48 @@ class TradeAction:
     def read_funds(self):
         """读取真实资金汇总（控件文本，不触发验证码，最稳定）。
 
+        **必须在 F4 资金股票页调用**：以「可见的资金标签」为锚点做几何配对，非 F4 页
+        资金面板整体隐藏（标签全部 is_visible()=False）→ 无锚点，直接返回 None
+        （调用方自行切页后重读）。
+        原因（实测 2027-01-01）：窗口里预创建了 3 组资金面板，同名标签坐标几乎叠在
+        同一片区域（人民币面板 vis=1、港股面板 vis=0、另一处账户总览 vis=0），且控件
+        枚举顺序**不是**几何顺序。原实现「按枚举顺序取标签后紧跟的下一个文本」在
+        F4 页恰好正确，换页后顺序变化就串位：实测买入页把「当日盈亏」读成 -274.68
+        （那是持仓盈亏的值，真实当日盈亏 +153.32，符号都是反的）。
+        现实现：标签必须可见；在标签右侧（left >= 标签 right）、同一行（top 差 ≤ 10px）
+        的控件里取最近的一个，优先取符合 `_FUND_VALUE_RE` 的数值。隐藏面板的同名标签
+        因 x 坐标落在可见标签左侧而被排除，无需依赖枚举顺序。
         返回 dict，键含：可用金额 / 可取金额 / 股票市值 / 总资产 / 持仓盈亏 /
         当日盈亏 / 当日盈亏比。读不到返回 None。
         数据自洽校验：可用金额 + 股票市值 == 总资产。
         """
         win = self._ensure_trade_window()
-        wanted = ["可用金额", "可取金额", "股票市值", "总 资 产", "总资产",
-                  "持仓盈亏", "当日盈亏", "当日盈亏比"]
-        texts = []
+        wanted = {"可用金额", "可取金额", "股票市值", "总 资 产", "总资产",
+                  "持仓盈亏", "当日盈亏", "当日盈亏比"}
+        items = []
         for ctrl in win.descendants():
             try:
                 t = ctrl.window_text()
+                if not t or not t.strip():
+                    continue
+                r = ctrl.rectangle()
+                items.append((t.strip(), r.left, r.top, r.right, ctrl.is_visible()))
             except Exception:
-                t = ""
-            if t and t.strip():
-                texts.append(t.strip())
+                continue
         result = {}
-        for i, t in enumerate(texts):
-            if t in wanted and i + 1 < len(texts):
-                result[t] = texts[i + 1]
+        for label, left, top, right, vis in items:
+            if label not in wanted or not vis or label in result:
+                continue
+            cands = []
+            for c_text, c_left, c_top, _c_right, _c_vis in items:
+                if c_text in wanted or c_left < right or abs(c_top - top) > 10:
+                    continue
+                cands.append((c_left, c_text))
+            if not cands:
+                continue
+            cands.sort()
+            nums = [c for c in cands if _FUND_VALUE_RE.match(c[1])]
+            result[label] = (nums[0] if nums else cands[0])[1]
         return result if result else None
 
     def read_positions(self):
