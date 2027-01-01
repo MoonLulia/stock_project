@@ -87,22 +87,24 @@ alwaysApply: true
 
 ## 编码与输出假象（git/终端中文显示）
 
-**UTF-8 永久修复已就位**（三层，2026-11-27 完成）：
+**乱码根因在解码端用错编码，不是 git 存错了**。系统默认 ACP/OEMCP 是 936(GBK)，若终端没被钉成 65001，PowerShell 就会拿 GBK 去解码 git 输出的 UTF-8 字节，得到 `绉婚櫎` 这类典型 UTF-8→GBK 乱码。PS 内部字符串（`Write-Output "中文"`）不走这条解码路径，所以只有**外部命令输出**会中招。
 
-| 层 | 配置 | 作用域 |
+**当前实际配置**（实测核对，不要照旧说法假设已就位）：
+
+| 层 | 实际状态 | 说明 |
 |---|---|---|
-| git 全局 | `core.pager=cat`, `core.quotepath=false`, `i18n.commitEncoding=utf-8`, `i18n.logOutputEncoding=utf-8` | 所有仓库 |
-| 用户环境变量 | `LESSCHARSET=utf-8`, `PYTHONIOENCODING=utf-8` | 所有程序 |
-| PowerShell profile | `[Console]::OutputEncoding/InputEncoding=UTF8` + `chcp 65001` | 每次开新 PS 窗口自动生效 |
+| git 全局 | `core.pager=less`、`core.quotepath=false`（已设）；`i18n.*` 未设 | i18n 两项默认就是 utf-8，不必显式设 |
+| 用户环境变量 | `PYTHONIOENCODING=utf-8`、`PYTHONUTF8=1`（已设）；`LESSCHARSET` 未设 | git 调 less 时自带 `LESS=FRX`，less 也能自探测 UTF-8 |
+| PowerShell profile | **不存在**（目录也没有） | 当前靠 Trae/PyCharm 终端初始化把代码页钉到 65001，属终端侧行为，非本仓库配置 |
 
-**修复后中文正常**：`git log`/`git diff`/`git commit -m "中文消息"` 完全正常显示，**commit message 可以写中文**。
+**为什么 `core.pager=less` 而不是 `cat`**：本机终端会注入 `PAGER=more`，而 `more.com` 按本地代码页处理字节，是中文乱码的第二个来源。git 分页器优先级 `GIT_PAGER > core.pager > PAGER > 默认 less`，设 `core.pager=less` 可覆盖该注入值，改用 Git 自带 UTF-8 友好的 less。非 tty（AI 工具捕获、管道、重定向）时 git 自动跳过分页器，**不会阻塞 AI**；仅人手动在终端敲 git 时才进分页界面（按 `q` 退出）。
 
-**如果乱码再现**（AI 改了环境或 profile 丢了）：
-1. 验证 `.git/COMMIT_EDITMSG`：能正确解码说明 git 存的没问题，是 PS 显示层问题
+**如果乱码再现**：
+1. 先确认终端代码页：`chcp` 与 `[Console]::OutputEncoding.CodePage` 都应为 65001
 2. 立即修复当前会话：`[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; chcp 65001`
-3. 永久修复：重新执行三层配置命令（见上表）
+3. 若换终端/换 shell 后仍乱，需自建 profile（`Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`，仅 PS5.1 生效）写入上面两行
 
-**git diff 输出截断**：`core.pager=cat` 已全局设置，永久生效。改动多时仍可加 `--no-pager` 保险。
+**输出截断与 pager 无关**：截断来自 AI 工具的输出捕获层（有长度上限），调 `core.pager` 无效。改动多时在命令里加 `--no-pager` 减少无关输出即可。
 
 ## Git 动作链硬事实
 
