@@ -65,7 +65,7 @@ stock_live.py
           │   └── 无 sleep，立即启动下一轮
           └── is_close_of_day()=True（15:00 收盘后）
               ├── destroy_resident_pool()         ← 释放 4-5GB 内存
-              ├── send_stock_message_all()        ← 微信推送
+              ├── send_daily_trading_report()    ← 微信推送当日持仓截图与交易记录
               ├── daily_rollover()             ← 持仓天数+1，重置今日买入/卖出/加仓状态标记
               ├── update_stock_daily()             ← 智能分流日线更新
               ├── update_stock_fund_flow()         ← 全量资金流更新

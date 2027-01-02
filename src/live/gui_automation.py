@@ -2052,7 +2052,7 @@ class TradeAction:
         return self._parse_clipboard_grid(raw)
 
 
-    # ── 通知实现层（微信）── 阶段⑤通知的具体实现，被编排层 send_stock_message_all 调用
+    # ── 通知实现层（微信）── 阶段⑤通知的具体实现，被编排层 send_daily_trading_report 调用
     #    失败契约：发送失败跳过本轮，绝不影响交易主循环
 
     # ==================== 微信消息模块 ====================
@@ -2356,7 +2356,7 @@ class TradeAction:
                 logger.warning(f"win32clipboard操作失败,重试中... ({type(e).__name__})")
 
     # ── 编排层 ── 最顶层入口，组合上面所有层，外部策略代码直接调用
-    #    主线归属：阶段③下单（place_buy_order / place_sell_order）、阶段⑤通知（send_stock_message_all）
+    #    主线归属：阶段③下单（place_buy_order / place_sell_order）、阶段⑤通知（send_daily_trading_report）
     #    失败契约：返回 False = 本笔放弃并记日志，绝不 raise 给调用方；任何路径都不阻塞交易主循环
 
     def place_buy_order(self, stock_code, account_type, buy_ratio, buy_quantity, use_ratio_button=True):
@@ -2386,14 +2386,18 @@ class TradeAction:
             return False
         return True
 
-    def send_stock_message_all(self):
-        """通知流程编排：逐账户切页截图 → 发微信。失败契约：跳过本轮，不影响主循环。"""
+    def send_daily_trading_report(self):
+        """盘后汇报编排：标题文字 → 逐账户持仓/成交截图 → 交易日志，全部发微信。
+
+        失败契约：跳过本轮，不影响主循环。账户范围取本地映射表配置，
+        与交易链路（select_account_action 校验）同源，避免硬编码清单与 toml 漂移。
+        """
         logger.info(f"📣 股票交易程序执行结果自动汇报程序，开始执行")
 
         # 发送当前日期
         self.send_current_date()
-        # 账户类型的初始化
-        account_types = ["信达证券账户A","信达证券账户B","南京证券账户A","模拟炒股账户A"]
+        # 账户范围与交易链路同源：读本地映射表，toml 缺失时回退兜底常量
+        account_types = get_valid_account_keys()
 
         # 挨个账户进行截图并发送
         for account_type in account_types:

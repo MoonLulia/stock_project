@@ -132,8 +132,8 @@ def run(config: LiveConfig = None,
             # 销毁 worker 池，释放线程资源
             destroy_resident_pool(graceful=True)
 
-            # 收盘后微信推送当日持仓截图
-            trade_action.send_stock_message_all()
+            # 收盘后微信推送当日持仓截图与交易记录
+            trade_action.send_daily_trading_report()
             # 持仓天数+1，重置今日买入/卖出/加仓状态标记
             daily_rollover()
 

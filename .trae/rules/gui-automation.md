@@ -381,11 +381,13 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 10. **不要截图发微信人工识别验证码**。反馈链路断、盘中异步不可靠，本地 OCR 已够用。
 11. **单轮开销要计入规划**。多变体预处理上线后（模拟账户实测）：资金汇总控件直读连续 5 次 5/5 成功、稳态单次 ~0.1s（**首次冷启 2.5s**：要枚举建控件缓存，之后 0.08~0.10s，2027-01-01 真机复测确认）；持仓一次完整读回平均 ~10s（真机复测单次 13.1s，拿到 18 列非空表头 + 末尾空列共 19 字段、3 行持仓数据）；连续 12 次实测 11 次成功（91%）；当日成交按钮切页 + 复制交替测试 5/5 成功、单次 ~11s；三页交替 5 轮共 15 次读回 15/15 全成功，无状态残留、无互相干扰，切页后焦点自动重定位与弹窗自动清场均生效。唯一一次失败是进程启动后首轮焦点未完全建立（未到 OCR 阶段即返回空），后续连续成功——这就是「重试归调用方」的由来。盘前/决策前同步一次即可，不是每 tick 都读。
 
-## 2.5 阶段⑤ 通知（`send_stock_message_all`）
+## 2.5 阶段⑤ 通知（`send_daily_trading_report`）
 
-**目的**：把账户截图和交易日志发到微信。这是**旁路功能**，失败不影响交易。
+**目的**：盘后把当日账户截图和交易日志发到微信，即「当天交易记录自动汇报」。这是**旁路功能**，失败不影响交易。
 
-**流程**：`send_current_date()` → 对 4 个账户逐个：`start_trade_app()` → `select_account_action()` → **`start_trade_app()`（切账户后必须重新拉前台并最大化）** → `take_stock_screenshots()` → `send_stock_screenshots()` → 全部账户走完 → `send_trade_log()`。
+**流程**：`send_current_date()` → 对 `get_valid_account_keys()` 返回的每个账户逐个：`start_trade_app()` → `select_account_action()` → **`start_trade_app()`（切账户后必须重新拉前台并最大化）** → `take_stock_screenshots()` → `send_stock_screenshots()` → 全部账户走完 → `send_trade_log()`。
+
+**账户范围**：取自本地 `account_mapping.toml`（`get_valid_account_keys()`，toml 缺失时回退 `_FALLBACK_ACCOUNT_KEYS`），与交易链路 `select_account_action` 的校验**同源**。曾硬编码 4 个账户名，会与 toml 漂移：toml 加账户则汇报漏发，toml 删账户则白跑一轮切不存在的账户。**禁止再在汇报侧写死账户清单**。
 
 **到位判据**：微信发送成功。
 
@@ -396,7 +398,7 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 1. **切账户后必须重新 `start_trade_app()` 拉前台并最大化**，否则截图区域错位。`take_stock_screenshots` 用固定屏幕坐标截图，与交易窗口全屏强绑定（这也是阶段① `_activate_trade_window` 必须验全屏的原因）。
 2. **截图 region 必须覆盖网格右/下边界**，否则客户收到的图是残缺的。旧值 `width=2190`（右边界 2490）实测把「交易市场」列切掉一半（表头只剩「交易」、值只剩「深圳」）；旧值 `height=1000`（下边界 1040）丢掉底部「汇总」合计行，持仓超过约 19 行即截断。精确 rect 见附录 A.7。
 3. **弹窗重试必须用 `for` 循环 + 上限，禁止递归**。旧实现弹窗出现时 `self.take_stock_screenshots()` 递归调用自己重试，弹窗常驻 → 无限递归 → `RecursionError` / 栈溢出，卡死主循环。现改为 `for popup_rounds in range(MAX_POPUP_CLEAR_RETRIES + 1)`，每轮开头清一次弹窗，清掉就 `continue`，超限打 ERROR 后 `return`。
-4. **微信模块的四个重试循环仍然无上限，本阶段的失败契约在代码里尚未做到**。`start_wechat_app` / `find_wechat_target` / `select_text_bars` / `copy_image_to_clipboard` 全是裸 `while True`：成功才 `break`，失败只打 WARNING 就重试，**没有计数器、没有超时**；其中 `find_wechat_target` 失败时回调 `start_wechat_app()`、`select_text_bars` 失败时回调 `start_wechat_app()` + `find_wechat_target()`，还构成互调递归。微信没启动 / 弹了更新提示 / 界面改版导致模板失配时，收盘推送会永久卡住，而 `scheduler.py` 收盘分支是 `send_stock_message_all()` → `daily_rollover()` → `update_stock_daily()` → `update_stock_fund_flow()` → `precompute_all()` 顺序执行，卡在第一步会把整条收盘作业一起阻塞。**修法**：四个循环各加计数上限，超限记 ERROR 并返回（截图/发送是旁路功能，失败就该跳过本轮），`send_stock_message_all` 逐账户判返回值，任一账户异常 `continue` 而不是无限重试。
+4. **微信模块的四个重试循环仍然无上限，本阶段的失败契约在代码里尚未做到**。`start_wechat_app` / `find_wechat_target` / `select_text_bars` / `copy_image_to_clipboard` 全是裸 `while True`：成功才 `break`，失败只打 WARNING 就重试，**没有计数器、没有超时**；其中 `find_wechat_target` 失败时回调 `start_wechat_app()`、`select_text_bars` 失败时回调 `start_wechat_app()` + `find_wechat_target()`，还构成互调递归。微信没启动 / 弹了更新提示 / 界面改版导致模板失配时，收盘推送会永久卡住，而 `scheduler.py` 收盘分支是 `send_daily_trading_report()` → `daily_rollover()` → `update_stock_daily()` → `update_stock_fund_flow()` → `precompute_all()` 顺序执行，卡在第一步会把整条收盘作业一起阻塞。**修法**：四个循环各加计数上限，超限记 ERROR 并返回（截图/发送是旁路功能，失败就该跳过本轮），`send_daily_trading_report` 逐账户判返回值，任一账户异常 `continue` 而不是无限重试。
 
 ## 2.6 阶段⑥ 对账（未接入，当前最大缺口）
 
@@ -426,7 +428,7 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 | ② 选账户 + 登录 | `select_account_action` | 账户模板匹配 ≥ 0.95；登录后 `_is_main_window_ready()` | 四个重启点共用计数，累计 `MAX_ACCOUNT_RESTART_ROUNDS` 放弃 |
 | ③ 下单 | `place_buy_order` / `place_sell_order` | Edit2 价格 OCR 稳定（降级 `sleep(5)`）+ 数量框复核（买入/卖出均接入）+ 拒单弹窗 OCR | 异常 `MAX_ORDER_RETRIES` 次放弃；弹窗 `MAX_POPUP_CLEAR_RETRIES` 轮放弃 |
 | ④ 读回 | `read_funds` / `read_positions` / `read_trades` / `read_orders` | 剪贴板非空 **或** 弹出验证码 | 读不到返回空，**函数内不重试**，重试归调用方 |
-| ⑤ 通知 | `send_stock_message_all` | 微信发送成功 | 跳过本轮，不影响主循环（**现状：微信重试循环无上限，见阶段⑤ 坑 4**） |
+| ⑤ 通知 | `send_daily_trading_report` | 微信发送成功 | 跳过本轮，不影响主循环（**现状：微信重试循环无上限，见阶段⑤ 坑 4**） |
 | ⑥ 对账 | 未接入 | — | — |
 
 ## 2.8 各阶段到位判据总表（哪些能验、哪些验不了）
@@ -700,11 +702,11 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 
 | 能力 | 生产调用方 | 备注 |
 |---|---|---|
-| `start_trade_app` | `src/live/scheduler.py` 启动时一次；`place_buy_order` / `place_sell_order` / `send_stock_message_all` 每笔开头 | 全流程唯一入口，也是任何阶段失败后的统一恢复手段 |
-| `select_account_action` | `place_buy_order` / `place_sell_order` / `send_stock_message_all` | 返回 False 一路传导到 `position_manager` 跳过记账 |
+| `start_trade_app` | `src/live/scheduler.py` 启动时一次；`place_buy_order` / `place_sell_order` / `send_daily_trading_report` 每笔开头 | 全流程唯一入口，也是任何阶段失败后的统一恢复手段 |
+| `select_account_action` | `place_buy_order` / `place_sell_order` / `send_daily_trading_report` | 返回 False 一路传导到 `position_manager` 跳过记账 |
 | `place_buy_order` | `position_manager` 的 `execute_buy` / `add_position` | 三道清场防线 + 数量框复核 + 拒单检测**均已齐**（2027-01-01 真机 3 场景验证） |
 | `place_sell_order` | `position_manager` 的 `execute_sell` | 三道清场防线 + 数量框复核 + 拒单检测**均已齐**（数量框复核 2027-01-01 真机实测后补齐，与买入侧完全对称） |
-| `send_stock_message_all` | `src/live/scheduler.py` 定时任务 | 旁路功能，失败跳过本轮 |
+| `send_daily_trading_report` | `src/live/scheduler.py` 收盘分支定时任务 | 盘后汇报当日持仓截图 + 成交截图 + 交易日志，旁路功能，失败跳过本轮 |
 
 ## 5.2 已建成但零调用方（储备能力，不是死代码）
 
