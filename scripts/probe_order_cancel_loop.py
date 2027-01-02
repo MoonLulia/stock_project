@@ -75,9 +75,8 @@ def popup_texts():
 
 
 def read_orders(ta):
-    """读 F3 撤单页委托列表（剪贴板网格）。"""
-    raw = ta._read_grid_clipboard(focus_key="{F3}")
-    return ta._parse_clipboard_grid(raw)
+    """读 F3 撤单页委托列表（走生产 TradeAction.read_orders，避免脚本与生产实现漂移）。"""
+    return ta.read_orders()
 
 
 def click_button(ta, title):

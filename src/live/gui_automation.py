@@ -2023,6 +2023,24 @@ class TradeAction:
         raw = self._read_grid_clipboard(click_button="today_trade_log_button.png")
         return self._parse_clipboard_grid(raw)
 
+    def read_orders(self):
+        """读取当日委托（F3 撤单页，剪贴板读回，自动解验证码）。
+
+        返回 list[dict]，每行一笔委托，键为表头（委托时间/证券代码/证券名称/操作/备注/
+        委托数量/成交数量/委托价格/成交均价/撤消数量/合同编号/交易市场）。
+        今日无委托则返回空列表。调用前需确保已选好目标账户。
+
+        **这是判定下单是否真成交的最终依据**：`备注` 列是委托状态、`委托数量` vs
+        `成交数量` vs `撤消数量` 可精确区分「全部成交 / 部分成交 / 未成交 / 已撤单」。
+        拒单弹窗 OCR 只是过程判据（点完到弹窗超时按成功处理，静默吃掉的点击仍可能漏判），
+        必须靠本方法读回的真实委托状态兜底。
+
+        **列数注意（实测）**：表头 13 个字段，但行尾多一个制表符使字段数差 1，
+        一律按表头取键，禁止按位置索引、禁止断言列数。
+        """
+        raw = self._read_grid_clipboard(focus_key="{F3}")
+        return self._parse_clipboard_grid(raw)
+
 
     # ── 通知实现层（微信）── 阶段⑤通知的具体实现，被编排层 send_stock_message_all 调用
     #    失败契约：发送失败跳过本轮，绝不影响交易主循环

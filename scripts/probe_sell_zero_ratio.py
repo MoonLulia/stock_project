@@ -161,8 +161,7 @@ def probe_one(ta, code, tag):
 
 
 def read_orders(ta):
-    raw = ta._read_grid_clipboard(focus_key="{F3}")
-    return ta._parse_clipboard_grid(raw)
+    return ta.read_orders()
 
 
 def cancel_all(ta):

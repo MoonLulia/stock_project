@@ -74,8 +74,7 @@ def popup_texts():
 
 
 def read_orders(ta):
-    raw = ta._read_grid_clipboard(focus_key="{F3}")
-    return ta._parse_clipboard_grid(raw)
+    return ta.read_orders()
 
 
 def goto_f4_and_read(ta):

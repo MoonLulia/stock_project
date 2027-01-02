@@ -588,6 +588,48 @@ def run_buy_guard_cases():
     check("V sell quantity-box empty -> return False, no sell click", ok, detail)
 
 
+def run_read_cases():
+    # ---------- W read_orders 走 F3 撤单页并解析出委托状态列 ----------
+    # 真实 F3 剪贴板格式（实测采集，见 rules A.6）：13 个表头字段，行尾多一个制表符。
+    raw = (
+        "委托时间\t证券代码\t证券名称\t操作\t备注\t委托数量\t成交数量\t委托价格"
+        "\t成交均价\t撤消数量\t合同编号\t交易市场\t\n"
+        "10:00:00\t600036\t招商银行\t买入\t全部成交\t200\t200\t44.860"
+        "\t44.860\t0\t123456\t上海\t\n"
+    )
+    seen = {}
+
+    def fake_read(self, focus_key=None, click_button=None):
+        seen["focus_key"] = focus_key
+        seen["click_button"] = click_button
+        return raw
+
+    ta = make_ta()
+    with patch.object(TradeAction, "_read_grid_clipboard", fake_read):
+        rows = ta.read_orders()
+    row = rows[0] if rows else {}
+    ok = (
+        len(rows) == 1
+        and seen.get("focus_key") == "{F3}"
+        and seen.get("click_button") is None
+        and row.get("备注") == "全部成交"
+        and row.get("委托数量") == "200"
+        and row.get("成交数量") == "200"
+        and row.get("撤消数量") == "0"
+        and row.get("合同编号") == "123456"
+    )
+    detail = "rows=%d focus_key=%r 备注=%r 委托=%r 成交=%r 撤消=%r" % (
+        len(rows), seen.get("focus_key"), row.get("备注"), row.get("委托数量"),
+        row.get("成交数量"), row.get("撤消数量"))
+    check("W read_orders uses F3 and parses 备注/委托数量/成交数量/撤消数量", ok, detail)
+
+    # ---------- X read_orders 空剪贴板 → 返回空列表（无委托是正常态，不是异常） ----------
+    ta = make_ta()
+    with patch.object(TradeAction, "_read_grid_clipboard", lambda self, **k: ""):
+        rows = ta.read_orders()
+    check("X read_orders empty clipboard -> []", rows == [], "rows=%r" % (rows,))
+
+
 def _run_all():
     """跑全部用例组，返回失败用例名列表。
 
@@ -600,6 +642,7 @@ def _run_all():
     run_code_box_cases()
     run_buy_guard_cases()
     run_screenshot_cases()
+    run_read_cases()
     return [n for n, ok, _ in RESULTS if not ok]
 
 
