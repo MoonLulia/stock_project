@@ -46,8 +46,8 @@ MAX_MATCH_RETRIES = 10
 # select_account_action 外层总重启轮次上限：四段中任何一步超时重启累计超过此次数
 # → 放弃选账户返回 False，消除"重启后第三段仍失败 → 无限重启"的残余风险。
 MAX_ACCOUNT_RESTART_ROUNDS = 3
-# 弹窗清理轮次上限：exit_begin_failed_window / exit_ipo_subscription_window 返回 True
-# 表示"检测到弹窗、已尽力关闭"，调用方据此 continue 重走流程。弹窗关不掉时这条路径
+# 弹窗清理轮次上限：detect_and_dismiss_begin_failed_popup / detect_and_dismiss_ipo_subscription_popup
+# 返回 True 表示"检测到弹窗、已尽力关闭"，调用方据此 continue 重走流程。弹窗关不掉时这条路径
 # 既不抛异常、也不进 except 分支，不计数就会无限空转（下单循环）或无限递归（截图流程），
 # 两者都会卡死主循环，故设上限后止损放弃。
 MAX_POPUP_CLEAR_RETRIES = 10
@@ -86,11 +86,13 @@ class TradeAction:
     # ── 工具层 ── 最底层工具函数，被所有人调用，自身不依赖任何其他 TradeAction 方法
     #    主线归属：全阶段共用；失败契约：自身不吞异常、不阻塞，只返回事实或 None
 
-    def exit_begin_failed_window(self):
-        """关闭意外跳出的Begin failed!窗口
+    def detect_and_dismiss_begin_failed_popup(self):
+        """检测意外跳出的Begin failed!弹窗，并在检测到时顺带尽力关闭。
 
         返回 True = 屏幕上确实存在该弹窗（已尽力关闭，关不掉时降级给控件级关闭器），
-        调用方据此 continue 重走流程；返回 False = 没有该弹窗，可继续正常流程。
+        调用方据此决定是否重走流程；返回 False = 没有该弹窗，可继续正常流程。
+        返回值只表达"弹窗在不在"，**不表达"关掉没关掉"**：存在时顺带清理只是尽力而为，
+        清理成功与否不参与返回值；重走也不保证有效，由调用方的 MAX_POPUP_CLEAR_RETRIES 止损。
 
         ⚠️ 不能用"关窗动作抛没抛异常"来判断有没有弹窗：pyscreeze 1.0 起 locateCenterOnScreen
         找不到图是抛 ImageNotFoundException 而非返回 None，一旦确认按钮模板匹配失败，异常会让
@@ -139,11 +141,12 @@ class TradeAction:
         # 弹窗确实存在 → 返回 True 让调用方重走；关没关掉由下一轮重新检测决定
         return True
 
-    def exit_ipo_subscription_window(self):
-        """关闭意外跳出的一键打新窗口
+    def detect_and_dismiss_ipo_subscription_popup(self):
+        """检测意外跳出的一键打新弹窗，并在检测到时顺带尽力关闭。
 
-        返回值语义与 exit_begin_failed_window 完全一致：True = 弹窗存在（已尽力关闭），
-        False = 没有该弹窗。"存在"与"关闭成功"必须分开判定，否则退出按钮模板匹配失败时
+        返回值语义与 detect_and_dismiss_begin_failed_popup 完全一致：True = 弹窗存在（已尽力关闭），
+        False = 没有该弹窗；返回值只表达"弹窗在不在"，不表达"关掉没关掉"，重走不保证有效。
+        "存在"与"关闭成功"必须分开判定，否则退出按钮模板匹配失败时
         会把"弹窗在但关不掉"误报成"没有弹窗"，调用方不重走 → 在弹窗遮挡下继续操作 → 假成功。
         """
 
@@ -174,11 +177,17 @@ class TradeAction:
 
         return True
 
-    def _dismiss_blocking_popups(self):
-        """检测并尽力关闭会遮挡主窗口的模态弹窗（Begin failed! / 一键打新）。
+    def detect_and_dismiss_blocking_popups(self):
+        """检测会遮挡主窗口的模态弹窗（Begin failed! / 一键打新），检测到就顺带尽力关闭。
 
-        返回 True = 存在弹窗（已尽力关闭），调用方应重走当前流程；False = 没有弹窗，可继续。
+        返回 True = 存在弹窗（已尽力关闭，关不关得掉不保证）；False = 没有弹窗。
+        返回值只表达"弹窗在不在"，"要不要重走"由调用方决定（下单循环据此 continue）。
         下单循环和截图流程统一走这里，避免两处各写一遍 `or` 判断后行为分叉。
+
+        ⚠️ 内部是两个定点检测的短路 `or`：Begin failed! 命中时一键打新不再检测。这是刻意保留的
+        原行为（拆分需等交易时段真机证据：验证两弹窗同时在场时都清理是否安全）。两个定点函数
+        各自「探测 + 清理」合体也是刻意的性能优化——全屏 locateCenterOnScreen 是下单链路最贵的
+        操作，探测与清理共用一次匹配结果，不要为了"职责单一"把它拆成探测/清理两步各匹配一遍。
 
         ⚠️ 这里**只**做定点弹窗判定，禁止在此处顺手调 `_dismiss_non_captcha_popups()`：
         该函数按"空标题 #32770 + 无「验证码」字样"判定通用提示框，而同花顺**登录窗口**恰好
@@ -188,7 +197,7 @@ class TradeAction:
         通用提示框清理只放在"登录早已完成"的中后段（点卖出前的第三道防线）。
         """
 
-        return self.exit_begin_failed_window() or self.exit_ipo_subscription_window()
+        return self.detect_and_dismiss_begin_failed_popup() or self.detect_and_dismiss_ipo_subscription_popup()
 
     # ── 验证码风控（工具层）── 剪贴板复制持仓/成交必触发，检测 + OCR + 解题 ──
     #    主线归属：阶段②登录验证码、阶段④读回验证码；失败契约：解题 3 次不成功即放弃本次读回
@@ -1478,10 +1487,10 @@ class TradeAction:
                 # 切页后那道防线保留，切页动作本身也可能触发弹窗。
                 # ⚠️ continue 路径必须计次：弹窗关不掉时它既不抛异常也不进 except，
                 # 只计数 order_attempts 的旧实现会无限空转卡死主循环。
-                if self._dismiss_blocking_popups():
+                if self.detect_and_dismiss_blocking_popups():
                     popup_rounds += 1
                     if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
-                        logger.error(f"买入下单连续{popup_rounds}轮弹窗未清除，放弃本笔单({stock_code} {account_type})，避免无限空转卡死主循环")
+                        logger.error(f"买入下单累计{popup_rounds}轮检测到遮挡弹窗未消除，放弃本笔单({stock_code} {account_type})，避免无限空转卡死主循环")
                         return False
                     continue
                 # 连点 3 次主窗口：pywinauto click_input 对交易主界面窗口自绘控件偶发不生效，
@@ -1500,10 +1509,10 @@ class TradeAction:
                 time.sleep(1)  # 等买入页渲染完成（自绘页加载无信号可查，只能等足时间）
 
                 # 检查是否出现Begin failed!窗口 / 一键打新窗口（切页动作本身也可能触发弹窗）
-                if self._dismiss_blocking_popups():
+                if self.detect_and_dismiss_blocking_popups():
                     popup_rounds += 1
                     if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
-                        logger.error(f"买入下单连续{popup_rounds}轮弹窗未清除，放弃本笔单({stock_code} {account_type})，避免无限空转卡死主循环")
+                        logger.error(f"买入下单累计{popup_rounds}轮检测到遮挡弹窗未消除，放弃本笔单({stock_code} {account_type})，避免无限空转卡死主循环")
                         return False
                     continue  # 弹窗已处理，重走下单流程
 
@@ -1593,10 +1602,10 @@ class TradeAction:
                 # 切页后那道防线保留，切页动作本身也可能触发弹窗。
                 # ⚠️ continue 路径必须计次：弹窗关不掉时它既不抛异常也不进 except，
                 # 只计数 order_attempts 的旧实现会无限空转卡死主循环。
-                if self._dismiss_blocking_popups():
+                if self.detect_and_dismiss_blocking_popups():
                     popup_rounds += 1
                     if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
-                        logger.error(f"卖出下单连续{popup_rounds}轮弹窗未清除，放弃本笔单({stock_code} {account_type})，避免无限空转卡死主循环")
+                        logger.error(f"卖出下单累计{popup_rounds}轮检测到遮挡弹窗未消除，放弃本笔单({stock_code} {account_type})，避免无限空转卡死主循环")
                         return False
                     continue
                 # 连点 3 次主窗口：pywinauto click_input 对交易主界面窗口自绘控件偶发不生效，
@@ -1615,10 +1624,10 @@ class TradeAction:
                 time.sleep(1)  # 等卖出页渲染完成（自绘页加载无信号可查，只能等足时间）
 
                 # 检查是否出现Begin failed!窗口 / 一键打新窗口（切页动作本身也可能触发弹窗）
-                if self._dismiss_blocking_popups():
+                if self.detect_and_dismiss_blocking_popups():
                     popup_rounds += 1
                     if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
-                        logger.error(f"卖出下单连续{popup_rounds}轮弹窗未清除，放弃本笔单({stock_code} {account_type})，避免无限空转卡死主循环")
+                        logger.error(f"卖出下单累计{popup_rounds}轮检测到遮挡弹窗未消除，放弃本笔单({stock_code} {account_type})，避免无限空转卡死主循环")
                         return False
                     continue  # 弹窗已处理，重走下单流程
 
@@ -2146,13 +2155,15 @@ class TradeAction:
         # 且整条交易主循环被一起卡死。改为有上限的循环：每轮开头清一次弹窗，清掉就重来一轮，
         # 超过 MAX_POPUP_CLEAR_RETRIES 记 error 并放弃本次截图。截图只是发微信用的旁路功能，
         # 失败可下次再截，绝不能阻塞交易主循环。
-        for popup_rounds in range(MAX_POPUP_CLEAR_RETRIES + 1):
+        # ⚠️ 这里的循环变量是"轮次序号"，不是下单循环里那个"弹窗累计命中次数"，两者语义不同，
+        # 日志必须写"第 N 轮"，不能照抄下单侧的"累计 N 轮"。
+        for round_idx in range(MAX_POPUP_CLEAR_RETRIES + 1):
             time.sleep(1)  # 等窗口稳定
             # 入口先清一次弹窗：覆盖"上一轮残留 / 启动时即弹出"的情况，避免连点、F4 切页
             # 在弹窗遮挡下白做一轮才被切页后检查兜住。切页后那道防线保留。
-            if self._dismiss_blocking_popups():
-                if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
-                    logger.error(f"持仓/成交截图连续{popup_rounds}轮弹窗未清除，放弃本次截图")
+            if self.detect_and_dismiss_blocking_popups():
+                if round_idx >= MAX_POPUP_CLEAR_RETRIES:
+                    logger.error(f"持仓/成交截图第{round_idx}轮仍检测到遮挡弹窗未消除，放弃本次截图")
                     return
                 continue
             # 连点 3 次主窗口：与下单侧一致，pywinauto click_input 对自绘控件偶发不生效，
@@ -2169,9 +2180,9 @@ class TradeAction:
             time.sleep(3)  # 等资金股票页网格渲染完成（自绘页无加载信号，只能等足时间）
 
             # 检查是否出现Begin failed!窗口 / 一键打新窗口（切页动作本身也可能触发弹窗）
-            if self._dismiss_blocking_popups():
-                if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
-                    logger.error(f"持仓/成交截图连续{popup_rounds}轮弹窗未清除，放弃本次截图")
+            if self.detect_and_dismiss_blocking_popups():
+                if round_idx >= MAX_POPUP_CLEAR_RETRIES:
+                    logger.error(f"持仓/成交截图第{round_idx}轮仍检测到遮挡弹窗未消除，放弃本次截图")
                     return
                 continue
 
@@ -2193,9 +2204,9 @@ class TradeAction:
             time.sleep(3)  # 等当日成交页渲染完成
 
             # 检查是否出现Begin failed!窗口 / 一键打新窗口（点当日成交按钮也可能触发弹窗）
-            if self._dismiss_blocking_popups():
-                if popup_rounds >= MAX_POPUP_CLEAR_RETRIES:
-                    logger.error(f"持仓/成交截图连续{popup_rounds}轮弹窗未清除，放弃本次截图")
+            if self.detect_and_dismiss_blocking_popups():
+                if round_idx >= MAX_POPUP_CLEAR_RETRIES:
+                    logger.error(f"持仓/成交截图第{round_idx}轮仍检测到遮挡弹窗未消除，放弃本次截图")
                     return
                 continue
 
