@@ -100,7 +100,7 @@ def make_ta():
     return TradeAction.__new__(TradeAction)
 
 
-def run_exit_helper_cases():
+def run_popup_helper_cases():
     # ---------- A 无弹窗 ----------
     screen = FakeScreen()
     clicks = ClickLog()
@@ -109,8 +109,8 @@ def run_exit_helper_cases():
     with patch.object(ga.pg, "locateCenterOnScreen", screen.locate), \
             patch.object(ga.pg, "click", clicks.click), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", dismiss):
-        r_begin = ta.exit_begin_failed_window()
-        r_ipo = ta.exit_ipo_subscription_window()
+        r_begin = ta.detect_and_dismiss_begin_failed_popup()
+        r_ipo = ta.detect_and_dismiss_ipo_subscription_popup()
     check("A no-popup -> False/False", r_begin is False and r_ipo is False,
           "begin=%r ipo=%r" % (r_begin, r_ipo))
     check("A no-popup -> dismiss not called", dismiss.call_count == 0,
@@ -124,7 +124,7 @@ def run_exit_helper_cases():
     with patch.object(ga.pg, "locateCenterOnScreen", screen.locate), \
             patch.object(ga.pg, "click", clicks.click), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", dismiss):
-        r = ta.exit_begin_failed_window()
+        r = ta.detect_and_dismiss_begin_failed_popup()
     check("B popup + all templates -> True", r is True, "got=%r" % r)
     check("B 3 whitespace clicks + 1 confirm click", len(clicks.calls) == 4,
           "clicks=%d" % len(clicks.calls))
@@ -139,7 +139,7 @@ def run_exit_helper_cases():
     with patch.object(ga.pg, "locateCenterOnScreen", screen.locate), \
             patch.object(ga.pg, "click", clicks.click), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", dismiss):
-        r = ta.exit_begin_failed_window()
+        r = ta.detect_and_dismiss_begin_failed_popup()
     check("C confirm-template miss -> True (must not be False)", r is True, "got=%r" % r)
     check("C falls back to widget-level dismiss", dismiss.call_count == 1,
           "dismiss=%d" % dismiss.call_count)
@@ -152,7 +152,7 @@ def run_exit_helper_cases():
     with patch.object(ga.pg, "locateCenterOnScreen", screen.locate), \
             patch.object(ga.pg, "click", clicks.click), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", dismiss):
-        r = ta.exit_begin_failed_window()
+        r = ta.detect_and_dismiss_begin_failed_popup()
     check("D login-anchor miss -> True (must not be False)", r is True, "got=%r" % r)
     check("D confirm still clicked", len(clicks.calls) == 1,
           "clicks=%d" % len(clicks.calls))
@@ -165,7 +165,7 @@ def run_exit_helper_cases():
     with patch.object(ga.pg, "locateCenterOnScreen", screen.locate), \
             patch.object(ga.pg, "click", clicks.click), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", dismiss):
-        r = ta.exit_ipo_subscription_window()
+        r = ta.detect_and_dismiss_ipo_subscription_popup()
     check("E ipo popup + templates -> True", r is True, "got=%r" % r)
     check("E 1 exit click", len(clicks.calls) == 1, "clicks=%d" % len(clicks.calls))
 
@@ -177,7 +177,7 @@ def run_exit_helper_cases():
     with patch.object(ga.pg, "locateCenterOnScreen", screen.locate), \
             patch.object(ga.pg, "click", clicks.click), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", dismiss):
-        r = ta.exit_ipo_subscription_window()
+        r = ta.detect_and_dismiss_ipo_subscription_popup()
     check("F ipo-exit-template miss -> True (must not be False)", r is True, "got=%r" % r)
     check("F falls back to widget-level dismiss", dismiss.call_count == 1,
           "dismiss=%d" % dismiss.call_count)
@@ -200,8 +200,8 @@ def run_order_loop_cases():
 
         ok = False
         detail = ""
-        with patch.object(TradeAction, "exit_begin_failed_window", stuck_popup), \
-                patch.object(TradeAction, "exit_ipo_subscription_window", never), \
+        with patch.object(TradeAction, "detect_and_dismiss_begin_failed_popup", stuck_popup), \
+                patch.object(TradeAction, "detect_and_dismiss_ipo_subscription_popup", never), \
                 patch.object(TradeAction, "_dismiss_non_captcha_popups", MagicMock()), \
                 patch.object(TradeAction, "_detect_order_rejected", lambda self, **k: ""), \
                 patch.object(ga.time, "sleep", lambda *a, **k: None):
@@ -225,8 +225,8 @@ def run_order_loop_cases():
 
         ok = False
         detail = ""
-        with patch.object(TradeAction, "exit_begin_failed_window", transient_popup), \
-                patch.object(TradeAction, "exit_ipo_subscription_window", never), \
+        with patch.object(TradeAction, "detect_and_dismiss_begin_failed_popup", transient_popup), \
+                patch.object(TradeAction, "detect_and_dismiss_ipo_subscription_popup", never), \
                 patch.object(TradeAction, "_dismiss_non_captcha_popups", MagicMock()), \
                 patch.object(TradeAction, "_detect_order_rejected", lambda self, **k: ""), \
                 patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
@@ -257,8 +257,8 @@ def run_order_loop_cases():
 
     ok = False
     detail = ""
-    with patch.object(TradeAction, "exit_begin_failed_window", never_local), \
-            patch.object(TradeAction, "exit_ipo_subscription_window", never_local), \
+    with patch.object(TradeAction, "detect_and_dismiss_begin_failed_popup", never_local), \
+            patch.object(TradeAction, "detect_and_dismiss_ipo_subscription_popup", never_local), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", MagicMock()), \
             patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
             patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
@@ -295,8 +295,8 @@ def run_code_box_cases():
 
         ok = False
         detail = ""
-        with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
-                patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+        with patch.object(TradeAction, "detect_and_dismiss_begin_failed_popup", lambda self: False), \
+                patch.object(TradeAction, "detect_and_dismiss_ipo_subscription_popup", lambda self: False), \
                 patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
                 patch.object(TradeAction, "_get_code_box_rect", lambda self: (452, 199, 685, 247)), \
                 patch.object(TradeAction, "_ocr_stock_code", wrong_code), \
@@ -332,8 +332,8 @@ def run_code_box_cases():
 
     ok = False
     detail = ""
-    with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
-            patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+    with patch.object(TradeAction, "detect_and_dismiss_begin_failed_popup", lambda self: False), \
+            patch.object(TradeAction, "detect_and_dismiss_ipo_subscription_popup", lambda self: False), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
             patch.object(TradeAction, "_get_code_box_rect", lambda self: (452, 199, 685, 247)), \
             patch.object(TradeAction, "_ocr_stock_code", second_time_right), \
@@ -386,8 +386,8 @@ def run_screenshot_cases():
 
     ok = False
     detail = ""
-    with patch.object(TradeAction, "exit_begin_failed_window", stuck_popup), \
-            patch.object(TradeAction, "exit_ipo_subscription_window", never), \
+    with patch.object(TradeAction, "detect_and_dismiss_begin_failed_popup", stuck_popup), \
+            patch.object(TradeAction, "detect_and_dismiss_ipo_subscription_popup", never), \
             patch.object(ga.time, "sleep", lambda *a, **k: None):
         try:
             ta.take_stock_screenshots()
@@ -446,8 +446,8 @@ def run_buy_guard_cases():
 
     ok = False
     detail = ""
-    with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
-            patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+    with patch.object(TradeAction, "detect_and_dismiss_begin_failed_popup", lambda self: False), \
+            patch.object(TradeAction, "detect_and_dismiss_ipo_subscription_popup", lambda self: False), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
             patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
             patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
@@ -468,8 +468,8 @@ def run_buy_guard_cases():
     ta.app = FakeApp()
     ok = False
     detail = ""
-    with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
-            patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+    with patch.object(TradeAction, "detect_and_dismiss_begin_failed_popup", lambda self: False), \
+            patch.object(TradeAction, "detect_and_dismiss_ipo_subscription_popup", lambda self: False), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
             patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
             patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
@@ -498,8 +498,8 @@ def run_buy_guard_cases():
 
     ok = False
     detail = ""
-    with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
-            patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+    with patch.object(TradeAction, "detect_and_dismiss_begin_failed_popup", lambda self: False), \
+            patch.object(TradeAction, "detect_and_dismiss_ipo_subscription_popup", lambda self: False), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
             patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
             patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
@@ -545,8 +545,8 @@ def run_buy_guard_cases():
 
     ok = False
     detail = ""
-    with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
-            patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+    with patch.object(TradeAction, "detect_and_dismiss_begin_failed_popup", lambda self: False), \
+            patch.object(TradeAction, "detect_and_dismiss_ipo_subscription_popup", lambda self: False), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
             patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
             patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
@@ -569,8 +569,8 @@ def run_buy_guard_cases():
     ta.app = FakeApp()
     ok = False
     detail = ""
-    with patch.object(TradeAction, "exit_begin_failed_window", lambda self: False), \
-            patch.object(TradeAction, "exit_ipo_subscription_window", lambda self: False), \
+    with patch.object(TradeAction, "detect_and_dismiss_begin_failed_popup", lambda self: False), \
+            patch.object(TradeAction, "detect_and_dismiss_ipo_subscription_popup", lambda self: False), \
             patch.object(TradeAction, "_dismiss_non_captcha_popups", lambda self: False), \
             patch.object(TradeAction, "_input_stock_code", lambda self, code: True), \
             patch.object(TradeAction, "_wait_for_price_stable", lambda self, *a, **k: True), \
@@ -637,7 +637,7 @@ def _run_all():
     上一次的 PASS/FAIL 带进这一次的判定。
     """
     RESULTS.clear()
-    run_exit_helper_cases()
+    run_popup_helper_cases()
     run_order_loop_cases()
     run_code_box_cases()
     run_buy_guard_cases()

@@ -136,7 +136,7 @@ def goto_page(ta, key):
     w.type_keys("{%s}" % key)
     w.type_keys("{%s}" % key)
     time.sleep(1)
-    ta._dismiss_blocking_popups()
+    ta.detect_and_dismiss_blocking_popups()
 
 
 def click_ratio(ta, ratio):

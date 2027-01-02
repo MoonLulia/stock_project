@@ -67,14 +67,14 @@ def manual_buy(ta, case):
     obs = {}
     win = ta.app["网上股票交易系统5.0"]
 
-    ta._dismiss_blocking_popups()
+    ta.detect_and_dismiss_blocking_popups()
     for _ in range(3):
         win.click_input()
     time.sleep(1)
     for _ in range(3):
         win.type_keys("{F1}")
     time.sleep(1)
-    ta._dismiss_blocking_popups()
+    ta.detect_and_dismiss_blocking_popups()
 
     ta._input_stock_code(CODE)
     if not ta._wait_for_price_stable(CODE, timeout=8.0):
