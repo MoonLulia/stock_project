@@ -27,7 +27,10 @@ from src.utils.paths import (
 )
 from src.utils.storage import read_csv_safe
 from src.utils.account_mapping import get_account_screenshot, get_account_password, get_valid_account_keys
-from src.utils.wechat_config import get_wechat_target_screenshot, get_wechat_target_search_key
+from src.utils.wechat_config import (
+    TARGET_MODE_FILE_TRANSFER_HELPER,
+    get_wechat_target, get_wechat_target_mode
+)
 from src.indicators.indicator_pipeline import build_live_indicator_df
 from src.data.loader import load_stock_spot_snapshot
 from src.data.internal_contracts import TRADE_LOG_SCHEMA
@@ -2092,16 +2095,17 @@ class TradeAction:
     def find_wechat_target(self):
         """定位微信汇报对象：搜索框输入关键字 → 点搜索结果。
 
-        汇报对象来自本地 wechat_config.toml（get_wechat_target_search_key），代码里不出现
-        真实联系人。关键字缺失时直接返回 False，绝不拿空串去搜索——空搜索会把搜索框停在
-        默认列表，模板匹配可能点到任意联系人，等于把持仓截图发给陌生人。
+        目标由本地 wechat_config.toml 的 target_mode 决定（get_wechat_target）：
+        生产模式取真实联系人（关键字只存本地配置），测试模式取微信内置「文件传输助手」。
+        目标不可用时返回 False，绝不拿空串去搜索——空搜索会把搜索框停在默认列表，
+        模板匹配可能点到任意联系人，等于把持仓截图发给陌生人。
         返回 True = 已进入目标会话；False = 无法定位，调用方必须放弃本轮推送。
         """
-        target_search_key = get_wechat_target_search_key()
-        if not target_search_key:
-            logger.error("wechat_config.toml 未配置 target_search_key，无法定位微信汇报对象，放弃本轮推送")
+        target = get_wechat_target()
+        if target is None:
+            logger.error("wechat_config.toml 未配置 target_search_key（生产模式），无法定位微信汇报对象，放弃本轮推送")
             return False
-        target_screenshot = get_wechat_target_screenshot()
+        target_search_key, target_screenshot = target
 
         while True:
             try:
@@ -2406,11 +2410,18 @@ class TradeAction:
         """
         logger.info(f"📣 股票交易程序执行结果自动汇报程序，开始执行")
 
-        # 汇报对象未配置时整轮放弃：下面要逐个账户切交易端截图（会把交易端停在别的账户页），
+        # 汇报目标不可用时整轮放弃：下面要逐个账户切交易端截图（会把交易端停在别的账户页），
         # 发送侧也必然失败，所以提前拦在入口，不要白跑一遍截图
-        if not get_wechat_target_search_key():
-            logger.error("wechat_config.toml 未配置 target_search_key，跳过本次盘后汇报")
+        if get_wechat_target() is None:
+            logger.error("wechat_config.toml 未配置 target_search_key（生产模式），跳过本次盘后汇报")
             return
+
+        # 目标模式显式落日志：测试模式（发文件传输助手）遗留到生产会导致汇报收不到，
+        # 必须让人能从日志一眼看出这轮到底发给了谁
+        if get_wechat_target_mode() == TARGET_MODE_FILE_TRANSFER_HELPER:
+            logger.warning("⚠️ 微信汇报处于测试模式（目标为文件传输助手），非生产汇报对象")
+        else:
+            logger.info("微信汇报处于生产模式（目标为真实联系人）")
 
         # 发送当前日期
         self.send_current_date()

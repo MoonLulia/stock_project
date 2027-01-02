@@ -389,7 +389,16 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 
 **账户范围**：取自本地 `account_mapping.toml`（`get_valid_account_keys()`，toml 缺失时回退 `_FALLBACK_ACCOUNT_KEYS`），与交易链路 `select_account_action` 的校验**同源**。曾硬编码 4 个账户名，会与 toml 漂移：toml 加账户则汇报漏发，toml 删账户则白跑一轮切不存在的账户。**禁止再在汇报侧写死账户清单**。
 
-**汇报对象**：取自本地 `wechat_config.toml`（`get_wechat_target_search_key()` 搜索关键字 / `get_wechat_target_screenshot()` 搜索结果模板），代码里只保留抽象概念「微信汇报对象」。该文件与 `proxy_config.toml` / `account_mapping.toml` 同属敏感信息防护体系，**不进 git**，真实联系人只存在于本地配置。模板用中性文件名 `wechat_target_user.png`（旧文件名含真实联系人姓名拼音，已改名为中性名）。关键字缺失时 `send_daily_trading_report` 入口即放弃整轮、`find_wechat_target` 返回 `False`——**绝不允许拿空串去搜索**：空搜索会让搜索框停在默认列表，模板匹配可能点到任意联系人，等于把持仓截图发给陌生人。
+**汇报对象**：取自本地 `wechat_config.toml`（`get_wechat_target()` 统一返回 `(搜索关键字, 搜索结果模板)`），代码里只保留抽象概念「微信汇报对象」。该文件与 `proxy_config.toml` / `account_mapping.toml` 同属敏感信息防护体系，**不进 git**，真实联系人只存在于本地配置。模板用中性文件名 `wechat_target_user.png`（旧文件名含真实联系人姓名拼音，已改名为中性名）。关键字缺失时 `send_daily_trading_report` 入口即放弃整轮、`find_wechat_target` 返回 `False`——**绝不允许拿空串去搜索**：空搜索会让搜索框停在默认列表，模板匹配可能点到任意联系人，等于把持仓截图发给陌生人。
+
+**目标双模式（`target_mode`）**：
+
+| 模式 | 目标 | 用途 |
+|---|---|---|
+| `real`（默认） | 真实联系人（关键字取本地配置） | 生产盘后汇报 |
+| `file_transfer_helper` | 微信内置「文件传输助手」 | 调试微信 GUI 自动化专用 |
+
+测试模式是硬需求：调试发送流程会反复触发发送，**绝不能拿真人当测试靶子**。文件传输助手是微信内置通用账号、不指向任何真人，其关键字与模板名 `user_file_transfer_helper.png` 可安全写在代码里（`wechat_config.py` 常量），不需要进本地配置。测试模式遗留到生产会导致汇报收不到，所以 `send_daily_trading_report` 每轮显式落日志：测试模式打 WARNING、生产模式打 INFO，让人能从日志一眼看出这轮发给了谁。
 
 **到位判据**：微信发送成功。
 
