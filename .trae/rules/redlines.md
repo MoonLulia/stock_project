@@ -134,7 +134,7 @@ alwaysApply: true
 **命名三条硬约束**：
 
 1. **常量名 = 目录名大写，禁止有损缩写**。`STOCK_DAILY_HIST_DIR` 对 `stock_daily_hist`、`STOCK_META_DIR` 对 `stock_meta`；不准出现 `META_DIR`（丢了主体 `stock`）、`STOCK_DAILY_DIR`（丢了 `hist`）这类反推不出路径的名字。
-2. **同物必须同名**。禁止一个东西两套叫法。微信模块曾 `message` 与 `wechat` 并存（`start_message_app` / `ASSETS_GUI_MESSAGE_DIR` vs `_send_wechat_msg` / `wechat_report_screenshots`），**已全部统一为 `wechat`**：目录 `assets/button_pictures/wechat`、常量 `ASSETS_GUI_WECHAT_DIR`、函数 `start_wechat_app` / `find_wechat_target`、模板 `wechat_account_picture.png`；废弃的 `send_current_trade_message` 已删除；盘后汇报入口 `send_stock_message_all` 已正名为 `send_daily_trading_report`（旧名 `all` 实指遍历账户而非全部股票、`stock` 与 `message` 皆歧义）。
+2. **同物必须同名**。禁止一个东西两套叫法，也禁止 `msg` 这类有损缩写。微信模块曾 `message` 与 `wechat` 并存（`start_message_app` / `ASSETS_GUI_MESSAGE_DIR` vs `wechat_report_screenshots`），**已全部统一为 `wechat`**：目录 `assets/button_pictures/wechat`、常量 `ASSETS_GUI_WECHAT_DIR`、函数 `start_wechat_app` / `find_wechat_target`、模板 `wechat_account_picture.png`；废弃的 `send_current_trade_message` 已删除；盘后汇报入口 `send_stock_message_all` 已正名为 `send_daily_trading_report`（旧名 `all` 实指遍历账户而非全部股票、`stock` 与 `message` 皆歧义）；按键发送函数 `_send_wechat_msg` 已正名为 `_press_wechat_send_shortcut`（旧名两个错：`msg` 是 `message` 有损缩写，且它并不发送内容——内容由调用方 `pyperclip.copy` + `ctrl+v` 粘好，它只按 `alt+s` 触发发送）。
 3. **通用词目录是垃圾场诱因**。`screenshots`、`temp`、`misc`、`data` 这类无归属的名字，谁都想往里塞。必须加限定词（`wechat_report_screenshots` 而非 `screenshots`）。
 
 ## 临时文件铁律

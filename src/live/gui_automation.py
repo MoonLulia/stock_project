@@ -2058,8 +2058,11 @@ class TradeAction:
     # ==================== 微信消息模块 ====================
 
     @staticmethod
-    def _send_wechat_msg():
-        """发送微信消息（替代 pg.hotkey('alt', 's') 的手动按键序列）
+    def _press_wechat_send_shortcut():
+        """按下微信发送快捷键（alt+s），替代 pg.hotkey('alt', 's') 的手动按键序列。
+
+        本函数不承载消息内容：内容由调用方先 pyperclip.copy + ctrl+v 粘进输入框，
+        这里只负责触发发送。
 
         pyautogui.hotkey('alt', 's') 在 Windows + Electron 微信上偶尔会出现
         alt 提前释放、单独的 's' 键被注入到输入框的问题。
@@ -2142,8 +2145,8 @@ class TradeAction:
         pyperclip.copy(f"{current_date} 股票持仓截图")
         pg.hotkey('ctrl', 'v')
 
-        # 发送消息
-        self._send_wechat_msg()
+        # 触发发送
+        self._press_wechat_send_shortcut()
 
     def take_stock_screenshots(self):
         """截两张图存盘供发微信：资金股票页（today_position_data.png）+ 当日成交页（today_trade_log.png）。
@@ -2235,15 +2238,15 @@ class TradeAction:
         self.copy_image_to_clipboard(WECHAT_REPORT_SCREENSHOT_DIR / "today_position_data.png")
         time.sleep(1)
         pg.hotkey('ctrl', 'v')
-        # 发送消息
-        self._send_wechat_msg()
+        # 触发发送
+        self._press_wechat_send_shortcut()
 
         # 复制图片到剪贴板
         self.copy_image_to_clipboard(WECHAT_REPORT_SCREENSHOT_DIR / "today_trade_log.png")
         time.sleep(1)
         pg.hotkey('ctrl', 'v')
-        # 发送消息
-        self._send_wechat_msg()
+        # 触发发送
+        self._press_wechat_send_shortcut()
 
     def send_trade_log(self):
         # 执行股票实时行情数据获取操作（本地读取）
@@ -2321,8 +2324,8 @@ class TradeAction:
                                f"浮盈比例:{float_profit_ratio_display}\n\n")
                 pg.hotkey('ctrl', 'v')
 
-        # 发送消息
-        self._send_wechat_msg()
+        # 触发发送
+        self._press_wechat_send_shortcut()
 
     def copy_image_to_clipboard(self, image_path):
         """
