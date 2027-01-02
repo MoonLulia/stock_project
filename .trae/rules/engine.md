@@ -14,7 +14,7 @@ globs: "src/backtest/**/*.py, src/live/**/*.py, stock_backtest.py, stock_live.py
 stock_backtest.py
   ├── BacktestConfig（import from src/backtest/config.py）
   ├── StockStrategyBacktester（src/backtest/engine.py）
-  │   ├── indicator_pipeline.build_backtest_indicator_df()  ← 直接读 stock_indicators/ Parquet 缓存
+  │   ├── indicator_pipeline.build_backtest_indicator_df()  ← 直接读 stock_indicator/ Parquet 缓存
   │   ├── StockPoolResolver                      ← 解析股票池
   │   ├── ProcessPoolExecutor(batch.py)          ← 并行调度
   │   └── StockBacktestWorker（src/backtest/worker.py）

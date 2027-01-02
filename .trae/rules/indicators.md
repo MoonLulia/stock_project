@@ -11,10 +11,10 @@ globs: "src/indicators/**/*.py, src/data/tools.py"
 | 维度 | 回测引擎 | 实盘引擎 |
 |------|----------|----------|
 | 入口函数 | `indicator_pipeline.build_backtest_indicator_df()` | **sell/buy**：`indicator_pipeline.build_live_indicator_df()` <br> **choose_stock**：`worker_pool._cached_load_and_compute_global()`（内联不走 pipeline） |
-| 数据源 | 直接读 `stock_indicators/` Parquet 缓存（**预计算时已经算好全部指标**） | 两条路径相同：`loader.load_stock_history()` 读日线 Parquet → `tools.append_today_row()` 拼今日实时行情 |
+| 数据源 | 直接读 `stock_indicator/` Parquet 缓存（**预计算时已经算好全部指标**） | 两条路径相同：`loader.load_stock_history()` 读日线 Parquet → `tools.append_today_row()` 拼今日实时行情 |
 | 计算函数 | **不计算**（缓存就是最终成品） | 两条路径相同：`indicator_compute.compute_indicators_live()` — 精简版（只算策略实际引用的 ~18 列指标 + 1 列 weekly_ma5 + winner，快 40-50%；资金流 10 列来自原始数据，非本函数计算） |
-| 是否碰缓存 | ✅ 只读缓存，**不会主动检查是否过期** | ❌ 每次强制重新计算，完全不碰 `stock_indicators/` |
-| 缓存写入方 | `indicator_precompute.py` → `indicator_pipeline.build_precompute_indicator_df()` → `indicator_compute.compute_indicators_backtest()` — 全量（**88 列**），收盘后全量重算 → 写入 `stock_indicators/` | 不写缓存 |
+| 是否碰缓存 | ✅ 只读缓存，**不会主动检查是否过期** | ❌ 每次强制重新计算，完全不碰 `stock_indicator/` |
+| 缓存写入方 | `indicator_precompute.py` → `indicator_pipeline.build_precompute_indicator_df()` → `indicator_compute.compute_indicators_backtest()` — 全量（**88 列**），收盘后全量重算 → 写入 `stock_indicator/` | 不写缓存 |
 
 ### 实盘指标加载的两条路径（为什么分叉）
 

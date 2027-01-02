@@ -125,7 +125,7 @@ alwaysApply: true
 | 目录类型 | 判据 | 风格 | 实例 |
 |---------|------|------|------|
 | **归档桶** | 会不断累积 N 个异质产物 | **复数** | `output/logs`、`output/backtest_reports`、`output/wechat_report_screenshots` |
-| **数据集** | 名字就是它装的那张表/那类数据 | **单数** `<主体>_<内容>` | `market_data/raw/stock_daily_hist`、`etf_daily_hist`、`index_daily`、`stock_cyq`、`stock_meta`、`index_cons`、`board_cons_raw`、`stock_fund_flow`、`stock_indicators` |
+| **数据集** | 名字就是它装的那张表/那类数据 | **单数** `<主体>_<内容>` | `market_data/raw/stock_daily_hist`、`etf_daily_hist`、`index_daily_hist`、`stock_cyq`、`stock_meta`、`index_cons`、`board_cons_raw`、`stock_fund_flow`、`stock_indicator` |
 | **角色/状态区** | 描述区域扮演的角色，不是里面有多少个东西 | **单数** | `market_data/raw`、`market_data/runtime` |
 | **不可数/集合名词** | 英文本身不分单复数 | 原样 | `src`、`assets`、`output`、`market_data`、`scratch` |
 | **功能子目录** | 按使用它的功能模块划分 | **功能名，单数** | `assets/button_pictures/trade`、`wechat`、`backtest` |

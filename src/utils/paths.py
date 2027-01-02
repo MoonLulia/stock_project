@@ -17,8 +17,8 @@ STOCK_FUND_FLOW_DIR = MARKET_DATA_RAW_DIR / "stock_fund_flow"
 STOCK_CYQ_DIR = MARKET_DATA_RAW_DIR / "stock_cyq"
 ETF_DAILY_HIST_DIR = MARKET_DATA_RAW_DIR / "etf_daily_hist"
 LOF_DAILY_HIST_DIR = MARKET_DATA_RAW_DIR / "lof_daily_hist"
-STOCK_INDICATORS_DIR = MARKET_DATA_RAW_DIR / "stock_indicators"
-INDEX_DAILY_DIR = MARKET_DATA_RAW_DIR / "index_daily"
+STOCK_INDICATOR_DIR = MARKET_DATA_RAW_DIR / "stock_indicator"
+INDEX_DAILY_HIST_DIR = MARKET_DATA_RAW_DIR / "index_daily_hist"
 
 # -------- 元数据（Parquet） --------
 STOCK_META_DIR = MARKET_DATA_RAW_DIR / "stock_meta"

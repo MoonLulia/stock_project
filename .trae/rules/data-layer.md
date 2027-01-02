@@ -115,7 +115,7 @@ fetcher 返回 df（akshare 原始 dtype）
 | `ak.stock_cyq_em()` | `stock_cyq` | `fetch_stock_cyq()` |
 | `ak.fund_etf_hist_em()` | `etf_daily_hist` | `fetch_etf_hist()` |
 | `ak.fund_lof_hist_em()` | `lof_daily_hist` | `fetch_lof_hist()` |
-| `ak.index_zh_daily_em()` | `index_daily` | `fetch_index_daily()` |
+| `ak.index_zh_daily_em()` | `index_daily_hist` | `fetch_index_daily()` |
 
 要点：目录名小写 + 下划线，不带后缀；常量定义在 `paths.py`（如 `STOCK_DAILY_HIST_DIR`、`STOCK_FUND_FLOW_DIR`），常量名 = 目录名大写且不得有损缩写（目录 `stock_daily_hist` 对应 `STOCK_DAILY_HIST_DIR`，不准简写成 `STOCK_DAILY_DIR`）；上游改名时搜索范围仅限 fetcher.py 和本规则映射表。
 
@@ -153,11 +153,11 @@ fetcher 返回 df（akshare 原始 dtype）
 |------|--------|--------|------|
 | `market_data/raw/stock_daily_hist/` | `updater.update_stock_daily()` | `loader.load_stock_data()`、回测引擎 | 日线行情（前复权） |
 | `market_data/raw/stock_fund_flow/` | `updater.update_stock_fund_flow()` | `loader.load_stock_data(load_fund_flow=True)` | 资金流 |
-| `market_data/raw/stock_indicators/` | `indicator_precompute.precompute_all()` | 回测引擎优先读此缓存，实盘不碰 | 预计算指标 + winner |
+| `market_data/raw/stock_indicator/` | `indicator_precompute.precompute_all()` | 回测引擎优先读此缓存，实盘不碰 | 预计算指标 + winner |
 
 ### 已关闭数据源（调度已注释，磁盘保留历史）
 
-`stock_cyq/`（筹码）、`etf_daily_hist/`、`lof_daily_hist/`、`index_daily/`、`board_cons_raw/`（板块成分 ODS 496 文件）。
+`stock_cyq/`（筹码）、`etf_daily_hist/`、`lof_daily_hist/`、`index_daily_hist/`、`board_cons_raw/`（板块成分 ODS 496 文件）。
 
 ### 元数据快照（Parquet，每类一个，活跃使用）
 

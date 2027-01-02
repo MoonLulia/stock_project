@@ -10,7 +10,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from tqdm import tqdm
 
 # ---------- 本地模块 ----------
-from src.utils.paths import STOCK_DAILY_HIST_DIR, STOCK_INDICATORS_DIR
+from src.utils.paths import STOCK_DAILY_HIST_DIR, STOCK_INDICATOR_DIR
 from src.utils.storage import atomic_write_parquet
 from src.indicators.indicator_pipeline import build_precompute_indicator_df
 from src.utils.logger import setup_logger
@@ -40,7 +40,7 @@ def process_one_stock(stock_code):
         df = build_precompute_indicator_df(stock_code)
         if df is None:
             return stock_code, 'skip'
-        out_path = STOCK_INDICATORS_DIR / f"{stock_code}.parquet"
+        out_path = STOCK_INDICATOR_DIR / f"{stock_code}.parquet"
         atomic_write_parquet(df, out_path)
         return stock_code, 'ok'
     except Exception as e:

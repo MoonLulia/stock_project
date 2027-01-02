@@ -39,7 +39,7 @@
 | `src/proxy/` | 代理池、http_patch、akshare 并发补丁 |
 | `src/utils/` | 路径 `paths.py`、存储 `storage.py`、代码规范 `code_normalize.py`、代理配置 `proxy_config.py`、账户映射 `account_mapping.py` |
 | `market_data/` | 本地数据缓存（**不要删**，回测/实盘都依赖） |
-| `stock_indicators/` | 预计算指标 Parquet 缓存（收盘后全量重算写入） |
+| `stock_indicator/` | 预计算指标 Parquet 缓存（收盘后全量重算写入） |
 
 ## 验证体系（改代码前后必看）
 

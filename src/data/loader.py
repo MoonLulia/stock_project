@@ -12,7 +12,7 @@ import pandas as pd
 
 # ---------- 本地模块 ----------
 from src.utils.paths import (
-    STOCK_DAILY_HIST_DIR, ETF_DAILY_HIST_DIR, LOF_DAILY_HIST_DIR, STOCK_INDICATORS_DIR,
+    STOCK_DAILY_HIST_DIR, ETF_DAILY_HIST_DIR, LOF_DAILY_HIST_DIR, STOCK_INDICATOR_DIR,
     STOCK_SPOT_PARQUET, BOARD_INDUSTRY_PARQUET, TRADE_CAL_PARQUET,
     STOCK_FUND_FLOW_DIR, STOCK_FUND_RANK_PARQUET,
 )
@@ -80,7 +80,7 @@ def load_indicator_cache(stock_code: str) -> pd.DataFrame | None:
 
     命中返回指标 DataFrame；miss 返回 None 并打 warning（不静默重算）。
     """
-    indicator_path = STOCK_INDICATORS_DIR / f"{stock_code}.parquet"
+    indicator_path = STOCK_INDICATOR_DIR / f"{stock_code}.parquet"
 
     if indicator_path.exists():
         try:

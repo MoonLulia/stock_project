@@ -23,7 +23,7 @@ from src.data.fetcher import (
 )
 from src.utils.paths import (
     STOCK_DAILY_HIST_DIR, STOCK_FUND_FLOW_DIR,
-    STOCK_CYQ_DIR, ETF_DAILY_HIST_DIR, LOF_DAILY_HIST_DIR, INDEX_DAILY_DIR,
+    STOCK_CYQ_DIR, ETF_DAILY_HIST_DIR, LOF_DAILY_HIST_DIR, INDEX_DAILY_HIST_DIR,
     STOCK_SPOT_PARQUET, TRADE_CAL_PARQUET,
     ETF_SPOT_PARQUET, LOF_SPOT_PARQUET,
     STOCK_FUND_RANK_PARQUET, INDEX_STOCK_INFO_PARQUET, HOT_RANK_PARQUET,
@@ -321,9 +321,9 @@ def update_index_daily():
     start_date = '19900101'
     end_date = datetime.now().strftime('%Y%m%d')
     index_df_sz = fetch_index_daily(symbol='sz399001', start_date=start_date, end_date=end_date)
-    atomic_write_parquet(index_df_sz, INDEX_DAILY_DIR / 'sz399001.parquet')
+    atomic_write_parquet(index_df_sz, INDEX_DAILY_HIST_DIR / 'sz399001.parquet')
     index_df_sh = fetch_index_daily(symbol='sh000001', start_date=start_date, end_date=end_date)
-    atomic_write_parquet(index_df_sh, INDEX_DAILY_DIR / 'sh000001.parquet')
+    atomic_write_parquet(index_df_sh, INDEX_DAILY_HIST_DIR / 'sh000001.parquet')
     logger.info("🏁 获取股票回测指数行情日频率数据程序执行完毕")
 
 # ==================== 行业板块映射 ====================
