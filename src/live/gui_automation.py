@@ -2073,19 +2073,19 @@ class TradeAction:
         time.sleep(0.05)
         pg.keyUp('alt')
 
-    def start_message_app(self):
+    def start_wechat_app(self):
         while True:
             try:
                 # 尝试唤醒微信
                 pg.hotkey('ctrl', 'alt', 'w')
                 # 检查微信页面是否正确唤醒
                 time.sleep(1)
-                pg.locateCenterOnScreen(str(ASSETS_GUI_WECHAT_DIR / "message_account_picture.png"), confidence=0.8)
+                pg.locateCenterOnScreen(str(ASSETS_GUI_WECHAT_DIR / "wechat_account_picture.png"), confidence=0.8)
                 break
             except Exception as e:
                 logger.warning(f"唤醒微信失败,重试中... ({type(e).__name__})")
 
-    def find_message_target(self):
+    def find_wechat_target(self):
         while True:
             try:
                 # 搜索按钮
@@ -2112,7 +2112,7 @@ class TradeAction:
             except Exception as e:
                 logger.warning(f"选择消息对象失败,重试中... ({type(e).__name__})")
                 # 启动微信页面
-                self.start_message_app()
+                self.start_wechat_app()
 
     def select_text_bars(self):
         while True:
@@ -2124,15 +2124,15 @@ class TradeAction:
             except Exception as e:
                 logger.warning(f"选择对话框失败,重试中... ({type(e).__name__})")
                 # 启动微信页面
-                self.start_message_app()
+                self.start_wechat_app()
                 # 找到目标对象
-                self.find_message_target()
+                self.find_wechat_target()
 
     def send_current_date(self):
         # 启动微信页面
-        self.start_message_app()
+        self.start_wechat_app()
         # 找到目标对象
-        self.find_message_target()
+        self.find_wechat_target()
         # 选择对话框
         self.select_text_bars()
 
@@ -2225,9 +2225,9 @@ class TradeAction:
 
     def send_stock_screenshots(self):
         # 启动微信页面
-        self.start_message_app()
+        self.start_wechat_app()
         # 找到目标对象
-        self.find_message_target()
+        self.find_wechat_target()
         # 选择对话框
         self.select_text_bars()
 
@@ -2250,9 +2250,9 @@ class TradeAction:
         spot_df = load_stock_spot_snapshot().set_index('stock_code', drop=False)
 
         # 启动微信页面
-        self.start_message_app()
+        self.start_wechat_app()
         # 找到目标对象
-        self.find_message_target()
+        self.find_wechat_target()
         # 选择对话框
         self.select_text_bars()
 
@@ -2326,9 +2326,9 @@ class TradeAction:
 
     def send_current_trade_message(self, stock_code, stock_name, account_type, strategy_name, trade_type, trade_reason, trade_price, trade_quantity, trade_time):
         # 启动微信页面
-        self.start_message_app()
+        self.start_wechat_app()
         # 找到目标对象
-        self.find_message_target()
+        self.find_wechat_target()
         # 选择对话框
         self.select_text_bars()
 

@@ -396,7 +396,7 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 1. **切账户后必须重新 `start_trade_app()` 拉前台并最大化**，否则截图区域错位。`take_stock_screenshots` 用固定屏幕坐标截图，与交易窗口全屏强绑定（这也是阶段① `_activate_trade_window` 必须验全屏的原因）。
 2. **截图 region 必须覆盖网格右/下边界**，否则客户收到的图是残缺的。旧值 `width=2190`（右边界 2490）实测把「交易市场」列切掉一半（表头只剩「交易」、值只剩「深圳」）；旧值 `height=1000`（下边界 1040）丢掉底部「汇总」合计行，持仓超过约 19 行即截断。精确 rect 见附录 A.7。
 3. **弹窗重试必须用 `for` 循环 + 上限，禁止递归**。旧实现弹窗出现时 `self.take_stock_screenshots()` 递归调用自己重试，弹窗常驻 → 无限递归 → `RecursionError` / 栈溢出，卡死主循环。现改为 `for popup_rounds in range(MAX_POPUP_CLEAR_RETRIES + 1)`，每轮开头清一次弹窗，清掉就 `continue`，超限打 ERROR 后 `return`。
-4. **微信模块的四个重试循环仍然无上限，本阶段的失败契约在代码里尚未做到**。`start_message_app` / `find_message_target` / `select_text_bars` / `copy_image_to_clipboard` 全是裸 `while True`：成功才 `break`，失败只打 WARNING 就重试，**没有计数器、没有超时**；其中 `find_message_target` 失败时回调 `start_message_app()`、`select_text_bars` 失败时回调 `start_message_app()` + `find_message_target()`，还构成互调递归。微信没启动 / 弹了更新提示 / 界面改版导致模板失配时，收盘推送会永久卡住，而 `scheduler.py` 收盘分支是 `send_stock_message_all()` → `daily_rollover()` → `update_stock_daily()` → `update_stock_fund_flow()` → `precompute_all()` 顺序执行，卡在第一步会把整条收盘作业一起阻塞。**修法**：四个循环各加计数上限，超限记 ERROR 并返回（截图/发送是旁路功能，失败就该跳过本轮），`send_stock_message_all` 逐账户判返回值，任一账户异常 `continue` 而不是无限重试。
+4. **微信模块的四个重试循环仍然无上限，本阶段的失败契约在代码里尚未做到**。`start_wechat_app` / `find_wechat_target` / `select_text_bars` / `copy_image_to_clipboard` 全是裸 `while True`：成功才 `break`，失败只打 WARNING 就重试，**没有计数器、没有超时**；其中 `find_wechat_target` 失败时回调 `start_wechat_app()`、`select_text_bars` 失败时回调 `start_wechat_app()` + `find_wechat_target()`，还构成互调递归。微信没启动 / 弹了更新提示 / 界面改版导致模板失配时，收盘推送会永久卡住，而 `scheduler.py` 收盘分支是 `send_stock_message_all()` → `daily_rollover()` → `update_stock_daily()` → `update_stock_fund_flow()` → `precompute_all()` 顺序执行，卡在第一步会把整条收盘作业一起阻塞。**修法**：四个循环各加计数上限，超限记 ERROR 并返回（截图/发送是旁路功能，失败就该跳过本轮），`send_stock_message_all` 逐账户判返回值，任一账户异常 `continue` 而不是无限重试。
 
 ## 2.6 阶段⑥ 对账（未接入，当前最大缺口）
 
@@ -499,7 +499,7 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 
 **仍未受本条约束的两处（改到相关代码时顺手补上）**：
 - `start_trade_app` 的重拉循环：docstring 自述「没有次数上限」，且无返回值，调用方无法感知失败（见阶段① 失败契约）。
-- 微信通知模块四个裸 `while True`：`start_message_app` / `find_message_target` / `select_text_bars` / `copy_image_to_clipboard`，失败只打 WARNING 就重试，其中两个还互调成递归（见阶段⑤ 坑 4）。
+- 微信通知模块四个裸 `while True`：`start_wechat_app` / `find_wechat_target` / `select_text_bars` / `copy_image_to_clipboard`，失败只打 WARNING 就重试，其中两个还互调成递归（见阶段⑤ 坑 4）。
 
 模块级常量（`TradeAction` 类上方，集中管理）：
 
