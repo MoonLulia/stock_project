@@ -14,7 +14,7 @@
 | [strategy.md](.trae/rules/strategy.md) | `src/strategies/**`、`src/core/*` | BaseStrategy 类结构、CLIENT_RULES 模板、买卖信号接口、回测 vs 实盘分离、数据流 |
 | [engine.md](.trae/rules/engine.md) | `src/backtest/**`、`src/live/**`、`stock_backtest.py`、`stock_live.py` | 回测/实盘引擎工作流、买入 guard 链、多进程验证方法论 |
 | [proxy.md](.trae/rules/proxy.md) | `src/proxy/**`、`src/utils/{proxy_config,account_mapping}.py` | 代理池、敏感信息脱敏、账户名抽象、三把锁、profile 阈值 |
-| [gui-automation.md](.trae/rules/gui-automation.md) | `src/live/gui_automation.py` | 同花顺交易端 GUI 自动化铁律：**开篇「全流程主线」= 六阶段全链路与核心思想（改 GUI 代码前先读这一节）**，后续各节为按主题归类的踩坑铁律 |
+| [gui-automation.md](.trae/rules/gui-automation.md) | `src/live/gui_automation.py` | 同花顺交易端 GUI 自动化铁律：**开篇「需求定位」= 需求是什么/在实现什么/做到什么程度/为什么膨胀 3 倍**，**「全流程主线」= 六阶段全链路与核心思想**（改 GUI 代码前先读这两节），后续各节为按主题归类的踩坑铁律与当前状态 |
 
 ## 技能（`.trae/skills/`，流程类，按场景触发）
 
@@ -53,9 +53,8 @@
 
 | 文件 | 内容 |
 |------|------|
-| `tests/test_gui_automation.py` | GUI 自动化控制流契约 20 用例（弹窗清理返回值语义 / 下单循环上限 / 截图不递归 / 拒单判定）。改 `exit_*`、下单循环、`take_stock_screenshots`、`_detect_order_rejected` 后必须全绿 |
-| `scripts/probe_popup_identity.py` | 弹窗身份探针：OCR 全屏定位文字 → 反查真实 hwnd / 类名 / rect / 子孙控件树。用于"弹窗明明在屏幕上却检测不到"类问题 |
-| `scripts/verify_order_reject.py` | 真机拒单压测：卖出持仓外股票（脚本先真机读持仓确认不在其中，否则中止），验证拒单检测与残留弹窗清理 |
+| `tests/test_gui_automation.py` | GUI 自动化控制流契约（1 个 pytest 用例 / 6 个用例组 / **运行时共 33 次断言**：买入侧 P/Q/R/S/T、卖出侧 U/V、读回侧 W/X `read_orders`）。改 `exit_*`、下单循环、`take_stock_screenshots`、`_detect_order_rejected`、数量框复核、代码框输入、任何 `read_*` 读回后必须全绿 |
+| `scripts/` 下 10 个真机工具 | 按用途分四类：**页面清点** `probe_trade_pages`；**控件行为** `probe_ratio_quantity` / `probe_code_box_input` / `probe_popup_identity`；**缺口取证** `probe_buy_reject` / `probe_sell_zero_ratio`；**端到端链路** `probe_order_cancel_loop` / `probe_multi_order_cancel` / `verify_buy_guard` / `verify_order_reject`。全部会接管鼠标键盘、启动真实交易端，手动按需跑 |
 
 > ⚠️ **禁止把有副作用的脚本放进 `tests/`**：pytest 按 `test_` 前缀自动收集，会在无人值守时启动券商客户端下单。诊断工具命名不要以 `test_` 开头。
 > 根目录的 `/test_*.py` 仍被 `.gitignore` 忽略——那是**一次性探针**的位置，用完即删，不要在那里做长期工具。
