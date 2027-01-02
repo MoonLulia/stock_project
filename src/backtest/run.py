@@ -20,7 +20,7 @@ def run(config: BacktestConfig, *, on_start_dashboard=None):
         config: BacktestConfig 配置实例
         on_start_dashboard: 启动回测 Dashboard 的回调函数，接收 backtester 实例，由入口传入
     """
-    from src.utils.paths import REPORT_DIR
+    from src.utils.paths import BACKTEST_REPORT_DIR
 
     logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ def run(config: BacktestConfig, *, on_start_dashboard=None):
         trades=backtester.all_trades,
         performance=backtester.overall_performance,
         strategy_names=[s.name for s in backtester.strategies],
-        output_dir=REPORT_DIR,
+        output_dir=BACKTEST_REPORT_DIR,
         enable_screenshot=config.enable_screenshot,
         start_date=config.start_date,
         end_date=config.end_date,

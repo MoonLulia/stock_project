@@ -13,7 +13,7 @@ import win32com.client
 
 # ---------- 本地模块 ----------
 from .excel_generator import generate_excel_report
-from src.utils.paths import REPORT_DIR, ASSETS_GUI_BACKTEST_DIR
+from src.utils.paths import BACKTEST_REPORT_DIR, ASSETS_GUI_BACKTEST_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -34,14 +34,14 @@ def generate_backtest_report(
         trades: 所有交易记录
         performance: 总体绩效
         strategy_names: 启用的策略中文名列表
-        output_dir: 输出目录，默认使用 REPORT_DIR
+        output_dir: 输出目录，默认使用 BACKTEST_REPORT_DIR
         enable_screenshot: 是否截图
 
     返回:
         生成的 Excel 文件路径
     """
     if output_dir is None:
-        output_dir = REPORT_DIR
+        output_dir = BACKTEST_REPORT_DIR
 
     # 生成策略标签
     if len(strategy_names) == 1:
@@ -119,7 +119,7 @@ def screenshot_results(excel_file_name: Path) -> None:
     time.sleep(1)
     # 定义截图区域: (x, y, width, height)
     screenshot = pg.screenshot(region=(39, 354, 1844, 1093))
-    screenshot.save(str(REPORT_DIR / "股票回测交易记录截图.png"))
+    screenshot.save(str(BACKTEST_REPORT_DIR / "股票回测交易记录截图.png"))
 
     # 打开特定名称的工作表
     worksheet = workbook.Worksheets("绩效摘要")  # 替换为实际的工作表名
@@ -128,7 +128,7 @@ def screenshot_results(excel_file_name: Path) -> None:
     time.sleep(1)
     # 定义截图区域: (x, y, width, height)
     screenshot = pg.screenshot(region=(39, 354, 661, 694))
-    screenshot.save(str(REPORT_DIR / "股票回测绩效摘要截图.png"))
+    screenshot.save(str(BACKTEST_REPORT_DIR / "股票回测绩效摘要截图.png"))
 
     # 关闭工作簿和Excel
     workbook.Close(SaveChanges=False)

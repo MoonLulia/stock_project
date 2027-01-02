@@ -50,7 +50,7 @@ RUNTIME_CHOSEN_STOCK_CSV = MARKET_DATA_RUNTIME_DIR / "chosen_stock.csv"
 # -------- 输出目录 --------
 OUTPUT_DIR = PROJECT_ROOT / "output"
 LOG_DIR = OUTPUT_DIR / "logs"
-REPORT_DIR = OUTPUT_DIR / "reports"
+BACKTEST_REPORT_DIR = OUTPUT_DIR / "backtest_reports"
 SCREENSHOT_DIR = OUTPUT_DIR / "screenshots"
 
 # -------- 草稿目录（探索/调试产物，用完即弃，整个 gitignore）--------
