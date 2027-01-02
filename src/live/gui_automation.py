@@ -27,6 +27,7 @@ from src.utils.paths import (
 )
 from src.utils.storage import read_csv_safe
 from src.utils.account_mapping import get_account_screenshot, get_account_password, get_valid_account_keys
+from src.utils.wechat_config import get_wechat_target_screenshot, get_wechat_target_search_key
 from src.indicators.indicator_pipeline import build_live_indicator_df
 from src.data.loader import load_stock_spot_snapshot
 from src.data.internal_contracts import TRADE_LOG_SCHEMA
@@ -2089,29 +2090,34 @@ class TradeAction:
                 logger.warning(f"唤醒微信失败,重试中... ({type(e).__name__})")
 
     def find_wechat_target(self):
+        """定位微信汇报对象：搜索框输入关键字 → 点搜索结果。
+
+        汇报对象来自本地 wechat_config.toml（get_wechat_target_search_key），代码里不出现
+        真实联系人。关键字缺失时直接返回 False，绝不拿空串去搜索——空搜索会把搜索框停在
+        默认列表，模板匹配可能点到任意联系人，等于把持仓截图发给陌生人。
+        返回 True = 已进入目标会话；False = 无法定位，调用方必须放弃本轮推送。
+        """
+        target_search_key = get_wechat_target_search_key()
+        if not target_search_key:
+            logger.error("wechat_config.toml 未配置 target_search_key，无法定位微信汇报对象，放弃本轮推送")
+            return False
+        target_screenshot = get_wechat_target_screenshot()
+
         while True:
             try:
                 # 搜索按钮
                 time.sleep(1)
                 pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_WECHAT_DIR / "search_bar.png"), confidence=0.8))
 
-                # 将中文文本复制到剪贴板
+                # 将搜索关键字复制到剪贴板
                 time.sleep(1)
-                pyperclip.copy("wechat_target")
+                pyperclip.copy(target_search_key)
                 pg.hotkey('ctrl', 'v')
                 # 选择发消息的对象
                 time.sleep(1)
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_WECHAT_DIR / "wechat_target_user.png"), confidence=0.8))
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_WECHAT_DIR / target_screenshot), confidence=0.8))
 
-                # # 将中文文本复制到剪贴板
-                # time.sleep(1)
-                # pyperclip.copy("文件传输助手")
-                # pg.hotkey('ctrl', 'v')
-                # # 选择发消息的对象
-                # time.sleep(1)
-                # pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_WECHAT_DIR / "user_file_transfer_helper.png"), confidence=0.8))
-
-                break
+                return True
             except Exception as e:
                 logger.warning(f"选择消息对象失败,重试中... ({type(e).__name__})")
                 # 启动微信页面
@@ -2134,8 +2140,9 @@ class TradeAction:
     def send_current_date(self):
         # 启动微信页面
         self.start_wechat_app()
-        # 找到目标对象
-        self.find_wechat_target()
+        # 找到目标对象（定位失败必须放弃本轮：否则后面的粘贴会落到当前任意窗口）
+        if not self.find_wechat_target():
+            return
         # 选择对话框
         self.select_text_bars()
 
@@ -2229,8 +2236,9 @@ class TradeAction:
     def send_stock_screenshots(self):
         # 启动微信页面
         self.start_wechat_app()
-        # 找到目标对象
-        self.find_wechat_target()
+        # 找到目标对象（定位失败必须放弃本轮：否则后面的粘贴会落到当前任意窗口）
+        if not self.find_wechat_target():
+            return
         # 选择对话框
         self.select_text_bars()
 
@@ -2254,8 +2262,9 @@ class TradeAction:
 
         # 启动微信页面
         self.start_wechat_app()
-        # 找到目标对象
-        self.find_wechat_target()
+        # 找到目标对象（定位失败必须放弃本轮：否则后面的粘贴会落到当前任意窗口）
+        if not self.find_wechat_target():
+            return
         # 选择对话框
         self.select_text_bars()
 
@@ -2396,6 +2405,12 @@ class TradeAction:
         与交易链路（select_account_action 校验）同源，避免硬编码清单与 toml 漂移。
         """
         logger.info(f"📣 股票交易程序执行结果自动汇报程序，开始执行")
+
+        # 汇报对象未配置时整轮放弃：下面要逐个账户切交易端截图（会把交易端停在别的账户页），
+        # 发送侧也必然失败，所以提前拦在入口，不要白跑一遍截图
+        if not get_wechat_target_search_key():
+            logger.error("wechat_config.toml 未配置 target_search_key，跳过本次盘后汇报")
+            return
 
         # 发送当前日期
         self.send_current_date()

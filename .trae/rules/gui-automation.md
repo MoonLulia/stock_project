@@ -389,16 +389,18 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 
 **账户范围**：取自本地 `account_mapping.toml`（`get_valid_account_keys()`，toml 缺失时回退 `_FALLBACK_ACCOUNT_KEYS`），与交易链路 `select_account_action` 的校验**同源**。曾硬编码 4 个账户名，会与 toml 漂移：toml 加账户则汇报漏发，toml 删账户则白跑一轮切不存在的账户。**禁止再在汇报侧写死账户清单**。
 
+**汇报对象**：取自本地 `wechat_config.toml`（`get_wechat_target_search_key()` 搜索关键字 / `get_wechat_target_screenshot()` 搜索结果模板），代码里只保留抽象概念「微信汇报对象」。该文件与 `proxy_config.toml` / `account_mapping.toml` 同属敏感信息防护体系，**不进 git**，真实联系人只存在于本地配置。模板用中性文件名 `wechat_target_user.png`（旧文件名含真实联系人姓名拼音，已改名为中性名）。关键字缺失时 `send_daily_trading_report` 入口即放弃整轮、`find_wechat_target` 返回 `False`——**绝不允许拿空串去搜索**：空搜索会让搜索框停在默认列表，模板匹配可能点到任意联系人，等于把持仓截图发给陌生人。
+
 **到位判据**：微信发送成功。
 
-**失败契约**：发送失败跳过本轮，绝不影响交易主循环——截图是旁路功能，失败可以下次再截。**现状：截图流程已按此契约实现，微信发送那一段还没有（四个无上限重试循环，见坑 4）**。
+**失败契约**：发送失败跳过本轮，绝不影响交易主循环——截图是旁路功能，失败可以下次再截。**现状：截图流程已按此契约实现；微信发送侧 `find_wechat_target` 已改为返回 `True/False`（汇报对象未配置时返回 `False`），三个发送方法据此放弃本轮，但四个重试循环内部仍无上限（见坑 4）**。
 
 **这一步的坑**：
 
 1. **切账户后必须重新 `start_trade_app()` 拉前台并最大化**，否则截图区域错位。`take_stock_screenshots` 用固定屏幕坐标截图，与交易窗口全屏强绑定（这也是阶段① `_activate_trade_window` 必须验全屏的原因）。
 2. **截图 region 必须覆盖网格右/下边界**，否则客户收到的图是残缺的。旧值 `width=2190`（右边界 2490）实测把「交易市场」列切掉一半（表头只剩「交易」、值只剩「深圳」）；旧值 `height=1000`（下边界 1040）丢掉底部「汇总」合计行，持仓超过约 19 行即截断。精确 rect 见附录 A.7。
 3. **弹窗重试必须用 `for` 循环 + 上限，禁止递归**。旧实现弹窗出现时 `self.take_stock_screenshots()` 递归调用自己重试，弹窗常驻 → 无限递归 → `RecursionError` / 栈溢出，卡死主循环。现改为 `for popup_rounds in range(MAX_POPUP_CLEAR_RETRIES + 1)`，每轮开头清一次弹窗，清掉就 `continue`，超限打 ERROR 后 `return`。
-4. **微信模块的四个重试循环仍然无上限，本阶段的失败契约在代码里尚未做到**。`start_wechat_app` / `find_wechat_target` / `select_text_bars` / `copy_image_to_clipboard` 全是裸 `while True`：成功才 `break`，失败只打 WARNING 就重试，**没有计数器、没有超时**；其中 `find_wechat_target` 失败时回调 `start_wechat_app()`、`select_text_bars` 失败时回调 `start_wechat_app()` + `find_wechat_target()`，还构成互调递归。微信没启动 / 弹了更新提示 / 界面改版导致模板失配时，收盘推送会永久卡住，而 `scheduler.py` 收盘分支是 `send_daily_trading_report()` → `daily_rollover()` → `update_stock_daily()` → `update_stock_fund_flow()` → `precompute_all()` 顺序执行，卡在第一步会把整条收盘作业一起阻塞。**修法**：四个循环各加计数上限，超限记 ERROR 并返回（截图/发送是旁路功能，失败就该跳过本轮），`send_daily_trading_report` 逐账户判返回值，任一账户异常 `continue` 而不是无限重试。
+4. **微信模块的四个重试循环仍然无上限，本阶段的失败契约在代码里尚未做到**。`start_wechat_app` / `find_wechat_target` / `select_text_bars` / `copy_image_to_clipboard` 全是裸 `while True`：成功才 `break`，失败只打 WARNING 就重试，**没有计数器、没有超时**；其中 `find_wechat_target` 失败时回调 `start_wechat_app()`、`select_text_bars` 失败时回调 `start_wechat_app()` + `find_wechat_target()`，还构成互调递归。微信没启动 / 弹了更新提示 / 界面改版导致模板失配时，收盘推送会永久卡住，而 `scheduler.py` 收盘分支是 `send_daily_trading_report()` → `daily_rollover()` → `update_stock_daily()` → `update_stock_fund_flow()` → `precompute_all()` 顺序执行，卡在第一步会把整条收盘作业一起阻塞。**修法**：四个循环各加计数上限，超限记 ERROR 并返回（截图/发送是旁路功能，失败就该跳过本轮），`send_daily_trading_report` 逐账户判返回值，任一账户异常 `continue` 而不是无限重试。**已做的部分（2027-01-02）**：`find_wechat_target` 改为返回 `True/False`，汇报对象未配置时直接 `return False`，三个发送方法据此放弃本轮——但这只是「配置缺失」一条路径有了返回值防线，循环内部的模板匹配持续失败仍是无上限重试。
 
 ## 2.6 阶段⑥ 对账（未接入，当前最大缺口）
 
