@@ -75,6 +75,7 @@ alwaysApply: true
 - `Select-String` 没有 `-Recurse`（PS7 才有），用 `Get-ChildItem path -Recurse | Select-String -Pattern "foo"`。
 - grep/wc/head/tail/which/awk/sed/touch 完全不存在；`ls`/`cat`/`rm`/`cp`/`mv` 是 PS 别名（行为不同）；`find` 是 cmd 的 FIND 搜字符串。
 - 行数用 `(Get-Content file).Count`；退出码用 `$LASTEXITCODE`；命令替换用 `$var = cmd` 或 `$var = & cmd`。
+- **❌ 禁止 `原生命令 | Select-Object -First N` 截断输出**。`Select-Object -First` 收够 N 个对象后会抛 `StopUpstreamCommandsException` **主动终止上游**；上游是 `git show` / `git log` 这类还在写大段输出的进程时，写管道失败被强杀，命令以 `-1` 退出（2027-01-02 实测 `git show <commit>:<file> | Select-Object -Skip 832 -First 20` 复现）。它截的是**上游进程**，不是输出文本，所以 `--no-pager` 也救不了。**根治三选一**：① 直接跑 git 命令不接任何截断，靠 AI 工具捕获层自己截断（截断发生在 git 正常退出之后，安全）；② 要定位某段内容用 `git ... | Select-String -Pattern "xxx" -Context 3,3`，`Select-String` 会读完整个流不会提前终止；③ 要精确行段就写 `test_xxx.py` 用 `subprocess` 读 bytes 再切行。同类高危还有 `git diff` / `git show` / `git log -p` / `Get-ChildItem -Recurse` 的输出。
 - **❌ 硬性禁令：禁止任何 `python -c` 内联代码**。根治：写 `test_xxx.py`，RunCommand 只执行 `python test_xxx.py`。没有例外，哪怕一行也不准。
 - `Out-File xxx.py` 写 Python 源码必须加 `-Encoding UTF8`（PS5 默认 GBK）。
 
@@ -133,7 +134,7 @@ alwaysApply: true
 **命名三条硬约束**：
 
 1. **常量名 = 目录名大写，禁止有损缩写**。`STOCK_DAILY_HIST_DIR` 对 `stock_daily_hist`、`STOCK_META_DIR` 对 `stock_meta`；不准出现 `META_DIR`（丢了主体 `stock`）、`STOCK_DAILY_DIR`（丢了 `hist`）这类反推不出路径的名字。
-2. **同物必须同名**。禁止一个东西两套叫法。历史上微信模块曾 `message` 与 `wechat` 并存（`start_message_app` / `ASSETS_GUI_MESSAGE_DIR` vs `_send_wechat_msg` / `wechat_report_screenshots`），已统一为 `wechat`：目录 `assets/button_pictures/wechat`、常量 `ASSETS_GUI_WECHAT_DIR`、函数 `start_wechat_app` / `find_wechat_target`、模板 `wechat_account_picture.png`。**唯一遗留**：编排层 `send_stock_message_all` / `send_current_trade_message` 里的 `message` 指「发消息」这个动作而非载体，改名涉及语义判断，暂缓。
+2. **同物必须同名**。禁止一个东西两套叫法。历史上微信模块曾 `message` 与 `wechat` 并存（`start_message_app` / `ASSETS_GUI_MESSAGE_DIR` vs `_send_wechat_msg` / `wechat_report_screenshots`），已统一为 `wechat`：目录 `assets/button_pictures/wechat`、常量 `ASSETS_GUI_WECHAT_DIR`、函数 `start_wechat_app` / `find_wechat_target`、模板 `wechat_account_picture.png`。废弃的 `send_current_trade_message` 已删除。**唯一遗留**：编排层 `send_stock_message_all` 里的 `message` 指「发消息」这个动作而非载体，改名涉及语义判断，暂缓。
 3. **通用词目录是垃圾场诱因**。`screenshots`、`temp`、`misc`、`data` 这类无归属的名字，谁都想往里塞。必须加限定词（`wechat_report_screenshots` 而非 `screenshots`）。
 
 ## 临时文件铁律

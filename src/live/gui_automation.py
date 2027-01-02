@@ -2324,25 +2324,6 @@ class TradeAction:
         # 发送消息
         self._send_wechat_msg()
 
-    def send_current_trade_message(self, stock_code, stock_name, account_type, strategy_name, trade_type, trade_reason, trade_price, trade_quantity, trade_time):
-        # 启动微信页面
-        self.start_wechat_app()
-        # 找到目标对象
-        self.find_wechat_target()
-        # 选择对话框
-        self.select_text_bars()
-
-        # 将中文文本复制到剪贴板
-        time.sleep(1)
-        pyperclip.copy(f"交易提示:程序进行以下操作\n"
-                       f"股票代码:{stock_code}\n股票名称:{stock_name}\n账户类型:{account_type}\n"
-                       f"策略名称:{strategy_name}\n交易类型:{trade_type}\n交易理由:{trade_reason}\n"
-                       f"交易价格:{trade_price}\n交易数量:{trade_quantity}\n交易时间:{trade_time}")
-        pg.hotkey('ctrl', 'v')
-
-        # 发送消息
-        self._send_wechat_msg()
-
     def copy_image_to_clipboard(self, image_path):
         """
         将图片复制到系统剪贴板 (Windows系统)

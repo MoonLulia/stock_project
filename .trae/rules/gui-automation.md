@@ -414,7 +414,7 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 
 **计划**：用 `read_positions` / `read_trades` / `read_orders`（当日委托页 `备注` 列 = 成交状态，**最终判据**）替代模拟记账，消除漂移。
 
-**储备能力（零调用方，不是死代码）**：`read_funds` / `read_trades` / `read_orders` / `send_current_trade_message`。
+**储备能力（零调用方，不是死代码）**：`read_funds` / `read_trades` / `read_orders`。
 
 **为什么现在不接**：能力已备齐，缺的是接线。按加固阶梯第 2 级走（先用根目录临时脚本手动跑稳 → 只接收盘后 → 只告警不改账）。且 `备注` 列的 `部分成交` / `已撤单` / `废单` 三个状态值**尚无实测样本**，写分支判断就是凭猜。详见 5.6 / 5.7。
 
@@ -714,7 +714,7 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 | `read_positions` | 生产零调用方（原调用它的 `scripts/` 真机工具已删除） | 是阶段⑥对账的数据来源 |
 | `read_trades` | 零调用方 | 同上 |
 | `read_orders` | 生产零调用方（原调用它的 `scripts/` 下 4 个真机工具已删除，结论保留） | 读 F3 撤单页当日委托网格。2027-01-02 真机验证：产生真实委托后读到 1 行（操作=买入 数量=200 价格=44.860 备注=未成交），全撤后读回 0 行。是阶段⑥对账的**最终判据** |
-| `send_current_trade_message` | 零调用方 | 单笔成交通知，`send_stock_message_all` 走的是另一条批量路径 |
+| `send_current_trade_message` | **已删除（2027-01-02）** | 原为「先发微信预警、人工确认再下单」方案的遗留，该方案被「直接自动下单」取代后从未接线，功能已被 `send_trade_log`（字段更全，多浮盈比例）覆盖，故移除 |
 | `_wait_until(predicate, timeout, interval=0.5, desc="")` | 已定义无调用方 | 通用有判据等待：predicate 成真提前返回，超时打 warning 返回 None，内部异常按未就绪处理不抛出；适用于**无状态**条件等待。价格判据带状态（prev/stable）仍用手写 `while`，未走它 |
 | `_click_and_move_away(box, dx=-90, dy=0)` | 已定义无调用方 | 点 box 中心后立即移开鼠标；主链路仍用零散 `pg.click` + `pg.moveTo`，待交易日模拟账户复验后统一替换 |
 
