@@ -43,21 +43,16 @@
 
 ## 验证体系（改代码前后必看）
 
-| 目录 / 文件 | 用途 | 运行方式 | 副作用 |
-|------------|------|---------|--------|
-| `tests/` | **回归门禁**：程序自己断言 PASS/FAIL，零副作用 | `.venv\Scripts\python.exe -m pytest` | 无（不截屏/不点击/不下单） |
-| `pytest.ini` | pytest 配置：`testpaths=tests`、`pythonpath=.`（让 `from src.xxx` 可导入） | — | — |
-| `scripts/` | **真机诊断工具**：输出证据由人判断，按需手动跑 | `.venv\Scripts\python.exe scripts\<脚本名>.py` | 接管鼠标键盘、启动真实交易端 |
+**2027-01-02 变更**：`tests/`（mock 回归用例）、`pytest.ini`、`scripts/`（真机探针）、根目录 `test_flow_full.py` 已全部删除。当前**没有任何自动化回归门禁**。
 
-现有用例与工具：
+| 需要验证什么 | 现在怎么做 | 副作用 |
+|------------|---------|--------|
+| 代码逻辑有没有改坏 | 只能靠交易时段真机实测确认；不得凭「以前测过」当证据 | 真实下单，不可逆 |
+| 想复验某条历史界面事实 | 按 `.trae/rules/gui-automation.md` 对应坑位的记录重写根目录临时脚本 | 取决于脚本内容 |
 
-| 文件 | 内容 |
-|------|------|
-| `tests/test_gui_automation.py` | GUI 自动化控制流契约（1 个 pytest 用例 / 6 个用例组 / **运行时共 33 次断言**：买入侧 P/Q/R/S/T、卖出侧 U/V、读回侧 W/X `read_orders`）。改 `exit_*`、下单循环、`take_stock_screenshots`、`_detect_order_rejected`、数量框复核、代码框输入、任何 `read_*` 读回后必须全绿 |
-| `scripts/` 下 10 个真机工具 | 按用途分四类：**页面清点** `probe_trade_pages`；**控件行为** `probe_ratio_quantity` / `probe_code_box_input` / `probe_popup_identity`；**缺口取证** `probe_buy_reject` / `probe_sell_zero_ratio`；**端到端链路** `probe_order_cancel_loop` / `probe_multi_order_cancel` / `verify_buy_guard` / `verify_order_reject`。全部会接管鼠标键盘、启动真实交易端，手动按需跑 |
+临时脚本运行方式：`.venv\Scripts\python.exe test_xxx.py`（直接执行）。
 
-> ⚠️ **禁止把有副作用的脚本放进 `tests/`**：pytest 按 `test_` 前缀自动收集，会在无人值守时启动券商客户端下单。诊断工具命名不要以 `test_` 开头。
-> 根目录的 `/test_*.py` 仍被 `.gitignore` 忽略——那是**一次性探针**的位置，用完即删，不要在那里做长期工具。
+> ⚠️ **禁止用 pytest 运行根目录任何文件**：`pytest test_xxx.py` 会真的执行脚本内容，而根目录脚本可能是会接管鼠标键盘、启动交易端、下单的真机脚本。根目录 `/test_*.py` 仍被 `.gitignore` 忽略——那是**一次性探针**的位置，用完即删。
 
 ## 本地敏感文件（绝不进 git）
 

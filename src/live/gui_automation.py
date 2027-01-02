@@ -607,9 +607,9 @@ class TradeAction:
            标的）：数量框为空，点「买入/卖出」后客户端**静默什么都不做、连弹窗都不弹**，
            委托列表无新增、资金/持仓不变。此时唯一能发现异常的途径就是数量框本身——
            _detect_order_rejected 完全失效（无弹窗可 OCR）。
-           卖出侧实测见 scripts/probe_sell_zero_ratio.py：对照组（有持仓 2700 股）比例按钮
-           正常填 2700，实验组（非持仓标的）框为空；端到端 place_sell_order 返回 True
-           但委托列表 0 行、无弹窗 → 与买入侧完全同构的假成功。
+           卖出侧实测（原 scripts/probe_sell_zero_ratio.py，该脚本已删除，结论保留）：对照组
+           （有持仓 2700 股）比例按钮正常填 2700，实验组（非持仓标的）框为空；端到端
+           place_sell_order 返回 True 但委托列表 0 行、无弹窗 → 与买入侧完全同构的假成功。
         2. 方式B 自己填数量时焦点丢失导致 type_keys 整串落空：同样得到空数量框，
            同样静默无委托。
         上层 position_manager 虽有 buy_quantity<=0 / sell_quantity<=0 前置校验，但它用的是
@@ -1659,13 +1659,14 @@ class TradeAction:
                 time.sleep(1)  # 等交易主界面窗口按实际持仓算出可卖数量并填入 Edit3
 
                 # ===== 数量复核闸：确认数量框已填入正整数，否则绝不点「卖出」 =====
-                # 2027-01-01 真机实测（scripts/probe_sell_zero_ratio.py，卖非持仓标的物理上
-                # 不可能成交）：可卖 0 股时比例按钮**不填数量**（对照组有持仓 2700 股时正常
-                # 填 2700，证明探针有效），点「卖出」客户端静默无反应、连弹窗都不弹，
-                # place_sell_order 返回 True 但委托列表 0 行 → 与买入侧完全同构的假成功。
+                # 2027-01-01 真机实测（原 scripts/probe_sell_zero_ratio.py，脚本已删除、结论
+                # 保留；卖非持仓标的物理上不可能成交）：可卖 0 股时比例按钮**不填数量**
+                # （对照组有持仓 2700 股时正常填 2700，证明探针有效），点「卖出」客户端静默
+                # 无反应、连弹窗都不弹，place_sell_order 返回 True 但委托列表 0 行 → 与买入侧
+                # 完全同构的假成功。
                 # _detect_order_rejected 依赖弹窗，此形态根本无弹窗，故必须靠数量框本身发现。
                 # 注意：卖出侧此前的推断「会弹『股票余额不足』由拒单检测兜住」已被实测否定——
-                # 那只在「数量有值、柜台硬拒」时成立（verify_order_reject.py 场景），
+                # 那只在「数量有值、柜台硬拒」时成立（原 verify_order_reject.py 场景，脚本已删除），
                 # 数量为空的静默形态它兜不住。
                 if not self._confirm_order_quantity_filled():
                     return False
