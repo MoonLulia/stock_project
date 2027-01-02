@@ -22,8 +22,8 @@ from src.data.fetcher import (
     fetch_fund_flow_rank, fetch_index_stock_info,
 )
 from src.utils.paths import (
-    STOCK_DAILY_DIR, STOCK_FUND_FLOW_DIR,
-    STOCK_CYQ_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR, INDEX_DAILY_DIR,
+    STOCK_DAILY_HIST_DIR, STOCK_FUND_FLOW_DIR,
+    STOCK_CYQ_DIR, ETF_DAILY_HIST_DIR, LOF_DAILY_HIST_DIR, INDEX_DAILY_DIR,
     STOCK_SPOT_PARQUET, TRADE_CAL_PARQUET,
     ETF_SPOT_PARQUET, LOF_SPOT_PARQUET,
     STOCK_FUND_RANK_PARQUET, INDEX_STOCK_INFO_PARQUET, HOT_RANK_PARQUET,
@@ -88,7 +88,7 @@ def update_stock_daily():
         if full_refresh:
             full_count += 1
         else:
-            parquet_path = STOCK_DAILY_DIR / f"{sc}.parquet"
+            parquet_path = STOCK_DAILY_HIST_DIR / f"{sc}.parquet"
             if not parquet_path.exists():
                 full_refresh = True
                 full_count += 1
@@ -120,7 +120,7 @@ def update_stock_daily():
     logger.info("🏁 获取股票回测基本行情日频率数据程序执行完毕")
 
 def _update_single_stock_daily(stock_code, end_date, period, adjust, full_refresh=True):
-    parquet_path = STOCK_DAILY_DIR / f"{stock_code}.parquet"
+    parquet_path = STOCK_DAILY_HIST_DIR / f"{stock_code}.parquet"
 
     if full_refresh:
         new_df = fetch_daily_hist(
@@ -230,7 +230,7 @@ def update_etf_daily():
     logger.info("🏁 获取股票ETF回测基本行情日频率数据程序执行完毕")
 
 def _update_single_etf_daily(stock_code, start_date, end_date, period, adjust):
-    parquet_path = ETF_DAILY_DIR / f"{stock_code}.parquet"
+    parquet_path = ETF_DAILY_HIST_DIR / f"{stock_code}.parquet"
     existing_df = None
     if parquet_path.exists():
         try:
@@ -267,7 +267,7 @@ def update_lof_daily():
     logger.info("🏁 获取股票LOF回测基本行情日频率数据程序执行完毕")
 
 def _update_single_lof_daily(stock_code, start_date, end_date, period, adjust):
-    parquet_path = LOF_DAILY_DIR / f"{stock_code}.parquet"
+    parquet_path = LOF_DAILY_HIST_DIR / f"{stock_code}.parquet"
     existing_df = None
     if parquet_path.exists():
         try:

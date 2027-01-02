@@ -12,7 +12,7 @@ import pandas as pd
 
 # ---------- 本地模块 ----------
 from src.utils.paths import (
-    STOCK_DAILY_DIR, ETF_DAILY_DIR, LOF_DAILY_DIR, STOCK_INDICATORS_DIR,
+    STOCK_DAILY_HIST_DIR, ETF_DAILY_HIST_DIR, LOF_DAILY_HIST_DIR, STOCK_INDICATORS_DIR,
     STOCK_SPOT_PARQUET, BOARD_INDUSTRY_PARQUET, TRADE_CAL_PARQUET,
     STOCK_FUND_FLOW_DIR, STOCK_FUND_RANK_PARQUET,
 )
@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 def load_stock_history(stock_code: str) -> pd.DataFrame | None:
     """读取单只股票的日线历史行情（apply_contract 转英文列名，按 date 升序）。"""
-    path = STOCK_DAILY_DIR / f"{stock_code}.parquet"
+    path = STOCK_DAILY_HIST_DIR / f"{stock_code}.parquet"
     df = read_parquet_safe(path)
     if df is None or df.empty:
         return None
@@ -45,7 +45,7 @@ def load_stock_history(stock_code: str) -> pd.DataFrame | None:
 
 def load_etf_history(etf_code: str) -> pd.DataFrame | None:
     """读取 ETF 日线历史行情（apply_contract 转英文列名，按 date 升序）。"""
-    path = ETF_DAILY_DIR / f"{etf_code}.parquet"
+    path = ETF_DAILY_HIST_DIR / f"{etf_code}.parquet"
     df = read_parquet_safe(path)
     if df is None or df.empty:
         return None
@@ -61,7 +61,7 @@ def load_etf_history(etf_code: str) -> pd.DataFrame | None:
 
 def load_lof_history(lof_code: str) -> pd.DataFrame | None:
     """读取 LOF 日线历史行情（apply_contract 转英文列名，按 date 升序）。"""
-    path = LOF_DAILY_DIR / f"{lof_code}.parquet"
+    path = LOF_DAILY_HIST_DIR / f"{lof_code}.parquet"
     df = read_parquet_safe(path)
     if df is None or df.empty:
         return None

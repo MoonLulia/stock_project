@@ -23,7 +23,7 @@ from pywinauto import Application
 from src.indicators.indicator_core import get_indicator_namespace
 from src.utils.paths import (
     RUNTIME_TRADE_LOG_CSV,
-    ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, WECHAT_REPORT_SCREENSHOT_DIR
+    ASSETS_GUI_TRADE_DIR, ASSETS_GUI_WECHAT_DIR, WECHAT_REPORT_SCREENSHOT_DIR
 )
 from src.utils.storage import read_csv_safe
 from src.utils.account_mapping import get_account_screenshot, get_account_password, get_valid_account_keys
@@ -2080,7 +2080,7 @@ class TradeAction:
                 pg.hotkey('ctrl', 'alt', 'w')
                 # 检查微信页面是否正确唤醒
                 time.sleep(1)
-                pg.locateCenterOnScreen(str(ASSETS_GUI_MESSAGE_DIR / "message_account_picture.png"), confidence=0.8)
+                pg.locateCenterOnScreen(str(ASSETS_GUI_WECHAT_DIR / "message_account_picture.png"), confidence=0.8)
                 break
             except Exception as e:
                 logger.warning(f"唤醒微信失败,重试中... ({type(e).__name__})")
@@ -2090,7 +2090,7 @@ class TradeAction:
             try:
                 # 搜索按钮
                 time.sleep(1)
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_MESSAGE_DIR / "search_bar.png"), confidence=0.8))
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_WECHAT_DIR / "search_bar.png"), confidence=0.8))
 
                 # 将中文文本复制到剪贴板
                 time.sleep(1)
@@ -2098,7 +2098,7 @@ class TradeAction:
                 pg.hotkey('ctrl', 'v')
                 # 选择发消息的对象
                 time.sleep(1)
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_MESSAGE_DIR / "wechat_target_user.png"), confidence=0.8))
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_WECHAT_DIR / "wechat_target_user.png"), confidence=0.8))
 
                 # # 将中文文本复制到剪贴板
                 # time.sleep(1)
@@ -2106,7 +2106,7 @@ class TradeAction:
                 # pg.hotkey('ctrl', 'v')
                 # # 选择发消息的对象
                 # time.sleep(1)
-                # pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_MESSAGE_DIR / "user_file_transfer_helper.png"), confidence=0.8))
+                # pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_WECHAT_DIR / "user_file_transfer_helper.png"), confidence=0.8))
 
                 break
             except Exception as e:
@@ -2119,7 +2119,7 @@ class TradeAction:
             try:
                 # 选择对话框
                 time.sleep(1)
-                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_MESSAGE_DIR / "text_bar.png"), confidence=0.8))
+                pg.click(pg.locateCenterOnScreen(str(ASSETS_GUI_WECHAT_DIR / "text_bar.png"), confidence=0.8))
                 break
             except Exception as e:
                 logger.warning(f"选择对话框失败,重试中... ({type(e).__name__})")

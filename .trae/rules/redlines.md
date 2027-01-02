@@ -118,6 +118,24 @@ alwaysApply: true
 
 只用 PowerShell `Test-Path` / `Get-ChildItem` 判断磁盘存在性。**禁止**用 Glob 子目录递归 pattern（本环境对含子目录 pattern 会失效返回 No file found）和 `git ls-files`（未跟踪 ≠ 不存在）判断存在。
 
+## 目录命名规范
+
+新建目录前先判类型，按类型定单复数，**禁止随手起名**。单复数本身不是问题，同一类型内不一致才是问题——读者每次都得重新猜「为什么这个是复数」。
+
+| 目录类型 | 判据 | 风格 | 实例 |
+|---------|------|------|------|
+| **归档桶** | 会不断累积 N 个异质产物 | **复数** | `output/logs`、`output/backtest_reports`、`output/wechat_report_screenshots` |
+| **数据集** | 名字就是它装的那张表/那类数据 | **单数** `<主体>_<内容>` | `market_data/raw/stock_daily_hist`、`etf_daily_hist`、`index_daily`、`stock_cyq`、`stock_meta`、`index_cons`、`board_cons_raw`、`stock_fund_flow`、`stock_indicators` |
+| **角色/状态区** | 描述区域扮演的角色，不是里面有多少个东西 | **单数** | `market_data/raw`、`market_data/runtime` |
+| **不可数/集合名词** | 英文本身不分单复数 | 原样 | `src`、`assets`、`output`、`market_data`、`scratch` |
+| **功能子目录** | 按使用它的功能模块划分 | **功能名，单数** | `assets/button_pictures/trade`、`wechat`、`backtest` |
+
+**命名三条硬约束**：
+
+1. **常量名 = 目录名大写，禁止有损缩写**。`STOCK_DAILY_HIST_DIR` 对 `stock_daily_hist`、`STOCK_META_DIR` 对 `stock_meta`；不准出现 `META_DIR`（丢了主体 `stock`）、`STOCK_DAILY_DIR`（丢了 `hist`）这类反推不出路径的名字。
+2. **同物必须同名**。禁止一个东西两套叫法（历史上 `message` 与 `wechat` 并存：`start_message_app` / `ASSETS_GUI_MESSAGE_DIR` vs `_send_wechat_msg` / `wechat_report_screenshots`）。新代码统一用 `wechat`。
+3. **通用词目录是垃圾场诱因**。`screenshots`、`temp`、`misc`、`data` 这类无归属的名字，谁都想往里塞。必须加限定词（`wechat_report_screenshots` 而非 `screenshots`）。
+
 ## 临时文件铁律
 
 临时验证脚本直接放项目根目录，命名 `test_xxx.py` / `experiment_xxx.py`（已被 `.gitignore` 的 `/test_*.py` 覆盖）。不放 `.tmp/` 子目录（会让路径拼接多一层）。commit 前 `git --no-pager status` 扫残留。

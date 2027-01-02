@@ -117,7 +117,7 @@ fetcher 返回 df（akshare 原始 dtype）
 | `ak.fund_lof_hist_em()` | `lof_daily_hist` | `fetch_lof_hist()` |
 | `ak.index_zh_daily_em()` | `index_daily` | `fetch_index_daily()` |
 
-要点：目录名小写 + 下划线，不带后缀；常量定义在 `paths.py`（如 `STOCK_DAILY_DIR`、`STOCK_FUND_FLOW_DIR`），目录名与常量值严格一致；上游改名时搜索范围仅限 fetcher.py 和本规则映射表。
+要点：目录名小写 + 下划线，不带后缀；常量定义在 `paths.py`（如 `STOCK_DAILY_HIST_DIR`、`STOCK_FUND_FLOW_DIR`），常量名 = 目录名大写且不得有损缩写（目录 `stock_daily_hist` 对应 `STOCK_DAILY_HIST_DIR`，不准简写成 `STOCK_DAILY_DIR`）；上游改名时搜索范围仅限 fetcher.py 和本规则映射表。
 
 ## 📚 Parquet 元数据命名规则（强制）
 

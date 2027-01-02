@@ -531,7 +531,7 @@ GUI 自动化的失败不是「报错」，而是**看起来成功了**。这是
 
 ## 铁律 7 展开：DPI
 
-系统 DPI 缩放 150% 时，pyautogui 的 `locateOnScreen` 截图和模板图片如果分辨率不一致会完全匹配失败。**截取模板图片时必须和运行环境 DPI 完全一致**。换机器或改系统缩放后，所有 `assets/button_picture/trade_app/*.png` 模板都要重新截取。
+系统 DPI 缩放 150% 时，pyautogui 的 `locateOnScreen` 截图和模板图片如果分辨率不一致会完全匹配失败。**截取模板图片时必须和运行环境 DPI 完全一致**。换机器或改系统缩放后，所有 `assets/button_pictures/trade/*.png` 模板都要重新截取。
 
 ## 铁律 9 展开：回归门禁
 
