@@ -62,4 +62,4 @@
 | `account_mapping.toml` | 抽象账户标识 → 真实姓名缩写/券商截图文件名 |
 | `assets/` | 同花顺交易端 GUI 模板截图（含账号名） |
 | `market_data/runtime` 下 csv | 交易日志、持仓、资金流水 |
-| `output/` | 运行产物：`logs/`（交易/回测日志）、`backtest_reports/`（回测报告 Excel + 配套截图）、`screenshots/`（盘后微信汇报截图） |
+| `output/` | 运行产物：`logs/`（交易/回测日志）、`backtest_reports/`（回测报告 Excel + 配套截图）、`wechat_report_screenshots/`（盘后微信汇报的持仓/成交截图） |

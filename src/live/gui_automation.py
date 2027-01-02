@@ -23,7 +23,7 @@ from pywinauto import Application
 from src.indicators.indicator_core import get_indicator_namespace
 from src.utils.paths import (
     RUNTIME_TRADE_LOG_CSV,
-    ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, SCREENSHOT_DIR
+    ASSETS_GUI_TRADE_DIR, ASSETS_GUI_MESSAGE_DIR, WECHAT_REPORT_SCREENSHOT_DIR
 )
 from src.utils.storage import read_csv_safe
 from src.utils.account_mapping import get_account_screenshot, get_account_password, get_valid_account_keys
@@ -2197,7 +2197,7 @@ class TradeAction:
             # screenshot = pg.screenshot(region=(300, 40, 2260, 1450))
             # 字体大小（大）
             screenshot = pg.screenshot(region=(300, 40, 2260, 1450))
-            screenshot.save(str(SCREENSHOT_DIR / "today_position_data.png"))
+            screenshot.save(str(WECHAT_REPORT_SCREENSHOT_DIR / "today_position_data.png"))
 
             time.sleep(1)  # 等上一张截图写入完成、页面切换稳定
             # 切换到"当日成交"页面
@@ -2220,7 +2220,7 @@ class TradeAction:
             # screenshot = pg.screenshot(region=(300, 40, 1130, 1450))
             # 字体大小（大）
             screenshot = pg.screenshot(region=(300, 40, 1130, 1450))
-            screenshot.save(str(SCREENSHOT_DIR / "today_trade_log.png"))
+            screenshot.save(str(WECHAT_REPORT_SCREENSHOT_DIR / "today_trade_log.png"))
             return
 
     def send_stock_screenshots(self):
@@ -2232,14 +2232,14 @@ class TradeAction:
         self.select_text_bars()
 
         # 复制图片到剪贴板
-        self.copy_image_to_clipboard(SCREENSHOT_DIR / "today_position_data.png")
+        self.copy_image_to_clipboard(WECHAT_REPORT_SCREENSHOT_DIR / "today_position_data.png")
         time.sleep(1)
         pg.hotkey('ctrl', 'v')
         # 发送消息
         self._send_wechat_msg()
 
         # 复制图片到剪贴板
-        self.copy_image_to_clipboard(SCREENSHOT_DIR / "today_trade_log.png")
+        self.copy_image_to_clipboard(WECHAT_REPORT_SCREENSHOT_DIR / "today_trade_log.png")
         time.sleep(1)
         pg.hotkey('ctrl', 'v')
         # 发送消息

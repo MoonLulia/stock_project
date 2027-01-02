@@ -126,7 +126,7 @@ alwaysApply: true
 
 - **临时脚本命名禁止用 `test_` 前缀冒充测试**：根目录 `test_xxx.py` 里可能是真机脚本（会接管鼠标键盘、启动交易端、可能下单）。**禁止用 `pytest` 直接运行根目录任何文件**（`pytest test_xxx.py` 会执行真机脚本），只允许 `.venv\Scripts\python.exe test_xxx.py` 直接执行。
 
-临时脚本的**产物**（探索截图、调试文本、中间结果等用完即弃的文件）一律写 `scratch/`（`paths.py` 的 `SCRATCH_DIR`），禁止写 `output/`。原因：`output/` 是程序正式产物目录，只含 `logs/`、`backtest_reports/`、`screenshots/` 三个子目录，清理时严禁触碰；探索垃圾混进去会导致误删。`scratch/` 整个被 gitignore 忽略，探索完成后立即整目录清空，不残留。
+临时脚本的**产物**（探索截图、调试文本、中间结果等用完即弃的文件）一律写 `scratch/`（`paths.py` 的 `SCRATCH_DIR`），禁止写 `output/`。原因：`output/` 是程序正式产物目录，只含 `logs/`、`backtest_reports/`、`wechat_report_screenshots/` 三个子目录，清理时严禁触碰；探索垃圾混进去会导致误删。`scratch/` 整个被 gitignore 忽略，探索完成后立即整目录清空，不残留。
 
 ## 使用原则（能不用 shell 就不用 shell）
 
